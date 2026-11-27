@@ -1,0 +1,1073 @@
+"use client";
+import { useState, type FormEvent } from "react";
+import {
+  CalendarDays,
+  Check,
+  ChevronRight,
+  Clock3,
+  ExternalLink,
+  MapPin,
+  Plus,
+  Printer,
+  Sparkles,
+  TriangleAlert,
+  UserRound,
+  Wallet,
+  X,
+} from "lucide-react";
+import {
+  active,
+  allocation,
+  clock,
+  euro,
+  formatDay,
+  languageNames,
+  languages,
+  lessonName,
+  levels,
+  minutes,
+  paymentInfo,
+  sources,
+  statuses,
+  type BookingInput,
+  type Language,
+  type Person,
+  type Reservation,
+  type Snapshot,
+  type Source,
+  type Status,
+  type Voucher,
+} from "@/lib/model";
+import {
+  groupSeats,
+  price,
+  recommendations,
+  schedulingWarning,
+  voucher,
+} from "@/lib/rules";
+import { errorMessage, type Mutate } from "@/lib/client";
+import {
+  Avatar,
+  Badge,
+  Button,
+  Dialog,
+  ErrorText,
+  Field,
+  labelOption,
+} from "./ui";
+export type Draft = {
+  date?: string;
+  start?: number;
+  instructorId?: string;
+  locationId?: string;
+};
+export const emptyPerson = (
+  language: Language = "en",
+  age = 30,
+  level: Person["level"] = "Beginner",
+): Person => ({ name: "", age, level, language });
+export function LanguageSelect({
+  value,
+  onChange,
+  "aria-labelledby": labelledBy,
+}: {
+  value: Language;
+  onChange: (v: Language) => void;
+  "aria-labelledby"?: string;
+}) {
+  return (
+    <select
+      aria-labelledby={labelledBy}
+      value={value}
+      onChange={(e) => onChange(e.target.value as Language)}
+    >
+      {languages.map((l) => (
+        <option key={l} value={l}>
+          {languageNames[l]}
+        </option>
+      ))}
+    </select>
+  );
+}
+export function PersonFields({
+  person,
+  onChange,
+  onRemove,
+  index,
+}: {
+  person: Person;
+  onChange: (p: Person) => void;
+  onRemove?: () => void;
+  index: number;
+}) {
+  return (
+    <fieldset className="person-fields">
+      <legend>Participant {index + 1}</legend>
+      {onRemove && (
+        <Button
+          className="person-remove"
+          variant="ghost"
+          size="icon"
+          aria-label="Remove participant"
+          onClick={onRemove}
+        >
+          <X size={15} />
+        </Button>
+      )}
+      <div className="form-grid">
+        <Field label="Full name">
+          <input
+            required
+            value={person.name}
+            onChange={(e) => onChange({ ...person, name: e.target.value })}
+          />
+        </Field>
+        <Field label="Age">
+          <input
+            required
+            type="number"
+            min={3}
+            max={110}
+            value={person.age || ""}
+            onChange={(e) =>
+              onChange({ ...person, age: Number(e.target.value) })
+            }
+          />
+        </Field>
+        <Field label="Skill level">
+          <select
+            value={person.level}
+            onChange={(e) =>
+              onChange({ ...person, level: e.target.value as Person["level"] })
+            }
+          >
+            {levels.map(labelOption)}
+          </select>
+        </Field>
+        <Field label="Preferred language">
+          <LanguageSelect
+            value={person.language}
+            onChange={(language) => onChange({ ...person, language })}
+          />
+        </Field>
+      </div>
+    </fieldset>
+  );
+}
+export function BookingForm({
+  school,
+  draft,
+  onClose,
+  mutate,
+  onSaved,
+}: {
+  school: Snapshot;
+  draft: Draft;
+  onClose: () => void;
+  mutate: Mutate;
+  onSaved: (id: string) => void;
+}) {
+  const instructor = school.instructors.find(
+    (i) => i.id === draft.instructorId,
+  );
+  const fallback =
+    school.products.find(
+      (p) => !instructor || instructor.disciplines.includes(p.discipline),
+    ) ?? school.products[0];
+  const [option, setOption] = useState(fallback.id);
+  const c = school.courses.find((c) => c.id === option);
+  const p = school.products.find((p) => p.id === option) ?? fallback;
+  const [date, setDate] = useState(draft.date ?? school.settings.demoDate);
+  const [duration, setDuration] = useState(
+    fallback.durations.includes(120) ? 120 : fallback.durations[0],
+  );
+  const [people, setPeople] = useState([emptyPerson()]);
+  const [query, setQuery] = useState("");
+  const [contact, setContact] = useState<BookingInput["customer"]>({
+    name: "",
+    email: "",
+    phone: "",
+    language: "en",
+  });
+  const [error, setError] = useState("");
+  const [busy, setBusy] = useState(false);
+  const total = c
+    ? c.price * people.length
+    : price(p, duration, people.length, date, school.settings);
+  const matches = query.trim()
+    ? school.customers
+        .filter((x) =>
+          (x.name + " " + x.email + " " + x.phone)
+            .toLowerCase()
+            .includes(query.toLowerCase()),
+        )
+        .slice(0, 5)
+    : [];
+  async function save(e: FormEvent<HTMLFormElement>) {
+    e.preventDefault();
+    setBusy(true);
+    setError("");
+    const data = new FormData(e.currentTarget);
+    const read = (name: string) => String(data.get(name) ?? "");
+    try {
+      const result = await mutate({
+        type: "booking",
+        input: {
+          productId: c ? undefined : p.id,
+          courseId: c?.id,
+          date: c?.sessions[0].date ?? date,
+          start: c?.sessions[0].start ?? minutes(read("start")),
+          duration: c?.sessions[0].duration ?? duration,
+          locationId: c?.locationId ?? read("location"),
+          participants: people,
+          customer: contact,
+          source: read("source") as Source,
+          instructorId: c ? null : read("instructor") || null,
+          requiredLanguage: (read("requiredLanguage") ||
+            null) as Language | null,
+          notes: read("notes"),
+        },
+      });
+      if (result.id) onSaved(result.id);
+    } catch (err) {
+      setError(errorMessage(err));
+    } finally {
+      setBusy(false);
+    }
+  }
+  return (
+    <Dialog
+      title="New reservation"
+      subtitle="Add a lesson or group booking to the school calendar."
+      onClose={onClose}
+      drawer
+    >
+      <form className="dialog-form" onSubmit={save}>
+        <h3>Lesson details</h3>
+        <div className="form-grid">
+          <Field label="Lesson or course" wide>
+            <select
+              value={option}
+              onChange={(e) => {
+                const id = e.target.value;
+                setOption(id);
+                const next = school.courses.find((c) => c.id === id);
+                if (next)
+                  setPeople([
+                    emptyPerson(next.language, next.minAge, next.level),
+                  ]);
+                else {
+                  const product = school.products.find((p) => p.id === id);
+                  if (product && !product.durations.includes(duration))
+                    setDuration(product.durations[0]);
+                }
+              }}
+            >
+              <optgroup label="Private lessons">
+                {school.products.map((p) => (
+                  <option key={p.id} value={p.id}>
+                    {p.name}
+                  </option>
+                ))}
+              </optgroup>
+              <optgroup label="Group courses">
+                {school.courses
+                  .filter((c) => c.published)
+                  .map((c) => (
+                    <option
+                      key={c.id}
+                      value={c.id}
+                      disabled={groupSeats(school, c) === 0}
+                    >
+                      {c.name} · {groupSeats(school, c)} seats
+                    </option>
+                  ))}
+              </optgroup>
+            </select>
+          </Field>
+          {c ? (
+            <p className="field-wide muted">
+              {formatDay(c.sessions[0].date)} · {clock(c.sessions[0].start)} ·{" "}
+              {c.sessions.length} sessions
+            </p>
+          ) : (
+            <>
+              <Field label="Date">
+                <input
+                  required
+                  type="date"
+                  value={date}
+                  onChange={(e) => setDate(e.target.value)}
+                />
+              </Field>
+              <Field label="Start time">
+                <input
+                  name="start"
+                  required
+                  type="time"
+                  step={900}
+                  defaultValue={clock(draft.start ?? 540)}
+                />
+              </Field>
+              <Field label="Duration">
+                <select
+                  value={duration}
+                  onChange={(e) => setDuration(Number(e.target.value))}
+                >
+                  {p.durations.map((d) => (
+                    <option value={d} key={d}>
+                      {d} min
+                    </option>
+                  ))}
+                </select>
+              </Field>
+              <Field label="Location">
+                <select
+                  name="location"
+                  defaultValue={draft.locationId ?? instructor?.locations[0]}
+                >
+                  {school.settings.locations.map((l) => (
+                    <option key={l.id} value={l.id}>
+                      {l.name}
+                    </option>
+                  ))}
+                </select>
+              </Field>
+              <Field label="Instructor">
+                <select
+                  name="instructor"
+                  defaultValue={draft.instructorId ?? ""}
+                >
+                  <option value="">Assign later</option>
+                  {school.instructors
+                    .filter((i) => i.active)
+                    .map((i) => (
+                      <option value={i.id} key={i.id}>
+                        {i.name}
+                      </option>
+                    ))}
+                </select>
+              </Field>
+              <Field label="Required language">
+                <select name="requiredLanguage">
+                  <option value="">Any language</option>
+                  {languages.map((l) => (
+                    <option key={l} value={l}>
+                      {languageNames[l]}
+                    </option>
+                  ))}
+                </select>
+              </Field>
+            </>
+          )}
+          <Field label="Booking source" wide>
+            <select name="source" defaultValue="Telephone">
+              {sources
+                .filter((x) => x !== "Online storefront")
+                .map(labelOption)}
+            </select>
+          </Field>
+        </div>
+        <h3>Paying customer</h3>
+        <div className="lookup">
+          <Field label="Find an existing customer">
+            <input
+              placeholder="Name, email or phone"
+              value={query}
+              onChange={(e) => setQuery(e.target.value)}
+            />
+          </Field>
+          {matches.length > 0 && (
+            <div className="lookup-results">
+              {matches.map((x) => (
+                <button
+                  type="button"
+                  key={x.id}
+                  onClick={() => {
+                    setContact({ ...x, id: x.id });
+                    setQuery("");
+                    if (!people[0].name && !c)
+                      setPeople([
+                        { ...people[0], name: x.name, language: x.language },
+                      ]);
+                  }}
+                >
+                  <strong>{x.name}</strong>
+                  <small>{x.email}</small>
+                </button>
+              ))}
+            </div>
+          )}
+        </div>
+        {contact.id ? (
+          <div className="selected-person">
+            <Avatar name={contact.name} />
+            <span>
+              <strong>{contact.name}</strong>
+              <small>{contact.email}</small>
+            </span>
+            <Button
+              variant="ghost"
+              size="icon"
+              aria-label="Change customer"
+              onClick={() =>
+                setContact({ name: "", email: "", phone: "", language: "en" })
+              }
+            >
+              <X size={16} />
+            </Button>
+          </div>
+        ) : (
+          <div className="form-grid">
+            <Field label="Customer name">
+              <input
+                required
+                value={contact.name}
+                onChange={(e) =>
+                  setContact({ ...contact, name: e.target.value })
+                }
+              />
+            </Field>
+            <Field label="Email">
+              <input
+                required
+                type="email"
+                value={contact.email}
+                onChange={(e) =>
+                  setContact({ ...contact, email: e.target.value })
+                }
+              />
+            </Field>
+            <Field label="Phone">
+              <input
+                value={contact.phone}
+                onChange={(e) =>
+                  setContact({ ...contact, phone: e.target.value })
+                }
+              />
+            </Field>
+            <Field label="Contact language">
+              <LanguageSelect
+                value={contact.language}
+                onChange={(language) => setContact({ ...contact, language })}
+              />
+            </Field>
+          </div>
+        )}
+        <div className="inline-heading">
+          <h3>Participants</h3>
+          <Button
+            variant="outline"
+            size="small"
+            disabled={
+              people.length >=
+              (c ? Math.min(20, groupSeats(school, c)) : p.maxParticipants)
+            }
+            onClick={() =>
+              setPeople([
+                ...people,
+                emptyPerson(contact.language, c?.minAge, c?.level),
+              ])
+            }
+          >
+            <Plus size={14} /> Add participant
+          </Button>
+        </div>
+        {people.map((person, index) => (
+          <PersonFields
+            key={index}
+            person={person}
+            index={index}
+            onChange={(value) =>
+              setPeople(people.map((p, n) => (n === index ? value : p)))
+            }
+            onRemove={
+              people.length > 1
+                ? () => setPeople(people.filter((_, n) => n !== index))
+                : undefined
+            }
+          />
+        ))}
+        <Field label="Internal notes">
+          <textarea name="notes" rows={2} />
+        </Field>
+        <ErrorText error={error} />
+        <footer className="dialog-actions">
+          <div>
+            <small>Booking total</small>
+            <strong>{euro(Number.isFinite(total) ? total : 0)}</strong>
+          </div>
+          <Button type="submit" disabled={busy}>
+            {busy ? "Saving…" : "Create reservation"} <ChevronRight size={16} />
+          </Button>
+        </footer>
+      </form>
+    </Dialog>
+  );
+}
+export function VoucherView({
+  value,
+  name,
+  onBack,
+}: {
+  value: Voucher;
+  name: string;
+  onBack?: () => void;
+}) {
+  return (
+    <article className="voucher sheet-print">
+      <div className="voucher-top">
+        <span className="tile-icon green">
+          <Check size={22} />
+        </span>
+        <div>
+          <h2>
+            {value.reservation.status === "Pending"
+              ? "Reservation received"
+              : "Booking voucher"}
+          </h2>
+          <p>
+            {name} · {value.id}
+          </p>
+        </div>
+      </div>
+      <div className="voucher-info">
+        <span>
+          <MapPin size={18} />
+          <div>
+            <strong>{value.location}</strong>
+            <small>{value.meetingPoint}</small>
+          </div>
+        </span>
+        <span>
+          <CalendarDays size={18} />
+          <div>
+            <strong>
+              {value.sessions
+                .map(
+                  (s) =>
+                    formatDay(s.date) +
+                    " · " +
+                    clock(s.start) +
+                    "–" +
+                    clock(s.start + s.duration),
+                )
+                .join(" / ")}
+            </strong>
+            <small>Europe/Rome</small>
+          </div>
+        </span>
+        <span>
+          <Wallet size={18} />
+          <div>
+            <strong>
+              {euro(value.paid)} paid ·{" "}
+              {euro(value.reservation.total - value.paid)} due
+            </strong>
+            <small>{value.paymentStatus}</small>
+          </div>
+        </span>
+        <span>
+          <UserRound size={18} />
+          <div>
+            <strong>{value.customer}</strong>
+            <small>
+              {value.reservation.participants
+                .map(
+                  (p) =>
+                    p.name +
+                    " (" +
+                    p.age +
+                    ", " +
+                    p.level +
+                    ", " +
+                    languageNames[p.language] +
+                    ")",
+                )
+                .join(" · ")}
+            </small>
+          </div>
+        </span>
+      </div>
+      <div className="voucher-actions no-print">
+        <Button onClick={() => window.print()}>
+          <Printer size={16} /> Print / save PDF
+        </Button>
+        <Button asChild variant="outline">
+          <a
+            href={"/voucher/" + encodeURIComponent(value.token)}
+            target="_blank"
+            rel="noreferrer"
+          >
+            <ExternalLink size={15} /> Open voucher
+          </a>
+        </Button>
+        {onBack && (
+          <Button variant="ghost" onClick={onBack}>
+            Back to lessons
+          </Button>
+        )}
+      </div>
+    </article>
+  );
+}
+export function ReservationDrawer({
+  school,
+  r,
+  mutate,
+  onClose,
+  onCourse,
+}: {
+  school: Snapshot;
+  r: Reservation;
+  mutate: Mutate;
+  onClose: () => void;
+  onCourse: (id: string) => void;
+}) {
+  const [tab, setTab] = useState(
+    !allocation(school, r) && active(r) ? "Assignment" : "Details",
+  );
+  const [error, setError] = useState("");
+  const [busy, setBusy] = useState(false);
+  const [date, setDate] = useState(r.date);
+  const [start, setStart] = useState(r.start);
+  const [duration, setDuration] = useState(r.duration);
+  const [instructor, setInstructor] = useState(allocation(school, r) ?? "");
+  const [people, setPeople] = useState(r.participants);
+  const c = school.customers.find((c) => c.id === r.customerId);
+  const course = school.courses.find((c) => c.id === r.courseId);
+  const issue = schedulingWarning(school, r);
+  const pay = paymentInfo(school, r);
+  const matching = recommendations(school, {
+    ...r,
+    date: date || r.date,
+    start: Number.isFinite(start) ? start : r.start,
+    duration: duration || r.duration,
+  });
+  async function run(action: Parameters<Mutate>[0]) {
+    setBusy(true);
+    setError("");
+    try {
+      await mutate(action);
+    } catch (e) {
+      setError(errorMessage(e));
+    } finally {
+      setBusy(false);
+    }
+  }
+  function choose(id: string) {
+    setInstructor(id);
+    if (course)
+      void run({ type: "course", course: { ...course, instructorId: id } });
+    else
+      void run({
+        type: "schedule",
+        id: r.id,
+        date,
+        start,
+        duration,
+        instructorId: id || null,
+      });
+  }
+  return (
+    <Dialog
+      title={r.id + " · " + (c?.name ?? "Guest")}
+      subtitle={lessonName(school, r) + " · " + r.source}
+      onClose={onClose}
+      drawer
+    >
+      <div className="drawer-summary">
+        <Badge value={r.status} />
+        <Badge value={pay.status} />
+        <span>
+          <CalendarDays size={14} />
+          {formatDay(r.date)} · {clock(r.start)}–{clock(r.start + r.duration)}
+        </span>
+        <strong>{euro(r.total)}</strong>
+      </div>
+      <nav className="tabs" aria-label="Reservation details">
+        {["Details", "Assignment", "Payments", "Voucher", "Activity"].map(
+          (t) => (
+            <button
+              key={t}
+              className={t === tab ? "selected" : ""}
+              onClick={() => {
+                setTab(t);
+                setError("");
+              }}
+            >
+              {t}
+            </button>
+          ),
+        )}
+      </nav>
+      <div className="dialog-form">
+        <ErrorText error={error} />
+        {tab === "Details" && (
+          <>
+            {issue && (
+              <div className="notice warning">
+                <TriangleAlert size={16} />
+                <span>{issue}</span>
+                <Button
+                  size="small"
+                  variant="outline"
+                  onClick={() => setTab("Assignment")}
+                >
+                  Review assignment
+                </Button>
+              </div>
+            )}
+            <div className="form-grid">
+              <Field label="Reservation status">
+                <select
+                  value={r.status}
+                  disabled={busy}
+                  onChange={(e) =>
+                    void run({
+                      type: "status",
+                      id: r.id,
+                      status: e.target.value as Status,
+                    })
+                  }
+                >
+                  {statuses.map(labelOption)}
+                </select>
+              </Field>
+              <Field label="Paying customer">
+                <input readOnly value={c?.email ?? ""} />
+              </Field>
+            </div>
+            <form
+              onSubmit={(e) => {
+                e.preventDefault();
+                void run({ type: "participants", id: r.id, people });
+              }}
+            >
+              <h3>Participants</h3>
+              {people.map((person, index) => (
+                <PersonFields
+                  key={index}
+                  person={person}
+                  index={index}
+                  onChange={(p) =>
+                    setPeople(people.map((x, i) => (i === index ? p : x)))
+                  }
+                />
+              ))}
+              <Button
+                variant="outline"
+                size="small"
+                type="submit"
+                disabled={busy}
+              >
+                Save participants
+              </Button>
+            </form>
+            {course && (
+              <form
+                className="stack"
+                onSubmit={(e) => {
+                  e.preventDefault();
+                  const data = new FormData(e.currentTarget);
+                  const index = data.get("person");
+                  void run({
+                    type: "move",
+                    id: r.id,
+                    courseId: String(data.get("destination")),
+                    participantIndex: index === "" ? undefined : Number(index),
+                  }).then(() => setPeople(r.participants));
+                }}
+              >
+                <h3>Move group enrollment</h3>
+                <div className="form-grid">
+                  <Field label="Destination course">
+                    <select name="destination" required>
+                      <option value="">Choose course</option>
+                      {school.courses
+                        .filter(
+                          (c) =>
+                            c.id !== course.id &&
+                            c.published &&
+                            c.level === course.level &&
+                            c.discipline === course.discipline &&
+                            c.price === course.price,
+                        )
+                        .map((c) => (
+                          <option key={c.id} value={c.id}>
+                            {c.name} ({groupSeats(school, c)} seats)
+                          </option>
+                        ))}
+                    </select>
+                  </Field>
+                  <Field label="Who to move">
+                    <select name="person">
+                      <option value="">Entire reservation</option>
+                      {r.participants.map((p, i) => (
+                        <option key={i} value={i}>
+                          {p.name}
+                        </option>
+                      ))}
+                    </select>
+                  </Field>
+                </div>
+                <Button
+                  variant="outline"
+                  size="small"
+                  type="submit"
+                  disabled={busy}
+                >
+                  Move participants
+                </Button>
+              </form>
+            )}
+            <form
+              className="stack"
+              onSubmit={(e) => {
+                e.preventDefault();
+                void run({
+                  type: "notes",
+                  id: r.id,
+                  notes: String(new FormData(e.currentTarget).get("notes")),
+                });
+              }}
+            >
+              <Field label="Internal notes">
+                <textarea name="notes" rows={3} defaultValue={r.notes} />
+              </Field>
+              <Button
+                variant="outline"
+                size="small"
+                type="submit"
+                disabled={busy}
+              >
+                Save notes
+              </Button>
+            </form>
+          </>
+        )}
+        {tab === "Assignment" && (
+          <>
+            {issue && (
+              <div className="notice warning">
+                <TriangleAlert size={16} />
+                {issue}
+              </div>
+            )}
+            {course ? (
+              <Button variant="outline" onClick={() => onCourse(course.id)}>
+                Open course sessions <ChevronRight size={15} />
+              </Button>
+            ) : (
+              <form
+                className="stack"
+                onSubmit={(e) => {
+                  e.preventDefault();
+                  choose(instructor);
+                }}
+              >
+                <div className="form-grid">
+                  <Field label="Date">
+                    <input
+                      type="date"
+                      required
+                      value={date}
+                      onChange={(e) => setDate(e.target.value)}
+                    />
+                  </Field>
+                  <Field label="Start">
+                    <input
+                      type="time"
+                      step={900}
+                      required
+                      value={clock(start)}
+                      onChange={(e) => setStart(minutes(e.target.value))}
+                    />
+                  </Field>
+                  <Field label="Duration (minutes)">
+                    <input
+                      required
+                      type="number"
+                      step={15}
+                      min={30}
+                      max={480}
+                      value={duration || ""}
+                      onChange={(e) => setDuration(Number(e.target.value))}
+                    />
+                  </Field>
+                  <Field label="Instructor">
+                    <select
+                      value={instructor}
+                      onChange={(e) => setInstructor(e.target.value)}
+                    >
+                      <option value="">Unassigned</option>
+                      {school.instructors
+                        .filter((i) => i.active || i.id === instructor)
+                        .map((i) => (
+                          <option key={i.id} value={i.id}>
+                            {i.name}
+                            {matching.some((m) => m.instructor.id === i.id)
+                              ? ""
+                              : " · conflict"}
+                          </option>
+                        ))}
+                    </select>
+                  </Field>
+                </div>
+                <Button
+                  type="submit"
+                  variant="outline"
+                  disabled={busy || !active(r) || r.status === "Completed"}
+                >
+                  Save schedule
+                </Button>
+              </form>
+            )}
+            <h3 className="sparkle-title">
+              <Sparkles size={17} /> Smart assignment
+            </h3>
+            <p className="muted">
+              Top matches based on availability, qualifications and customer
+              preferences.
+            </p>
+            {matching.length === 0 ? (
+              <p className="notice warning">
+                No eligible instructor for this schedule.
+              </p>
+            ) : (
+              matching
+                .slice(0, 3)
+                .map(({ instructor, score, reasons, load }, n) => (
+                  <div className="suggestion" key={instructor.id}>
+                    <Avatar name={instructor.name} color={instructor.color} />
+                    <div>
+                      <strong>
+                        {instructor.name}
+                        {n === 0 && <span className="rank">Top match</span>}
+                      </strong>
+                      <small>
+                        {reasons.join(" · ") || "Meets all requirements"}
+                      </small>
+                      <small>
+                        <Clock3 size={12} /> {load / 60}h assigned · Score{" "}
+                        {score}
+                      </small>
+                    </div>
+                    <Button
+                      size="small"
+                      variant={n === 0 ? "default" : "outline"}
+                      disabled={busy || !active(r) || r.status === "Completed"}
+                      onClick={() => choose(instructor.id)}
+                    >
+                      Assign
+                    </Button>
+                  </div>
+                ))
+            )}
+          </>
+        )}
+        {tab === "Payments" && (
+          <>
+            <div className="payment-totals">
+              <div>
+                <small>Total</small>
+                <strong>{euro(r.total)}</strong>
+              </div>
+              <div>
+                <small>Paid</small>
+                <strong>{euro(pay.paid)}</strong>
+              </div>
+              <div>
+                <small>Due</small>
+                <strong>{euro(pay.due)}</strong>
+              </div>
+            </div>
+            <form
+              className="stack"
+              onSubmit={(e) => {
+                e.preventDefault();
+                const data = new FormData(e.currentTarget);
+                void run({
+                  type: "payment",
+                  id: r.id,
+                  cents: Math.round(Number(data.get("amount")) * 100),
+                  kind: data.get(
+                    "kind",
+                  ) as Snapshot["payments"][number]["kind"],
+                  method: data.get(
+                    "method",
+                  ) as Snapshot["payments"][number]["method"],
+                });
+              }}
+            >
+              <div className="form-grid">
+                <Field label="Transaction">
+                  <select name="kind">
+                    {["Payment", "Deposit", "Refund"].map(labelOption)}
+                  </select>
+                </Field>
+                <Field label="Amount (€)">
+                  <input
+                    name="amount"
+                    key={pay.due}
+                    type="number"
+                    min=".01"
+                    step=".01"
+                    required
+                    defaultValue={pay.due ? pay.due / 100 : ""}
+                  />
+                </Field>
+                <Field label="Payment method" wide>
+                  <select name="method">
+                    {["Card", "Cash", "Bank transfer", "Simulated card"].map(
+                      labelOption,
+                    )}
+                  </select>
+                </Field>
+              </div>
+              <Button type="submit" disabled={busy}>
+                Record payment
+              </Button>
+            </form>
+            <h3>Transaction history</h3>
+            {pay.entries.length ? (
+              pay.entries.map((p) => (
+                <div className="mini-row" key={p.id}>
+                  <span>
+                    {p.kind} · {p.method}
+                  </span>
+                  <strong>{euro(p.cents)}</strong>
+                </div>
+              ))
+            ) : (
+              <p className="muted">No transactions yet.</p>
+            )}
+          </>
+        )}
+        {tab === "Voucher" && (
+          <VoucherView value={voucher(school, r)} name={school.settings.name} />
+        )}
+        {tab === "Activity" && (
+          <>
+            {school.activity
+              .filter((a) => a.reservationId === r.id)
+              .map((a) => (
+                <div className="mini-row" key={a.id}>
+                  <span>
+                    <strong>{a.title}</strong>
+                    <small>{a.detail}</small>
+                  </span>
+                  <time>{formatDay(a.at.slice(0, 10))}</time>
+                </div>
+              ))}
+            {!school.activity.some((a) => a.reservationId === r.id) && (
+              <p className="muted">
+                Reservation created {formatDay(r.createdAt.slice(0, 10))}.
+              </p>
+            )}
+          </>
+        )}
+      </div>
+    </Dialog>
+  );
+}

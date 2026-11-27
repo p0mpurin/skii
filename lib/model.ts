@@ -1,0 +1,356 @@
+export const languages = ["en", "it", "de"] as const;
+export type Language = (typeof languages)[number];
+export const languageNames: Record<Language, string> = {
+  en: "English",
+  it: "Italian",
+  de: "German",
+};
+export const levels = ["Beginner", "Intermediate", "Advanced"] as const;
+export type Level = (typeof levels)[number];
+export const ageGroups = ["Children", "Teens", "Adults"] as const;
+export type AgeGroup = (typeof ageGroups)[number];
+export type Discipline = "Ski" | "Snowboard";
+export const sources = [
+  "Online storefront",
+  "Telephone",
+  "Email",
+  "Walk-in",
+  "Hotel / agency",
+  "External platform",
+] as const;
+export type Source = (typeof sources)[number];
+export const statuses = [
+  "Pending",
+  "Confirmed",
+  "Completed",
+  "Cancelled",
+  "No-show",
+] as const;
+export type Status = (typeof statuses)[number];
+export type PaymentStatus =
+  | "Unpaid"
+  | "Deposit paid"
+  | "Fully paid"
+  | "Refunded"
+  | "Partially refunded";
+export const qualifications = [
+  "Level 1",
+  "Level 2",
+  "Level 3",
+  "Children specialist",
+  "Adaptive skiing",
+  "Race coach",
+];
+export type Window = { start: number; end: number };
+export type Shift = Window & { weekday: number; breaks: Window[] };
+export type Block = Window & { id: string; date: string; reason: string };
+export type Instructor = {
+  id: string;
+  name: string;
+  email: string;
+  phone: string;
+  color: number;
+  active: boolean;
+  disciplines: Discipline[];
+  languages: Language[];
+  qualifications: string[];
+  ageGroups: AgeGroup[];
+  levels: Level[];
+  locations: string[];
+  specializations: string;
+  shifts: Shift[];
+  blocks: Block[];
+};
+export type Person = {
+  name: string;
+  age: number;
+  level: Level;
+  language: Language;
+};
+export type Customer = {
+  id: string;
+  name: string;
+  email: string;
+  phone: string;
+  language: Language;
+  family: Person[];
+  notes: string;
+};
+export type Location = { id: string; name: string; meetingPoint: string };
+export type Product = {
+  id: string;
+  name: string;
+  discipline: Discipline;
+  durations: number[];
+  base: number;
+  additional: number;
+  earliest: number;
+  latest: number;
+  qualification: string;
+  maxParticipants: number;
+};
+export type Session = {
+  id: string;
+  date: string;
+  start: number;
+  duration: number;
+};
+export type Course = {
+  id: string;
+  name: string;
+  discipline: Discipline;
+  locationId: string;
+  sessions: Session[];
+  min: number;
+  max: number;
+  minAge: number;
+  maxAge: number;
+  level: Level;
+  language: Language;
+  instructorId: string | null;
+  qualification: string;
+  price: number;
+  published: boolean;
+};
+export type Reservation = {
+  id: string;
+  voucher: string;
+  customerId: string;
+  productId: string | null;
+  courseId: string | null;
+  discipline: Discipline;
+  date: string;
+  start: number;
+  duration: number;
+  locationId: string;
+  participants: Person[];
+  source: Source;
+  status: Status;
+  instructorId: string | null;
+  preferredInstructorId: string | null;
+  requiredLanguage: Language | null;
+  total: number;
+  notes: string;
+  createdAt: string;
+};
+export type Payment = {
+  id: string;
+  reservationId: string;
+  cents: number;
+  kind: "Deposit" | "Payment" | "Refund";
+  method: "Simulated card" | "Card" | "Cash" | "Bank transfer";
+  at: string;
+  businessDate: string;
+};
+export type Activity = {
+  id: string;
+  reservationId?: string;
+  title: string;
+  detail: string;
+  at: string;
+};
+export type Settings = {
+  name: string;
+  logoUrl: string;
+  color: string;
+  email: string;
+  phone: string;
+  locations: Location[];
+  open: number;
+  close: number;
+  languages: Language[];
+  deposit: number;
+  weekendMarkup: number;
+  cancellation: string;
+  confirmation: "Confirm automatically" | "Review online bookings";
+  storefrontTitle: string;
+  storefrontCopy: string;
+  publicEnabled: boolean;
+  demoDate: string;
+  roles: { name: string; role: "Owner" | "Scheduler" | "Finance" }[];
+};
+export type Snapshot = {
+  tenantId: string;
+  settings: Settings;
+  instructors: Instructor[];
+  customers: Customer[];
+  products: Product[];
+  courses: Course[];
+  reservations: Reservation[];
+  payments: Payment[];
+  activity: Activity[];
+  nextNumber: number;
+  scheduleUndo: {
+    id: string;
+    before: Pick<Reservation, "instructorId" | "date" | "start" | "duration">;
+    after: Pick<Reservation, "instructorId" | "date" | "start" | "duration">;
+  }[];
+  demo: boolean;
+};
+export type BookingInput = {
+  productId?: string;
+  courseId?: string;
+  date: string;
+  start: number;
+  duration: number;
+  locationId: string;
+  participants: Person[];
+  customer: {
+    id?: string;
+    name: string;
+    email: string;
+    phone: string;
+    language: Language;
+  };
+  source: Source;
+  instructorId?: string | null;
+  preferredInstructorId?: string | null;
+  requiredLanguage?: Language | null;
+  notes?: string;
+  checkout?: "Deposit" | "Full";
+  simulateFailure?: boolean;
+};
+export type PublicSchool = {
+  settings: Omit<Settings, "roles">;
+  products: Product[];
+  courses: (Course & { seats: number })[];
+  instructors: Pick<
+    Instructor,
+    | "id"
+    | "name"
+    | "disciplines"
+    | "languages"
+    | "locations"
+    | "specializations"
+    | "color"
+  >[];
+  demo: boolean;
+};
+export type Voucher = {
+  id: string;
+  token: string;
+  customer: string;
+  reservation: Reservation;
+  meetingPoint: string;
+  location: string;
+  paymentStatus: PaymentStatus;
+  paid: number;
+  sessions: Session[];
+};
+export type Mutation =
+  | { type: "booking"; input: BookingInput }
+  | {
+      type: "schedule";
+      id: string;
+      date: string;
+      start: number;
+      duration: number;
+      instructorId: string | null;
+    }
+  | { type: "undo" }
+  | { type: "bulk"; ids: string[] }
+  | { type: "status"; id: string; status: Status }
+  | { type: "notes"; id: string; notes: string }
+  | { type: "participants"; id: string; people: Person[] }
+  | { type: "move"; id: string; courseId: string; participantIndex?: number }
+  | {
+      type: "payment";
+      id: string;
+      cents: number;
+      kind: Payment["kind"];
+      method: Payment["method"];
+    }
+  | { type: "instructor"; instructor: Instructor }
+  | { type: "absence"; instructorId: string; block: Block }
+  | { type: "remove-absence"; instructorId: string; id: string }
+  | { type: "customer"; customer: Customer }
+  | { type: "course"; course: Course }
+  | { type: "product"; product: Product }
+  | { type: "settings"; settings: Settings }
+  | { type: "reset" };
+
+export function shiftDate(day: string, offset: number) {
+  const value = new Date(day + "T12:00:00Z");
+  value.setUTCDate(value.getUTCDate() + offset);
+  return value.toISOString().slice(0, 10);
+}
+export function weekday(day: string) {
+  return new Date(day + "T12:00:00Z").getUTCDay();
+}
+export function clock(minutes: number) {
+  return (
+    String(Math.floor(minutes / 60)).padStart(2, "0") +
+    ":" +
+    String(minutes % 60).padStart(2, "0")
+  );
+}
+export function minutes(value: string) {
+  const [h, m] = value.split(":").map(Number);
+  return h * 60 + m;
+}
+export function euro(cents: number, locale: Language = "en") {
+  return new Intl.NumberFormat(locale === "en" ? "en-IE" : locale, {
+    style: "currency",
+    currency: "EUR",
+    maximumFractionDigits: cents % 100 === 0 ? 0 : 2,
+  }).format(cents / 100);
+}
+export function formatDay(
+  day: string,
+  options: Intl.DateTimeFormatOptions = { day: "numeric", month: "short" },
+  locale: Language = "en",
+) {
+  return new Intl.DateTimeFormat(locale === "en" ? "en-GB" : locale, {
+    ...options,
+    timeZone: "Europe/Rome",
+  }).format(new Date(day + "T12:00:00Z"));
+}
+export function initials(name: string) {
+  return name
+    .trim()
+    .split(/\s+/)
+    .slice(0, 2)
+    .map((word) => word[0])
+    .join("")
+    .toUpperCase();
+}
+export function romeDate() {
+  return new Intl.DateTimeFormat("sv-SE", {
+    timeZone: "Europe/Rome",
+    dateStyle: "short",
+  }).format(new Date());
+}
+export function active(r: Reservation) {
+  return r.status !== "Cancelled" && r.status !== "No-show";
+}
+export function paymentInfo(state: Snapshot, r: Reservation) {
+  const entries = state.payments.filter((p) => p.reservationId === r.id);
+  const paid = entries.reduce((sum, p) => sum + p.cents, 0);
+  const refund = entries.some((p) => p.kind === "Refund");
+  const status: PaymentStatus =
+    paid >= r.total
+      ? "Fully paid"
+      : refund
+        ? paid === 0
+          ? "Refunded"
+          : "Partially refunded"
+        : paid === 0
+          ? "Unpaid"
+          : "Deposit paid";
+  return { paid, due: Math.max(0, r.total - paid), status, entries };
+}
+export function allocation(state: Snapshot, r: Reservation) {
+  return r.courseId
+    ? (state.courses.find((c) => c.id === r.courseId)?.instructorId ?? null)
+    : r.instructorId;
+}
+export function lessonName(state: Snapshot, r: Reservation) {
+  return (
+    state.products.find((p) => p.id === r.productId)?.name ??
+    state.courses.find((c) => c.id === r.courseId)?.name ??
+    r.discipline
+  );
+}
+export function paymentDay(state: Snapshot) {
+  return state.demo ? state.settings.demoDate : romeDate();
+}

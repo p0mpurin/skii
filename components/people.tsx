@@ -1,0 +1,862 @@
+"use client";
+import { useState, type FormEvent } from "react";
+import {
+  ArrowUpRight,
+  CalendarDays,
+  Clock3,
+  Plus,
+  Users,
+  X,
+} from "lucide-react";
+import {
+  active,
+  allocation,
+  ageGroups,
+  clock,
+  euro,
+  formatDay,
+  languageNames,
+  languages,
+  lessonName,
+  levels,
+  minutes,
+  paymentInfo,
+  qualifications,
+  type Customer,
+  type Instructor,
+  type Language,
+  type Person,
+  type Snapshot,
+} from "@/lib/model";
+import { assignments } from "@/lib/rules";
+import { errorMessage, type Mutate } from "@/lib/client";
+import {
+  Avatar,
+  Badge,
+  Button,
+  Dialog,
+  Empty,
+  ErrorText,
+  Field,
+  Pager,
+  Searchbox,
+} from "./ui";
+import { emptyPerson, LanguageSelect, PersonFields } from "./booking";
+
+export function Customers({
+  school,
+  onOpen,
+  onNew,
+}: {
+  school: Snapshot;
+  onOpen: (id: string) => void;
+  onNew: () => void;
+}) {
+  const [query, setQuery] = useState("");
+  const [language, setLanguage] = useState("");
+  const [page, setPage] = useState(0);
+  const customers = school.customers
+    .filter(
+      (c) =>
+        (!language || c.language === language) &&
+        [c.name, c.email, c.phone, ...c.family.map((p) => p.name)]
+          .join(" ")
+          .toLowerCase()
+          .includes(query.toLowerCase()),
+    )
+    .toSorted(
+      (a, b) => a.name.localeCompare(b.name) || a.email.localeCompare(b.email),
+    );
+  const size = 20,
+    current = Math.min(
+      page,
+      Math.max(0, Math.ceil(customers.length / size) - 1),
+    );
+  const bookings = new Map<string, number>();
+  for (const r of school.reservations)
+    bookings.set(r.customerId, (bookings.get(r.customerId) ?? 0) + 1);
+  return (
+    <>
+      <header className="page-heading">
+        <div>
+          <h1>Customers</h1>
+          <p>Customer records, family members and booking history.</p>
+        </div>
+        <Button onClick={onNew}>
+          <Plus size={17} /> Register customer
+        </Button>
+      </header>
+      <section className="panel table-panel">
+        <header className="panel-header">
+          <div>
+            <h2>
+              Customer directory{" "}
+              <span className="count">{school.customers.length}</span>
+            </h2>
+            <p>Search by guest, family member, email or phone</p>
+          </div>
+          <span className="tile-icon blue">
+            <Users size={18} />
+          </span>
+        </header>
+        <div className="table-filters">
+          <Searchbox
+            value={query}
+            onChange={(q) => {
+              setQuery(q);
+              setPage(0);
+            }}
+            placeholder="Search customers…"
+          />
+          <select
+            aria-label="Customer language"
+            value={language}
+            onChange={(e) => {
+              setLanguage(e.target.value);
+              setPage(0);
+            }}
+          >
+            <option value="">All languages</option>
+            {languages.map((l) => (
+              <option key={l} value={l}>
+                {languageNames[l]}
+              </option>
+            ))}
+          </select>
+        </div>
+        {customers.length ? (
+          <div className="table-scroll">
+            <table>
+              <thead>
+                <tr>
+                  <th>Customer</th>
+                  <th>Phone</th>
+                  <th>Language</th>
+                  <th>Family members</th>
+                  <th>Reservations</th>
+                  <th />
+                </tr>
+              </thead>
+              <tbody>
+                {customers
+                  .slice(current * size, (current + 1) * size)
+                  .map((c, i) => (
+                    <tr key={c.id} onClick={() => onOpen(c.id)}>
+                      <td>
+                        <button
+                          className="table-person"
+                          onClick={(e) => {
+                            e.stopPropagation();
+                            onOpen(c.id);
+                          }}
+                        >
+                          <Avatar name={c.name} color={i % 8} />
+                          <span>
+                            <strong>{c.name}</strong>
+                            <small>{c.email}</small>
+                          </span>
+                        </button>
+                      </td>
+                      <td>{c.phone || "—"}</td>
+                      <td>{languageNames[c.language]}</td>
+                      <td>{c.family.length}</td>
+                      <td>{bookings.get(c.id) ?? 0}</td>
+                      <td>
+                        <ArrowUpRight size={15} />
+                      </td>
+                    </tr>
+                  ))}
+              </tbody>
+            </table>
+          </div>
+        ) : (
+          <Empty title="No matching customers" />
+        )}
+        <Pager
+          page={current}
+          count={customers.length}
+          size={size}
+          onChange={setPage}
+        />
+      </section>
+    </>
+  );
+}
+export function CustomerEditor({
+  school,
+  customer,
+  mutate,
+  onClose,
+  onBooking,
+}: {
+  school: Snapshot;
+  customer?: Customer;
+  mutate: Mutate;
+  onClose: () => void;
+  onBooking: (id: string) => void;
+}) {
+  const [language, setLanguage] = useState(customer?.language ?? "en");
+  const [family, setFamily] = useState<Person[]>(customer?.family ?? []);
+  const [error, setError] = useState("");
+  const [busy, setBusy] = useState(false);
+  const [tab, setTab] = useState("Profile");
+  const history = school.reservations
+    .filter((r) => r.customerId === customer?.id)
+    .toSorted((a, b) => b.date.localeCompare(a.date));
+  const payments = school.payments.filter((p) =>
+    history.some((r) => r.id === p.reservationId),
+  );
+  async function save(e: FormEvent<HTMLFormElement>) {
+    e.preventDefault();
+    const data = new FormData(e.currentTarget);
+    setBusy(true);
+    setError("");
+    try {
+      await mutate({
+        type: "customer",
+        customer: {
+          id: customer?.id ?? crypto.randomUUID(),
+          name: String(data.get("name")),
+          email: String(data.get("email")),
+          phone: String(data.get("phone")),
+          notes: String(data.get("notes")),
+          language,
+          family,
+        },
+      });
+      onClose();
+    } catch (err) {
+      setError(errorMessage(err));
+    } finally {
+      setBusy(false);
+    }
+  }
+  return (
+    <Dialog
+      title={customer?.name ?? "Register customer"}
+      subtitle={
+        customer?.email ?? "Create a profile for the person paying for lessons."
+      }
+      onClose={onClose}
+      drawer
+    >
+      {customer && (
+        <nav className="tabs">
+          {["Profile", "Reservations", "Payments"].map((t) => (
+            <button
+              key={t}
+              className={t === tab ? "selected" : ""}
+              onClick={() => setTab(t)}
+            >
+              {t}
+            </button>
+          ))}
+        </nav>
+      )}
+      {tab === "Profile" && (
+        <form className="dialog-form" onSubmit={save}>
+          <div className="form-grid">
+            <Field label="Full name">
+              <input name="name" defaultValue={customer?.name} required />
+            </Field>
+            <Field label="Email">
+              <input
+                type="email"
+                name="email"
+                defaultValue={customer?.email}
+                required
+              />
+            </Field>
+            <Field label="Phone">
+              <input name="phone" defaultValue={customer?.phone} />
+            </Field>
+            <Field label="Preferred language">
+              <LanguageSelect value={language} onChange={setLanguage} />
+            </Field>
+          </div>
+          <div className="inline-heading">
+            <h3>Family members</h3>
+            <Button
+              variant="outline"
+              size="small"
+              onClick={() => setFamily([...family, emptyPerson(language, 10)])}
+            >
+              <Plus size={15} /> Add family member
+            </Button>
+          </div>
+          {family.map((person, n) => (
+            <PersonFields
+              key={n}
+              index={n}
+              person={person}
+              onChange={(p) =>
+                setFamily(family.map((x, i) => (i === n ? p : x)))
+              }
+              onRemove={() => setFamily(family.filter((_, i) => i !== n))}
+            />
+          ))}
+          {!family.length && (
+            <p className="muted">No family members on this profile.</p>
+          )}
+          <Field label="Internal notes">
+            <textarea name="notes" defaultValue={customer?.notes} rows={3} />
+          </Field>
+          <ErrorText error={error} />
+          <footer className="dialog-actions">
+            <Button type="submit" disabled={busy}>
+              {customer ? "Save customer" : "Register customer"}
+            </Button>
+          </footer>
+        </form>
+      )}
+      {tab === "Reservations" && (
+        <div className="dialog-form">
+          {history.length ? (
+            history.map((r) => (
+              <button
+                className="mini-row"
+                key={r.id}
+                onClick={() => onBooking(r.id)}
+              >
+                <span>
+                  <strong>{lessonName(school, r)}</strong>
+                  <small>
+                    {r.id} · {formatDay(r.date)} · {euro(r.total)}
+                  </small>
+                </span>
+                <Badge value={r.status} />
+              </button>
+            ))
+          ) : (
+            <Empty title="No reservations yet" />
+          )}
+        </div>
+      )}
+      {tab === "Payments" && (
+        <div className="dialog-form">
+          {payments.length ? (
+            payments.map((p) => (
+              <button
+                className="mini-row"
+                onClick={() => onBooking(p.reservationId)}
+                key={p.id}
+              >
+                <span>
+                  <strong>
+                    {p.kind} · {p.method}
+                  </strong>
+                  <small>
+                    {p.reservationId} · {formatDay(p.businessDate)}
+                  </small>
+                </span>
+                <strong>{euro(p.cents)}</strong>
+              </button>
+            ))
+          ) : (
+            <Empty title="No payments yet" />
+          )}
+        </div>
+      )}
+    </Dialog>
+  );
+}
+
+export function Instructors({
+  school,
+  onOpen,
+  onNew,
+}: {
+  school: Snapshot;
+  onOpen: (id: string) => void;
+  onNew: () => void;
+}) {
+  const [search, setSearch] = useState("");
+  const [discipline, setDiscipline] = useState("");
+  const [activeOnly, setActive] = useState(true);
+  const list = school.instructors.filter(
+    (i) =>
+      (!activeOnly || i.active) &&
+      (!discipline || i.disciplines.some((d) => d === discipline)) &&
+      i.name.toLowerCase().includes(search.toLowerCase()),
+  );
+  return (
+    <>
+      <header className="page-heading">
+        <div>
+          <h1>Instructors</h1>
+          <p>Manage your teaching team, working hours and absences.</p>
+        </div>
+        <Button onClick={onNew}>
+          <Plus size={17} /> Add instructor
+        </Button>
+      </header>
+      <div className="panel table-filters standalone">
+        <Searchbox
+          value={search}
+          onChange={setSearch}
+          placeholder="Search instructors…"
+        />
+        <select
+          aria-label="Discipline"
+          value={discipline}
+          onChange={(e) => setDiscipline(e.target.value)}
+        >
+          <option value="">All disciplines</option>
+          <option>Ski</option>
+          <option>Snowboard</option>
+        </select>
+        <label className="check">
+          <input
+            type="checkbox"
+            checked={activeOnly}
+            onChange={(e) => setActive(e.target.checked)}
+          />{" "}
+          Active only
+        </label>
+      </div>
+      <div className="people-grid">
+        {list.map((i) => {
+          const lessons = assignments(school, i.id, school.settings.demoDate);
+          const absent = i.blocks.some(
+            (b) => b.date === school.settings.demoDate,
+          );
+          return (
+            <button
+              className="panel instructor-card"
+              key={i.id}
+              onClick={() => onOpen(i.id)}
+            >
+              <div>
+                <Avatar name={i.name} color={i.color} size="large" />
+                <ArrowUpRight size={17} />
+              </div>
+              <h2>{i.name}</h2>
+              <p>
+                {i.disciplines.join(" · ")} ·{" "}
+                {i.languages.map((l) => l.toUpperCase()).join(" / ")}
+              </p>
+              <div>
+                <span>
+                  <Clock3 size={14} />{" "}
+                  {lessons.reduce((n, l) => n + l.duration, 0) / 60}h today
+                </span>
+                {absent ? (
+                  <span className="badge amber">
+                    <i /> Absent
+                  </span>
+                ) : (
+                  <Badge value={i.active ? "Active" : "Inactive"} />
+                )}
+              </div>
+            </button>
+          );
+        })}
+      </div>
+      {!list.length && <Empty title="No matching instructors" />}
+    </>
+  );
+}
+const dayNames = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"];
+export function InstructorEditor({
+  school,
+  person,
+  mutate,
+  onClose,
+  onBooking,
+}: {
+  school: Snapshot;
+  person?: Instructor;
+  mutate: Mutate;
+  onClose: () => void;
+  onBooking: (id: string) => void;
+}) {
+  const [tab, setTab] = useState("Profile");
+  const [error, setError] = useState("");
+  const [busy, setBusy] = useState(false);
+  const lessons = person
+    ? school.reservations
+        .filter(
+          (r) =>
+            active(r) &&
+            allocation(school, r) === person.id &&
+            r.date >= school.settings.demoDate,
+        )
+        .toSorted((a, b) => a.date.localeCompare(b.date) || a.start - b.start)
+    : [];
+  async function run(action: Parameters<Mutate>[0], close = false) {
+    setBusy(true);
+    setError("");
+    try {
+      await mutate(action);
+      if (close) onClose();
+    } catch (e) {
+      setError(errorMessage(e));
+    } finally {
+      setBusy(false);
+    }
+  }
+  function save(e: FormEvent<HTMLFormElement>) {
+    e.preventDefault();
+    const data = new FormData(e.currentTarget);
+    const read = (name: string) => String(data.get(name) ?? "");
+    const shifts = dayNames.flatMap((_, weekday) => {
+      if (!data.get("day" + weekday)) return [];
+      const start = minutes(read("start" + weekday)),
+        end = minutes(read("end" + weekday));
+      const breakStart = read("breakStart" + weekday),
+        breakEnd = read("breakEnd" + weekday);
+      return [
+        {
+          weekday,
+          start,
+          end,
+          breaks:
+            breakStart && breakEnd
+              ? [{ start: minutes(breakStart), end: minutes(breakEnd) }]
+              : [],
+        },
+      ];
+    });
+    void run(
+      {
+        type: "instructor",
+        instructor: {
+          id: person?.id ?? crypto.randomUUID(),
+          name: read("name"),
+          email: read("email"),
+          phone: read("phone"),
+          specializations: read("specializations"),
+          color: person?.color ?? school.instructors.length % 8,
+          active: !!data.get("active"),
+          disciplines: data.getAll("discipline") as Instructor["disciplines"],
+          languages: data.getAll("language") as Language[],
+          qualifications: data.getAll("qualification").map(String),
+          ageGroups: data.getAll("ageGroup") as Instructor["ageGroups"],
+          levels: data.getAll("level") as Instructor["levels"],
+          locations: data.getAll("location").map(String),
+          shifts,
+          blocks: person?.blocks ?? [],
+        },
+      },
+      true,
+    );
+  }
+  return (
+    <Dialog
+      title={person?.name ?? "Add instructor"}
+      subtitle={
+        person?.specializations ?? "Add a teaching profile and working hours."
+      }
+      onClose={onClose}
+      drawer
+    >
+      {person && (
+        <nav className="tabs">
+          {["Profile", "Absences", "Upcoming"].map((t) => (
+            <button
+              key={t}
+              className={tab === t ? "selected" : ""}
+              onClick={() => {
+                setTab(t);
+                setError("");
+              }}
+            >
+              {t}
+            </button>
+          ))}
+        </nav>
+      )}
+      {tab === "Profile" && (
+        <form className="dialog-form" onSubmit={save}>
+          <div className="form-grid">
+            <Field label="Name">
+              <input name="name" defaultValue={person?.name} required />
+            </Field>
+            <Field label="Email">
+              <input
+                name="email"
+                type="email"
+                defaultValue={person?.email}
+                required
+              />
+            </Field>
+            <Field label="Phone">
+              <input name="phone" defaultValue={person?.phone} />
+            </Field>
+            <Field label="Specializations">
+              <input
+                name="specializations"
+                defaultValue={person?.specializations}
+              />
+            </Field>
+          </div>
+          <Checks
+            title="Disciplines"
+            name="discipline"
+            options={["Ski", "Snowboard"]}
+            checked={person?.disciplines ?? ["Ski"]}
+          />
+          <Checks
+            title="Languages"
+            name="language"
+            options={[...languages]}
+            checked={person?.languages ?? ["en"]}
+            labels={languageNames}
+          />
+          <Checks
+            title="Qualifications"
+            name="qualification"
+            options={qualifications}
+            checked={person?.qualifications ?? ["Level 1"]}
+          />
+          <Checks
+            title="Age groups"
+            name="ageGroup"
+            options={[...ageGroups]}
+            checked={person?.ageGroups ?? [...ageGroups]}
+          />
+          <Checks
+            title="Skill levels"
+            name="level"
+            options={[...levels]}
+            checked={person?.levels ?? [...levels]}
+          />
+          <Checks
+            title="Working locations"
+            name="location"
+            options={school.settings.locations.map((l) => l.id)}
+            labels={Object.fromEntries(
+              school.settings.locations.map((l) => [l.id, l.name]),
+            )}
+            checked={person?.locations ?? [school.settings.locations[0].id]}
+          />
+          <h3>Working hours</h3>
+          <div className="shifts">
+            <div>
+              <strong>Day</strong>
+              <strong>Start</strong>
+              <strong>End</strong>
+              <strong>Break from</strong>
+              <strong>Break to</strong>
+            </div>
+            {dayNames.map((d, n) => {
+              const sh = person?.shifts.find((s) => s.weekday === n);
+              return (
+                <div key={d}>
+                  <label className="check">
+                    <input
+                      type="checkbox"
+                      name={"day" + n}
+                      defaultChecked={!person || !!sh}
+                    />
+                    {d}
+                  </label>
+                  {[
+                    ["start", sh?.start ?? 540],
+                    ["end", sh?.end ?? 990],
+                    [
+                      "breakStart",
+                      sh?.breaks[0]?.start ?? (!person ? 750 : NaN),
+                    ],
+                    ["breakEnd", sh?.breaks[0]?.end ?? (!person ? 810 : NaN)],
+                  ].map(([key, value]) => (
+                    <input
+                      key={key}
+                      aria-label={d + " " + key}
+                      name={key + String(n)}
+                      type="time"
+                      defaultValue={
+                        Number.isFinite(value) ? clock(Number(value)) : ""
+                      }
+                    />
+                  ))}
+                </div>
+              );
+            })}
+          </div>
+          <label className="check">
+            <input
+              type="checkbox"
+              name="active"
+              defaultChecked={person?.active ?? true}
+            />{" "}
+            Active instructor
+          </label>
+          <ErrorText error={error} />
+          <footer className="dialog-actions">
+            <Button type="submit" disabled={busy}>
+              Save instructor
+            </Button>
+          </footer>
+        </form>
+      )}
+      {tab === "Absences" && person && (
+        <div className="dialog-form">
+          <form
+            className="stack"
+            onSubmit={(e) => {
+              e.preventDefault();
+              const data = new FormData(e.currentTarget);
+              void run({
+                type: "absence",
+                instructorId: person.id,
+                block: {
+                  id: crypto.randomUUID(),
+                  date: String(data.get("date")),
+                  start: minutes(String(data.get("start"))),
+                  end: minutes(String(data.get("end"))),
+                  reason: String(data.get("reason")),
+                },
+              });
+            }}
+          >
+            <h3>Register absence</h3>
+            <div className="form-grid">
+              <Field label="Date">
+                <input
+                  name="date"
+                  type="date"
+                  required
+                  defaultValue={school.settings.demoDate}
+                />
+              </Field>
+              <Field label="Reason">
+                <input
+                  name="reason"
+                  required
+                  placeholder="Holiday, training, sick leave…"
+                />
+              </Field>
+              <Field label="Start">
+                <input
+                  name="start"
+                  type="time"
+                  defaultValue={clock(school.settings.open)}
+                  required
+                />
+              </Field>
+              <Field label="End">
+                <input
+                  name="end"
+                  type="time"
+                  defaultValue={clock(school.settings.close)}
+                  required
+                />
+              </Field>
+            </div>
+            <ErrorText error={error} />
+            <Button type="submit" disabled={busy}>
+              Add absence
+            </Button>
+          </form>
+          <h3>Recorded absences</h3>
+          {person.blocks.length ? (
+            person.blocks.map((b) => (
+              <div className="mini-row" key={b.id}>
+                <span>
+                  <strong>{b.reason}</strong>
+                  <small>
+                    {formatDay(b.date)} · {clock(b.start)}–{clock(b.end)}
+                  </small>
+                </span>
+                <Button
+                  variant="ghost"
+                  size="icon"
+                  disabled={busy}
+                  aria-label={"Remove " + b.reason}
+                  onClick={() =>
+                    void run({
+                      type: "remove-absence",
+                      instructorId: person.id,
+                      id: b.id,
+                    })
+                  }
+                >
+                  <X size={15} />
+                </Button>
+              </div>
+            ))
+          ) : (
+            <Empty title="No scheduled absences" />
+          )}
+        </div>
+      )}
+      {tab === "Upcoming" && (
+        <div className="dialog-form">
+          <div className="payment-totals">
+            <div>
+              <small>
+                <CalendarDays size={14} /> Upcoming reservations
+              </small>
+              <strong>{lessons.length}</strong>
+            </div>
+            <div>
+              <small>
+                <Clock3 size={14} /> Assigned today
+              </small>
+              <strong>
+                {person
+                  ? assignments(
+                      school,
+                      person.id,
+                      school.settings.demoDate,
+                    ).reduce((n, l) => n + l.duration, 0) / 60
+                  : 0}
+                h
+              </strong>
+            </div>
+          </div>
+          {lessons.length ? (
+            lessons.map((r) => (
+              <button
+                className="mini-row"
+                key={r.id}
+                onClick={() => onBooking(r.id)}
+              >
+                <span>
+                  <strong>{lessonName(school, r)}</strong>
+                  <small>
+                    {formatDay(r.date)} · {clock(r.start)}
+                  </small>
+                </span>
+                <Badge value={paymentInfo(school, r).status} />
+              </button>
+            ))
+          ) : (
+            <Empty title="No upcoming lessons" />
+          )}
+        </div>
+      )}
+    </Dialog>
+  );
+}
+export function Checks({
+  title,
+  name,
+  options,
+  checked,
+  labels,
+}: {
+  title: string;
+  name: string;
+  options: string[];
+  checked: string[];
+  labels?: Record<string, string>;
+}) {
+  return (
+    <fieldset className="checks">
+      <legend>{title}</legend>
+      {options.map((option) => (
+        <label className="check" key={option}>
+          <input
+            type="checkbox"
+            name={name}
+            value={option}
+            defaultChecked={checked.includes(option)}
+          />
+          {labels?.[option] ?? option}
+        </label>
+      ))}
+    </fieldset>
+  );
+}

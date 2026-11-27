@@ -1,0 +1,159 @@
+import "server-only";
+import { mkdir, readFile, rename, writeFile } from "node:fs/promises";
+import { dirname, join } from "node:path";
+import { tmpdir } from "node:os";
+import { randomUUID } from "node:crypto";
+import postgres from "postgres";
+import { get, put, BlobPreconditionFailedError } from "@vercel/blob";
+import type { Snapshot } from "./model";
+import { seed } from "./seed";
+
+export interface SchoolRepository {
+  read(): Promise<Snapshot>;
+  transact<T>(operation: (s: Snapshot) => T): Promise<T>;
+}
+const demo = process.env.PISTE_DEMO !== "false";
+const tenant = "scuola-seceda";
+const hosted = process.env.VERCEL === "1";
+const filename = hosted
+  ? join(tmpdir(), "piste-demo.json")
+  : process.env.PISTE_DATA_FILE ||
+    join(process.cwd(), ".piste", demo ? "demo.json" : "school.json");
+const shared = globalThis as typeof globalThis & {
+  pisteFileQueue?: Promise<unknown>;
+};
+let initial: Snapshot | undefined;
+const initialSnapshot = () => structuredClone((initial ??= seed(demo)));
+const file: SchoolRepository = {
+  async read() {
+    try {
+      return JSON.parse(await readFile(filename, "utf8")) as Snapshot;
+    } catch (error) {
+      if ((error as NodeJS.ErrnoException).code !== "ENOENT") throw error;
+      return initialSnapshot();
+    }
+  },
+  transact(operation) {
+    const current = (shared.pisteFileQueue ?? Promise.resolve())
+      .catch(() => undefined)
+      .then(async () => {
+        const s = await file.read();
+        const result = operation(s);
+        await mkdir(dirname(filename), { recursive: true });
+        const temporary = filename + "." + randomUUID() + ".tmp";
+        await writeFile(temporary, JSON.stringify(s), "utf8");
+        await rename(temporary, filename);
+        return result;
+      });
+    shared.pisteFileQueue = current;
+    return current;
+  },
+};
+const databaseUrl = process.env.DATABASE_URL || process.env.POSTGRES_URL;
+const database = databaseUrl
+  ? postgres(databaseUrl, {
+      max: 3,
+      prepare: false,
+      idle_timeout: 20,
+      connect_timeout: 8,
+    })
+  : null;
+let initialized: Promise<void> | undefined;
+function postgresRepository(
+  sql: NonNullable<typeof database>,
+): SchoolRepository {
+  function init() {
+    initialized ??= (async () => {
+      await sql`create table if not exists piste_demo_snapshots (tenant_id text primary key, state jsonb not null)`;
+      const exists =
+        await sql`select 1 from piste_demo_snapshots where tenant_id = ${tenant}`;
+      if (!exists.length)
+        await sql`insert into piste_demo_snapshots(tenant_id,state) values(${tenant},${sql.json(JSON.parse(JSON.stringify(seed(demo))))}) on conflict do nothing`;
+    })().catch((error) => {
+      initialized = undefined;
+      throw error;
+    });
+    return initialized;
+  }
+  return {
+    async read() {
+      await init();
+      const [row] = await sql<
+        { state: Snapshot }[]
+      >`select state from piste_demo_snapshots where tenant_id = ${tenant}`;
+      return row.state;
+    },
+    async transact(operation) {
+      await init();
+      return sql.begin(async (tx) => {
+        const [row] = await tx<
+          { state: Snapshot }[]
+        >`select state from piste_demo_snapshots where tenant_id = ${tenant} for update`;
+        const result = operation(row.state);
+        await tx`update piste_demo_snapshots set state = ${tx.json(JSON.parse(JSON.stringify(row.state)))} where tenant_id = ${tenant}`;
+        return result;
+      });
+    },
+  };
+}
+const blobToken = process.env.BLOB_READ_WRITE_TOKEN;
+const blobPath =
+  "piste/" + (process.env.VERCEL_ENV ?? "local") + "/" + tenant + ".json";
+function blobRepository(token: string): SchoolRepository {
+  async function snapshot() {
+    const blob = await get(blobPath, {
+      access: "private",
+      token,
+      useCache: false,
+    });
+    if (!blob || blob.statusCode !== 200) return null;
+    return {
+      state: (await new Response(blob.stream).json()) as Snapshot,
+      etag: blob.blob.etag,
+    };
+  }
+  return {
+    async read() {
+      return (await snapshot())?.state ?? initialSnapshot();
+    },
+    async transact(operation) {
+      for (let attempt = 0; attempt < 8; attempt++) {
+        const prior = await snapshot();
+        const state = prior?.state ?? initialSnapshot();
+        const result = operation(state);
+        try {
+          await put(blobPath, JSON.stringify(state), {
+            access: "private",
+            token,
+            contentType: "application/json",
+            allowOverwrite: !!prior,
+            ifMatch: prior?.etag,
+          });
+          return result;
+        } catch (error) {
+          if (
+            !(error instanceof BlobPreconditionFailedError) &&
+            (prior || !(await snapshot()))
+          )
+            throw error;
+          await new Promise((resolve) =>
+            setTimeout(resolve, 15 + Math.random() * 35 * attempt),
+          );
+        }
+      }
+      throw new Error("Concurrent demo writes exceeded the retry limit.");
+    },
+  };
+}
+export const repository = database
+  ? postgresRepository(database)
+  : blobToken
+    ? blobRepository(blobToken)
+    : file;
+export const durability = database
+  ? "postgres"
+  : blobToken
+    ? "blob"
+    : hosted
+      ? "temporary"
+      : "local";

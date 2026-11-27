@@ -1,0 +1,312 @@
+import { test } from "node:test";
+import assert from "node:assert/strict";
+import { seed } from "../lib/seed";
+import { applyMutation } from "../lib/mutations";
+import {
+  availability,
+  conflict,
+  groupSeats,
+  price,
+  recommendations,
+  schedulingWarning,
+} from "../lib/rules";
+import {
+  paymentInfo,
+  shiftDate,
+  type BookingInput,
+  type Snapshot,
+} from "../lib/model";
+function privateInput(s: Snapshot): BookingInput {
+  const date = s.settings.demoDate;
+  const p = s.products[0];
+  const locationId = s.settings.locations[0].id;
+  const slot = availability(s, {
+    productId: p.id,
+    date,
+    duration: 120,
+    locationId,
+    quantity: 1,
+  })[0];
+  return {
+    productId: p.id,
+    date,
+    start: slot.start,
+    duration: 120,
+    locationId,
+    participants: [
+      { name: "Demo Skier", age: 32, level: "Beginner", language: "en" },
+    ],
+    customer: {
+      name: "Demo Booker",
+      email: "demo-booker@example.com",
+      phone: "+390471555123",
+      language: "en",
+    },
+    source: "Online storefront",
+    checkout: "Deposit",
+  };
+}
+test("season seed has 500 searchable customers, 30 instructors and 200 reservations", () => {
+  const s = seed();
+  assert.equal(s.customers.length, 500);
+  assert.equal(new Set(s.customers.map((c) => c.email)).size, 500);
+  assert.equal(s.instructors.length, 30);
+  assert.equal(s.reservations.length, 200);
+  assert.ok(s.courses.some((c) => groupSeats(s, c) === 0));
+  assert.ok(
+    s.courses.some((c) => groupSeats(s, c) > 0 && groupSeats(s, c) < c.max),
+  );
+});
+test("pricing uses integer cents, duration, extra guests and weekend markup", () => {
+  const s = seed();
+  const product = s.products[0];
+  assert.equal(price(product, 120, 2, "2027-01-19", s.settings), 16200);
+  assert.equal(
+    price(product, 90, 3, "2027-01-23", { weekendMarkup: 15 }),
+    16733,
+  );
+});
+test("storefront deposit produces an unassigned booking, voucher and ledger atomically", () => {
+  const s = seed();
+  const input = privateInput(s);
+  assert.throws(
+    () =>
+      applyMutation(s, {
+        type: "booking",
+        input: { ...input, simulateFailure: true },
+      }),
+    /declined/,
+  );
+  assert.equal(s.reservations.length, 200);
+  assert.equal(s.customers.length, 500);
+  const { id, voucher } = applyMutation(
+    s,
+    { type: "booking", input },
+    "request-one",
+  );
+  const r = s.reservations.find((r) => r.id === id)!;
+  assert.equal(r.instructorId, null);
+  assert.equal(r.status, "Pending");
+  assert.equal(voucher?.reservation.participants[0].name, "Demo Skier");
+  assert.equal(paymentInfo(s, r).paid, 3900);
+  assert.equal(paymentInfo(s, r).status, "Deposit paid");
+  assert.equal(
+    applyMutation(s, { type: "booking", input }, "request-one").id,
+    id,
+  );
+  assert.equal(s.reservations.length, 201);
+});
+test("ranked suggestions enforce hard constraints and can be assigned and undone", () => {
+  const s = seed();
+  const input = privateInput(s);
+  const { id } = applyMutation(s, {
+    type: "booking",
+    input: { ...input, date: shiftDate(input.date, 4), requiredLanguage: "en" },
+  });
+  const r = s.reservations.find((r) => r.id === id)!;
+  const matches = recommendations(s, r);
+  assert.ok(matches.length >= 3);
+  assert.deepEqual(matches, recommendations(s, r));
+  assert.ok(
+    matches.every(
+      (m) =>
+        m.instructor.languages.includes("en") &&
+        m.instructor.locations.includes(r.locationId) &&
+        !conflict(s, m.instructor, r),
+    ),
+  );
+  const requested = matches.at(-1)!.instructor.id;
+  assert.equal(
+    recommendations(s, { ...r, preferredInstructorId: requested })[0].instructor
+      .id,
+    requested,
+  );
+  const choice = matches[0].instructor.id;
+  applyMutation(s, {
+    type: "schedule",
+    id: r.id,
+    instructorId: choice,
+    date: r.date,
+    start: r.start,
+    duration: r.duration,
+  });
+  assert.equal(r.instructorId, choice);
+  applyMutation(s, { type: "undo" });
+  assert.equal(r.instructorId, null);
+});
+test("overlapping lessons, working hours and lunch breaks are rejected", () => {
+  const s = seed();
+  const input = privateInput(s);
+  const first = applyMutation(s, {
+    type: "booking",
+    input: { ...input, source: "Telephone", checkout: undefined },
+  });
+  const r = s.reservations.find((r) => r.id === first.id)!;
+  const i = recommendations(s, r)[0].instructor;
+  applyMutation(s, {
+    type: "schedule",
+    id: r.id,
+    instructorId: i.id,
+    date: r.date,
+    start: r.start,
+    duration: r.duration,
+  });
+  const second = applyMutation(s, {
+    type: "booking",
+    input: { ...input, source: "Telephone", checkout: undefined },
+  });
+  assert.throws(
+    () =>
+      applyMutation(s, {
+        type: "schedule",
+        id: second.id!,
+        instructorId: i.id,
+        date: r.date,
+        start: r.start,
+        duration: r.duration,
+      }),
+    /already has a lesson/,
+  );
+  assert.throws(
+    () =>
+      applyMutation(s, {
+        type: "schedule",
+        id: second.id!,
+        instructorId: i.id,
+        date: r.date,
+        start: 720,
+        duration: 90,
+      }),
+    /break/,
+  );
+  i.shifts = i.shifts.map((sh) => ({ ...sh, end: 930 }));
+  assert.throws(
+    () =>
+      applyMutation(s, {
+        type: "schedule",
+        id: second.id!,
+        instructorId: i.id,
+        date: r.date,
+        start: 900,
+        duration: 60,
+      }),
+    /outside working hours/,
+  );
+});
+test("absences flag affected bookings and exclude unavailable instructors from alternatives", () => {
+  const s = seed();
+  const r = s.reservations.find(
+    (r) => r.date === s.settings.demoDate && !r.courseId && r.instructorId,
+  )!;
+  const i = r.instructorId!;
+  applyMutation(s, {
+    type: "absence",
+    instructorId: i,
+    block: {
+      id: "absence",
+      date: r.date,
+      start: r.start,
+      end: r.start + r.duration,
+      reason: "Sick leave",
+    },
+  });
+  assert.match(schedulingWarning(s, r) ?? "", /Sick leave/);
+  assert.ok(recommendations(s, r).every((m) => m.instructor.id !== i));
+});
+test("new group course stops at capacity, releases a seat on cancellation and rejects age mismatches", () => {
+  const s = seed();
+  const date = shiftDate(s.settings.demoDate, 4);
+  const course = {
+    ...s.courses[0],
+    id: "test-group",
+    name: "Children’s demo group",
+    instructorId: null,
+    min: 1,
+    max: 2,
+    sessions: [{ id: "test-s1", date, start: 600, duration: 120 }],
+  };
+  applyMutation(s, { type: "course", course });
+  const input = {
+    ...privateInput(s),
+    productId: undefined,
+    courseId: course.id,
+    date,
+    checkout: "Full" as const,
+    participants: [
+      {
+        name: "Child Guest",
+        age: 7,
+        level: "Beginner" as const,
+        language: "en" as const,
+      },
+    ],
+  };
+  assert.throws(
+    () =>
+      applyMutation(s, {
+        type: "booking",
+        input: {
+          ...input,
+          participants: [{ ...input.participants[0], age: 30 }],
+        },
+      }),
+    /must be aged/,
+  );
+  const r = applyMutation(s, { type: "booking", input });
+  applyMutation(s, { type: "booking", input });
+  assert.equal(groupSeats(s, course), 0);
+  assert.throws(
+    () => applyMutation(s, { type: "booking", input }),
+    /enough seats/,
+  );
+  applyMutation(s, { type: "status", id: r.id!, status: "Cancelled" });
+  assert.equal(groupSeats(s, course), 1);
+});
+test("unassigned online requests claim the last instructor slot", () => {
+  const s = seed();
+  s.instructors = s.instructors.slice(0, 1);
+  s.courses = [];
+  s.reservations = [];
+  s.payments = [];
+  const input = privateInput(s);
+  applyMutation(s, { type: "booking", input });
+  assert.throws(() => applyMutation(s, { type: "booking", input }), /sold out/);
+  assert.ok(
+    !availability(s, {
+      productId: input.productId!,
+      date: input.date,
+      duration: input.duration,
+      locationId: input.locationId,
+      quantity: 1,
+    }).some((slot) => slot.start === input.start),
+  );
+});
+test("recording a balance closes the reservation without changing booking status", () => {
+  const s = seed();
+  const input = privateInput(s);
+  const { id } = applyMutation(s, { type: "booking", input });
+  const r = s.reservations.find((r) => r.id === id)!;
+  const balance = paymentInfo(s, r).due;
+  const count = s.payments.length;
+  applyMutation(s, {
+    type: "payment",
+    id: r.id,
+    cents: balance,
+    kind: "Payment",
+    method: "Cash",
+  });
+  assert.equal(s.payments.length, count + 1);
+  assert.equal(paymentInfo(s, r).status, "Fully paid");
+  assert.equal(r.status, "Pending");
+  assert.throws(
+    () =>
+      applyMutation(s, {
+        type: "payment",
+        id: r.id,
+        cents: 1,
+        kind: "Payment",
+        method: "Cash",
+      }),
+    /exceeds/,
+  );
+});

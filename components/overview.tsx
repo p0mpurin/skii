@@ -1,0 +1,468 @@
+"use client";
+import { useState } from "react";
+import {
+  Activity,
+  ArrowDownRight,
+  ArrowRight,
+  ArrowUpRight,
+  CalendarDays,
+  ChevronDown,
+  Clock3,
+  Euro,
+  Users,
+  TriangleAlert,
+  MapPin,
+  Check,
+  Plus,
+  Wallet,
+  ClipboardList,
+} from "lucide-react";
+import {
+  Area,
+  AreaChart,
+  CartesianGrid,
+  ResponsiveContainer,
+  Tooltip,
+  XAxis,
+  YAxis,
+} from "recharts";
+import {
+  allocation,
+  clock,
+  euro,
+  formatDay,
+  lessonName,
+  paymentInfo,
+  shiftDate,
+  type Snapshot,
+  type Reservation,
+} from "@/lib/model";
+import { ops, revenueSeries, capacity } from "@/lib/metrics";
+import { Avatar, Badge, Button, Empty } from "./ui";
+
+export function Overview({
+  school,
+  onPlanner,
+  onReservations,
+  onNew,
+  onCustomer,
+  onPending,
+  onOpen,
+}: {
+  school: Snapshot;
+  onPlanner: () => void;
+  onReservations: () => void;
+  onNew: () => void;
+  onCustomer: () => void;
+  onPending: () => void;
+  onOpen: (id: string) => void;
+}) {
+  const [period, setPeriod] = useState(7);
+  const day = school.settings.demoDate;
+  const d = ops(school, day);
+  const group = capacity(school);
+  const previous = ops(school, shiftDate(day, -1)).revenue;
+  const change = previous
+    ? Math.round(((d.revenue - previous) * 100) / previous)
+    : 0;
+  const recent = [...d.reservations]
+    .sort((a, b) => a.start - b.start)
+    .slice(0, 6);
+  const cards = [
+    {
+      title: "Lessons today",
+      value: d.lessons,
+      icon: CalendarDays,
+      color: "blue",
+      foot: `${d.privateLessons.length} private · ${d.courses.length} group sessions`,
+      action: onPlanner,
+    },
+    {
+      title: "Revenue today",
+      value: euro(d.revenue),
+      icon: Euro,
+      color: "green",
+      foot:
+        Math.abs(change) < 125 && previous
+          ? `${Math.abs(change)}% vs yesterday`
+          : "Net payments received",
+      trend: Math.abs(change) < 125 && previous ? (change >= 0 ? 1 : -1) : 0,
+      action: undefined,
+    },
+    {
+      title: "Instructors available",
+      value: d.available.length,
+      icon: Users,
+      color: "violet",
+      foot: `${d.onSnow} teaching today`,
+      action: onPlanner,
+    },
+    {
+      title: "Unassigned bookings",
+      value: d.unassigned.length,
+      icon: ClipboardList,
+      color: "amber",
+      foot: "Awaiting instructor assignment",
+      action: onPending,
+    },
+  ];
+  return (
+    <>
+      <div className="overview-hero">
+        <div className="overview-hero-copy">
+          <div className="hero-location">
+            <MapPin size={13} /> VAL GARDENA, DOLOMITES
+          </div>
+          <h1>Good morning, Elena.</h1>
+          <p>Here’s what’s happening at {school.settings.name} today.</p>
+          <div className="hero-date">
+            <CalendarDays size={14} />
+            {formatDay(day, {
+              weekday: "long",
+              day: "numeric",
+              month: "long",
+              year: "numeric",
+            })}
+          </div>
+        </div>
+        <div className="hero-buttons">
+          <Button variant="outline" onClick={onPlanner}>
+            <CalendarDays size={16} /> Open planner
+          </Button>
+          <Button onClick={onNew}>
+            <Plus size={17} /> New booking
+          </Button>
+        </div>
+      </div>
+      <section className="metrics-grid" aria-label="Daily metrics">
+        {cards.map((m) => (
+          <article key={m.title} className="metric-card">
+            <div className="metric-heading">
+              <span className={`tile-icon ${m.color}`}>
+                <m.icon size={18} />
+              </span>
+              {m.action && (
+                <Button
+                  variant="ghost"
+                  size="icon"
+                  aria-label={"Open " + m.title.toLowerCase()}
+                  onClick={m.action}
+                >
+                  <ArrowUpRight size={16} />
+                </Button>
+              )}
+            </div>
+            <p>{m.title}</p>
+            <strong>{m.value}</strong>
+            <small
+              className={
+                m.trend === 1 ? "positive" : m.trend === -1 ? "negative" : ""
+              }
+            >
+              {m.trend === 1 && <ArrowUpRight size={14} />}
+              {m.trend === -1 && <ArrowDownRight size={14} />}
+              {m.foot}
+            </small>
+          </article>
+        ))}
+      </section>
+      <div className="overview-panels">
+        <section className="panel revenue-panel">
+          <header className="panel-header">
+            <div>
+              <h2>Revenue overview</h2>
+              <p>Net payments for private lessons and group courses</p>
+            </div>
+            <label className="select-wrap">
+              <select
+                aria-label="Revenue period"
+                value={period}
+                onChange={(e) => setPeriod(Number(e.target.value))}
+              >
+                <option value={7}>Last 7 days</option>
+                <option value={14}>Last 14 days</option>
+                <option value={30}>Last 30 days</option>
+              </select>
+              <ChevronDown size={14} />
+            </label>
+          </header>
+          <div className="chart-legend">
+            <span>
+              <i className="legend-blue" /> Private lessons
+            </span>
+            <span>
+              <i className="legend-sky" /> Group courses
+            </span>
+          </div>
+          <div className="chart">
+            <ResponsiveContainer width="100%" height="100%">
+              <AreaChart
+                data={revenueSeries(school, day, period)}
+                margin={{ top: 8, right: 10, left: 0, bottom: 0 }}
+              >
+                <defs>
+                  <linearGradient id="rev-blue" x1="0" y1="0" x2="0" y2="1">
+                    <stop offset="0%" stopColor="#2470ec" stopOpacity={0.16} />
+                    <stop
+                      offset="100%"
+                      stopColor="#2470ec"
+                      stopOpacity={0.015}
+                    />
+                  </linearGradient>
+                  <linearGradient id="rev-sky" x1="0" y1="0" x2="0" y2="1">
+                    <stop offset="0%" stopColor="#7cc2f8" stopOpacity={0.14} />
+                    <stop
+                      offset="100%"
+                      stopColor="#7cc2f8"
+                      stopOpacity={0.01}
+                    />
+                  </linearGradient>
+                </defs>
+                <CartesianGrid stroke="#eaf0f6" vertical={false} />
+                <XAxis
+                  dataKey={period === 7 ? "label" : "short"}
+                  tickLine={false}
+                  axisLine={false}
+                  tickMargin={10}
+                  tick={{ fontSize: 11, fill: "#637289" }}
+                  minTickGap={20}
+                />
+                <YAxis
+                  tickLine={false}
+                  axisLine={false}
+                  tick={{ fontSize: 11, fill: "#637289" }}
+                  width={54}
+                  tickFormatter={(v) =>
+                    v >= 1000 ? "€" + v / 1000 + "k" : "€" + v
+                  }
+                />
+                <Tooltip
+                  labelFormatter={(_, p) => p[0]?.payload?.short ?? ""}
+                  formatter={(v, name) => [
+                    euro(Number(v) * 100),
+                    name === "private" ? "Private lessons" : "Group courses",
+                  ]}
+                />
+                <Area
+                  isAnimationActive={false}
+                  type="monotone"
+                  dataKey="private"
+                  stroke="#246bea"
+                  strokeWidth={2.4}
+                  fill="url(#rev-blue)"
+                />
+                <Area
+                  isAnimationActive={false}
+                  type="monotone"
+                  dataKey="group"
+                  stroke="#69b6f2"
+                  strokeWidth={2}
+                  fill="url(#rev-sky)"
+                />
+              </AreaChart>
+            </ResponsiveContainer>
+          </div>
+        </section>
+        <section className="panel ops-panel">
+          <header className="panel-header">
+            <div>
+              <h2>Operations</h2>
+              <p>What needs your attention</p>
+            </div>
+            <span className="tile-icon plain">
+              <Activity size={18} />
+            </span>
+          </header>
+          <div className="ops-rows">
+            <button onClick={onPending}>
+              <span className="tile-icon amber">
+                <TriangleAlert size={17} />
+              </span>
+              <span>
+                <strong>
+                  {d.warnings.length
+                    ? d.warnings.length + " scheduling conflicts"
+                    : "Instructor assignments"}
+                </strong>
+                <small>
+                  {d.warnings.length
+                    ? "Review affected bookings"
+                    : d.unassigned.length + " bookings need an instructor"}
+                </small>
+              </span>
+              <ArrowRight size={15} />
+            </button>
+            <button onClick={onReservations}>
+              <span className="tile-icon violet">
+                <Wallet size={17} />
+              </span>
+              <span>
+                <strong>{euro(d.due)} outstanding</strong>
+                <small>Open balances across reservations</small>
+              </span>
+              <ArrowRight size={15} />
+            </button>
+            <button onClick={onReservations}>
+              <span className="tile-icon blue">
+                <CalendarDays size={17} />
+              </span>
+              <span>
+                <strong>{d.upcoming} upcoming reservations</strong>
+                <small>After {formatDay(day)}</small>
+              </span>
+              <ArrowRight size={15} />
+            </button>
+          </div>
+          <div className="occupancy">
+            <div>
+              <strong>Group course capacity</strong>
+              <span>
+                {group.booked} / {group.total} seats
+              </span>
+            </div>
+            <progress value={group.percent} max={100} />
+          </div>
+        </section>
+      </div>
+      <section className="panel table-panel">
+        <header className="panel-header">
+          <div>
+            <h2>Today’s reservations</h2>
+            <p>
+              {formatDay(day, {
+                weekday: "long",
+                day: "numeric",
+                month: "long",
+              })}
+            </p>
+          </div>
+          <Button variant="outline" size="small" onClick={onReservations}>
+            View reservations <ArrowRight size={14} />
+          </Button>
+        </header>
+        <ReservationTable school={school} rows={recent} onOpen={onOpen} />
+      </section>
+      <section className="panel activity-panel">
+        <header className="panel-header">
+          <div>
+            <h2>Recent activity</h2>
+            <p>Latest activity from the school</p>
+          </div>
+          <Button variant="outline" size="small" onClick={onCustomer}>
+            <Plus size={15} /> Register customer
+          </Button>
+        </header>
+        {school.activity.length === 0 ? (
+          <Empty />
+        ) : (
+          school.activity.slice(0, 5).map((a) => (
+            <button
+              className="activity-row"
+              key={a.id}
+              onClick={() => a.reservationId && onOpen(a.reservationId)}
+              disabled={!a.reservationId}
+            >
+              <span className="tile-icon green">
+                <Check size={16} />
+              </span>
+              <span>
+                <strong>{a.title}</strong>
+                <small>{a.detail}</small>
+              </span>
+              <time>
+                <Clock3 size={13} />
+                {new Intl.DateTimeFormat("en-GB", {
+                  dateStyle: "medium",
+                  timeStyle: "short",
+                  timeZone: "Europe/Rome",
+                }).format(new Date(a.at))}
+              </time>
+            </button>
+          ))
+        )}
+      </section>
+    </>
+  );
+}
+export function ReservationTable({
+  school,
+  rows,
+  onOpen,
+}: {
+  school: Snapshot;
+  rows: Reservation[];
+  onOpen: (id: string) => void;
+}) {
+  if (!rows.length)
+    return (
+      <Empty title="No reservations found">
+        Try a different search or filter.
+      </Empty>
+    );
+  return (
+    <div className="table-scroll">
+      <table>
+        <thead>
+          <tr>
+            <th>Reservation</th>
+            <th>Lesson</th>
+            <th>Date & time</th>
+            <th>Instructor</th>
+            <th>Status</th>
+            <th>Payment</th>
+            <th className="align-right">Total</th>
+          </tr>
+        </thead>
+        <tbody>
+          {rows.map((r) => {
+            const c = school.customers.find((c) => c.id === r.customerId);
+            const i = school.instructors.find(
+              (i) => i.id === allocation(school, r),
+            );
+            return (
+              <tr key={r.id} onClick={() => onOpen(r.id)}>
+                <td>
+                  <button
+                    className="table-person"
+                    onClick={(e) => {
+                      e.stopPropagation();
+                      onOpen(r.id);
+                    }}
+                  >
+                    <Avatar
+                      name={c?.name ?? "Guest"}
+                      color={r.id.charCodeAt(r.id.length - 1) % 8}
+                    />
+                    <span>
+                      <strong>{c?.name ?? "Guest"}</strong>
+                      <small>
+                        {r.id} · {r.source}
+                      </small>
+                    </span>
+                  </button>
+                </td>
+                <td>{lessonName(school, r)}</td>
+                <td>
+                  <span>{formatDay(r.date)}</span>
+                  <small>
+                    {clock(r.start)}–{clock(r.start + r.duration)}
+                  </small>
+                </td>
+                <td>{i?.name ?? <span className="muted">Unassigned</span>}</td>
+                <td>
+                  <Badge value={r.status} />
+                </td>
+                <td>
+                  <Badge value={paymentInfo(school, r).status} />
+                </td>
+                <td className="align-right">
+                  <strong>{euro(r.total)}</strong>
+                </td>
+              </tr>
+            );
+          })}
+        </tbody>
+      </table>
+    </div>
+  );
+}

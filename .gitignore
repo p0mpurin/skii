@@ -1,0 +1,10 @@
+.next/
+.next-e2e/
+node_modules/
+.piste/
+.env*
+*.tsbuildinfo
+next-env.d.ts
+playwright-report/
+test-results/
+.vercel/
