@@ -7,16 +7,18 @@ import postgres from "postgres";
 import { get, put, BlobPreconditionFailedError } from "@vercel/blob";
 import type { Snapshot } from "./model";
 import { seed } from "./seed";
+import { SCHOOL_TENANT, upgradeSnapshot } from "./office-model";
 
 export interface SchoolRepository {
   read(): Promise<Snapshot>;
   transact<T>(operation: (s: Snapshot) => T): Promise<T>;
 }
-const demo = process.env.PISTE_DEMO !== "false";
-const tenant = "scuola-seceda";
+export const demoMode = process.env.PISTE_DEMO !== "false";
+const demo = demoMode;
+const tenant = SCHOOL_TENANT + (demo ? "" : ":live");
 const hosted = process.env.VERCEL === "1";
 const filename = hosted
-  ? join(tmpdir(), "piste-demo.json")
+  ? join(tmpdir(), "skioffice-demo.json")
   : process.env.PISTE_DATA_FILE ||
     join(process.cwd(), ".piste", demo ? "demo.json" : "school.json");
 const shared = globalThis as typeof globalThis & {
@@ -27,7 +29,9 @@ const initialSnapshot = () => structuredClone((initial ??= seed(demo)));
 const file: SchoolRepository = {
   async read() {
     try {
-      return JSON.parse(await readFile(filename, "utf8")) as Snapshot;
+      return upgradeSnapshot(
+        JSON.parse(await readFile(filename, "utf8")) as Snapshot,
+      );
     } catch (error) {
       if ((error as NodeJS.ErrnoException).code !== "ENOENT") throw error;
       return initialSnapshot();
@@ -81,7 +85,7 @@ function postgresRepository(
       const [row] = await sql<
         { state: Snapshot }[]
       >`select state from piste_demo_snapshots where tenant_id = ${tenant}`;
-      return row.state;
+      return upgradeSnapshot(row.state);
     },
     async transact(operation) {
       await init();
@@ -89,7 +93,7 @@ function postgresRepository(
         const [row] = await tx<
           { state: Snapshot }[]
         >`select state from piste_demo_snapshots where tenant_id = ${tenant} for update`;
-        const result = operation(row.state);
+        const result = operation(upgradeSnapshot(row.state));
         await tx`update piste_demo_snapshots set state = ${tx.json(JSON.parse(JSON.stringify(row.state)))} where tenant_id = ${tenant}`;
         return result;
       });
@@ -108,7 +112,9 @@ function blobRepository(token: string): SchoolRepository {
     });
     if (!blob || blob.statusCode !== 200) return null;
     return {
-      state: (await new Response(blob.stream).json()) as Snapshot,
+      state: upgradeSnapshot(
+        (await new Response(blob.stream).json()) as Snapshot,
+      ),
       etag: blob.blob.etag,
     };
   }
@@ -145,11 +151,21 @@ function blobRepository(token: string): SchoolRepository {
     },
   };
 }
+const unavailable: SchoolRepository = {
+  async read() {
+    throw new Error("A PostgreSQL connection is required for live bookings.");
+  },
+  async transact() {
+    throw new Error("A PostgreSQL connection is required for live bookings.");
+  },
+};
 export const repository = database
   ? postgresRepository(database)
-  : blobToken
-    ? blobRepository(blobToken)
-    : file;
+  : !demo
+    ? unavailable
+    : blobToken
+      ? blobRepository(blobToken)
+      : file;
 export const durability = database
   ? "postgres"
   : blobToken

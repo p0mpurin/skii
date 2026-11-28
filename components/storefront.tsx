@@ -39,6 +39,7 @@ import {
   type Voucher,
 } from "@/lib/model";
 import { price } from "@/lib/rules";
+import { DEFAULT_ONLINE_FEE } from "@/lib/office-model";
 import {
   checkout,
   errorMessage,
@@ -72,7 +73,7 @@ export function Storefront() {
       .catch((e) => setError(errorMessage(e)));
   useEffect(() => {
     const id = setTimeout(() => void refresh(), 0);
-    const saved = localStorage.getItem("piste-language");
+    const saved = localStorage.getItem("skioffice-language");
     if (languages.includes(saved as Language))
       setTimeout(() => setLocale(saved as Language), 0);
     return () => clearTimeout(id);
@@ -92,7 +93,7 @@ export function Storefront() {
         refresh={refresh}
         setLocale={(l) => {
           setLocale(l);
-          localStorage.setItem("piste-language", l);
+          localStorage.setItem("skioffice-language", l);
         }}
       />
     </NextIntlClientProvider>
@@ -139,14 +140,26 @@ function Store({
     "Private lessons and small group courses with local instructors in the heart of Val Gardena."
       ? t("intro")
       : (settings?.storefrontCopy ?? t("intro"));
+  const [lessonType, setLessonType] = useState("all");
+  const [age, setAge] = useState("");
+  const [skill, setSkill] = useState<Person["level"] | "">("");
+  const [lessonLanguage, setLessonLanguage] = useState<Language | "">("");
   const products =
-    school?.products.filter(
-      (p) => filter === "All" || filter === p.discipline,
-    ) ?? [];
+    lessonType === "group"
+      ? []
+      : (school?.products.filter(
+          (p) => filter === "All" || filter === p.discipline,
+        ) ?? []);
   const courses =
-    school?.courses.filter(
-      (c) => filter === "All" || filter === c.discipline,
-    ) ?? [];
+    lessonType === "private"
+      ? []
+      : (school?.courses.filter(
+          (c) =>
+            (filter === "All" || filter === c.discipline) &&
+            (!age || (Number(age) >= c.minAge && Number(age) <= c.maxAge)) &&
+            (!skill || skill === c.level) &&
+            (!lessonLanguage || lessonLanguage === c.language),
+        ) ?? []);
   return (
     <div
       className="store"
@@ -257,6 +270,62 @@ function Store({
               </header>
               {!settings?.publicEnabled && (
                 <div className="notice warning">{t("closed")}</div>
+              )}
+              <div className="store-lesson-filters" aria-label={t("find")}>
+                <Field label={t("lessonType")}>
+                  <select
+                    value={lessonType}
+                    onChange={(e) => setLessonType(e.target.value)}
+                  >
+                    <option value="all">{t("all")}</option>
+                    <option value="private">{t("private")}</option>
+                    <option value="group">{t("group")}</option>
+                  </select>
+                </Field>
+                <Field label={t("age")}>
+                  <input
+                    type="number"
+                    inputMode="numeric"
+                    min="3"
+                    max="110"
+                    placeholder={t("anyAge")}
+                    value={age}
+                    onChange={(e) => setAge(e.target.value)}
+                  />
+                </Field>
+                <Field label={t("level")}>
+                  <select
+                    value={skill}
+                    onChange={(e) =>
+                      setSkill(e.target.value as Person["level"] | "")
+                    }
+                  >
+                    <option value="">{t("allLevels")}</option>
+                    {levels.map((level) => (
+                      <option value={level} key={level}>
+                        {t(level)}
+                      </option>
+                    ))}
+                  </select>
+                </Field>
+                <Field label={t("preferredLanguage")}>
+                  <select
+                    value={lessonLanguage}
+                    onChange={(e) =>
+                      setLessonLanguage(e.target.value as Language | "")
+                    }
+                  >
+                    <option value="">{t("anyLanguage")}</option>
+                    {languages.map((l) => (
+                      <option key={l} value={l}>
+                        {languageNames[l]}
+                      </option>
+                    ))}
+                  </select>
+                </Field>
+              </div>
+              {!products.length && !courses.length && (
+                <Empty title={t("noLessons")}>{t("tryFilter")}</Empty>
               )}
               <div className="catalog-grid">
                 {products.map((p) => (
@@ -417,6 +486,11 @@ function Store({
           key={selection}
           id={selection}
           school={school}
+          defaults={{
+            age: Number(age) || undefined,
+            level: skill || undefined,
+            language: lessonLanguage || undefined,
+          }}
           title={lessonName(
             selection,
             school.products.find((p) => p.id === selection)?.name ??
@@ -465,12 +539,14 @@ function Checkout({
   title,
   close,
   onConfirm,
+  defaults,
 }: {
   id: string;
   school: PublicSchool;
   title: string;
   close: () => void;
   onConfirm: (v: Voucher) => void;
+  defaults: { age?: number; level?: Person["level"]; language?: Language };
 }) {
   const t = useTranslations();
   const l = useLocale() as Language;
@@ -494,7 +570,11 @@ function Checkout({
   const [error, setError] = useState("");
   const [infoError, setInfoError] = useState("");
   const [people, setPeople] = useState<Person[]>([
-    emptyPerson(l, course?.minAge, course?.level),
+    emptyPerson(
+      defaults.language ?? l,
+      defaults.age ?? course?.minAge,
+      course?.level ?? defaults.level,
+    ),
   ]);
   const [contact, setContact] = useState<BookingInput["customer"]>({
     name: "",
@@ -502,7 +582,6 @@ function Checkout({
     phone: "",
     language: l,
   });
-  const [mode, setMode] = useState<"Deposit" | "Full">("Deposit");
   const [fail, setFail] = useState(false);
   const [busy, setBusy] = useState(false);
   const retryKey = useRef("");
@@ -519,12 +598,10 @@ function Checkout({
     ? course.price * qty
     : (quote?.price ??
       (p ? price(p, duration, qty, date, school.settings) : 0));
-  const dueNow =
-    mode === "Deposit"
-      ? Math.max(1, Math.round((total * school.settings.deposit) / 100))
-      : total;
+  const fee = school.settings.onlineFeeCents ?? DEFAULT_ONLINE_FEE;
+  const dueNow = total + fee;
   useEffect(() => {
-    if (!p || !date) return;
+    if (!p || !date || step !== 1) return;
     const controller = new AbortController();
     const query = new URLSearchParams({
       view: "slots",
@@ -535,19 +612,37 @@ function Checkout({
       quantity: String(qty),
       preferredInstructorId: preferred,
     });
-    schoolRequest<Quote[]>("?" + query, { signal: controller.signal })
-      .then((value) => {
+    async function update() {
+      if (document.hidden) return;
+      try {
+        const value = await schoolRequest<Quote[]>("?" + query, {
+          signal: controller.signal,
+        });
+        if (controller.signal.aborted) return;
         setQuotes(value);
         setInfoError("");
-      })
-      .catch((e) => {
+        setQuote((prev) =>
+          prev ? (value.find((q) => q.start === prev.start) ?? null) : null,
+        );
+      } catch (e) {
         if (!controller.signal.aborted) {
           setInfoError(errorMessage(e));
           setQuotes([]);
         }
-      });
-    return () => controller.abort();
-  }, [p, date, duration, locationId, qty, preferred]);
+      }
+    }
+    void update();
+    const timer = setInterval(update, 8000);
+    const channel = new BroadcastChannel("skioffice-school");
+    channel.addEventListener("message", update);
+    window.addEventListener("focus", update);
+    return () => {
+      controller.abort();
+      clearInterval(timer);
+      channel.close();
+      window.removeEventListener("focus", update);
+    };
+  }, [p, date, duration, locationId, qty, preferred, step]);
   function edit() {
     setQuotes(null);
     setQuote(null);
@@ -566,7 +661,13 @@ function Checkout({
       setPeople(
         Array.from(
           { length: qty },
-          (_, i) => people[i] ?? emptyPerson(l, course?.minAge, course?.level),
+          (_, i) =>
+            people[i] ??
+            emptyPerson(
+              defaults.language ?? l,
+              defaults.age ?? course?.minAge,
+              course?.level ?? defaults.level,
+            ),
         ),
       );
       setStep(2);
@@ -590,12 +691,18 @@ function Checkout({
           participants: people,
           customer: contact,
           preferredInstructorId: preferred || null,
-          checkout: mode,
+          checkout: "Full",
           simulateFailure: fail,
         },
         retryKey.current,
       );
-      const ch = new BroadcastChannel("piste-school");
+      if (result.redirectUrl) {
+        location.assign(result.redirectUrl);
+        return;
+      }
+      if (!result.voucher)
+        throw new Error("Booking confirmation is unavailable.");
+      const ch = new BroadcastChannel("skioffice-school");
       ch.postMessage("booking");
       ch.close();
       onConfirm(result.voucher);
@@ -885,7 +992,6 @@ function Checkout({
               </Field>
               <Field label={t("phone")}>
                 <input
-                  required
                   type="tel"
                   autoComplete="tel"
                   value={contact.phone}
@@ -923,61 +1029,27 @@ function Checkout({
                 <MapPin size={16} /> {selectedLocation?.meetingPoint}
               </p>
               <div>
-                <strong>{t("total")}</strong>
+                <span>{t("lessonPrice")}</span>
                 <strong>{euro(total, l)}</strong>
               </div>
+              {fee > 0 && (
+                <div>
+                  <span>{t("serviceFee")}</span>
+                  <strong>{euro(fee, l)}</strong>
+                </div>
+              )}
+              <div>
+                <strong>{t("payToday")}</strong>
+                <strong>{euro(dueNow, l)}</strong>
+              </div>
             </div>
-            <div className="checkout-options">
-              <label
-                className={cn(
-                  "payment-choice",
-                  mode === "Deposit" && "selected",
-                )}
-              >
-                <input
-                  type="radio"
-                  name="pay"
-                  checked={mode === "Deposit"}
-                  onChange={() => setMode("Deposit")}
-                />
-                <span>
-                  {t("deposit", { percent: school.settings.deposit })}
-                  <small>
-                    {t("due")} ·{" "}
-                    {euro(
-                      total -
-                        Math.max(
-                          1,
-                          Math.round((total * school.settings.deposit) / 100),
-                        ),
-                      l,
-                    )}
-                  </small>
-                </span>
-                <strong>
-                  {euro(
-                    Math.max(
-                      1,
-                      Math.round((total * school.settings.deposit) / 100),
-                    ),
-                    l,
-                  )}
-                </strong>
-              </label>
-              <label
-                className={cn("payment-choice", mode === "Full" && "selected")}
-              >
-                <input
-                  type="radio"
-                  name="pay"
-                  checked={mode === "Full"}
-                  onChange={() => setMode("Full")}
-                />
-                <span>{t("fullPayment")}</span>
-                <strong>{euro(total, l)}</strong>
-              </label>
-            </div>
-            {school.demo && (
+            {school.checkoutMode === "stripe" && (
+              <div className="notice">
+                <LockKeyhole size={16} />
+                {t("stripePayment")}
+              </div>
+            )}
+            {school.checkoutMode !== "stripe" && school.demo && (
               <div className="simulation">
                 <span>
                   <LockKeyhole size={15} />

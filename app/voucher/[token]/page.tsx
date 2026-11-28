@@ -1,12 +1,18 @@
 import { notFound } from "next/navigation";
 import { repository } from "@/lib/repository";
-import { voucher } from "@/lib/rules";
+import { active, allocation } from "@/lib/model";
+import { customerVoucher } from "@/lib/rules";
+import { isAwaitingCheckout } from "@/lib/office-model";
 import { VoucherView } from "@/components/booking";
+import { GuestBooking } from "@/components/guest-booking";
+
 export const dynamic = "force-dynamic";
 export const metadata = {
-  title: "Booking voucher · Piste",
+  title: "Booking voucher · SkiOffice",
   robots: { index: false, follow: false },
+  referrer: "no-referrer" as const,
 };
+
 export default async function VoucherPage({
   params,
 }: {
@@ -15,12 +21,37 @@ export default async function VoucherPage({
   const { token } = await params;
   const school = await repository.read();
   const r = school.reservations.find((r) => r.voucher === token);
-  if (!r) notFound();
-  const value = voucher(school, r);
-  value.reservation = { ...r, notes: "", customerId: "" };
+  if (!r || isAwaitingCheckout(school, r.id)) notFound();
+  const instructor = school.instructors.find(
+    (i) => i.id === allocation(school, r) && i.active,
+  );
+  const requested = [
+    ...new Set(
+      school.office.notifications
+        .filter(
+          (n) =>
+            n.reservationId === r.id &&
+            n.kind === "missing-information" &&
+            !n.completedAt &&
+            n.status !== "Skipped",
+        )
+        .flatMap((n) => n.fields ?? []),
+    ),
+  ];
   return (
     <main className="voucher-page">
-      <VoucherView value={value} name={school.settings.name} />
+      <VoucherView
+        value={customerVoucher(school, r)}
+        name={school.settings.name}
+      />
+      {active(r) && (
+        <GuestBooking
+          token={token}
+          instructor={instructor?.name}
+          requested={requested}
+          people={r.participants}
+        />
+      )}
     </main>
   );
 }

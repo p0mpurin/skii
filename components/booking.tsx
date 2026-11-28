@@ -18,6 +18,7 @@ import {
 import {
   active,
   allocation,
+  bookingContact,
   clock,
   euro,
   formatDay,
@@ -222,6 +223,9 @@ export function BookingForm({
           participants: people,
           customer: contact,
           source: read("source") as Source,
+          deskPaymentMethod: read(
+            "deskPayment",
+          ) as BookingInput["deskPaymentMethod"],
           instructorId: c ? null : read("instructor") || null,
           requiredLanguage: (read("requiredLanguage") ||
             null) as Language | null,
@@ -488,6 +492,12 @@ export function BookingForm({
             }
           />
         ))}
+        <Field label="Full payment collected" wide>
+          <select name="deskPayment" required defaultValue="">
+            <option value="">Choose how the customer paid</option>
+            {["Card", "Cash", "Bank transfer"].map(labelOption)}
+          </select>
+        </Field>
         <Field label="Internal notes">
           <textarea name="notes" rows={2} />
         </Field>
@@ -561,8 +571,9 @@ export function VoucherView({
           <Wallet size={18} />
           <div>
             <strong>
-              {euro(value.paid)} paid ·{" "}
-              {euro(value.reservation.total - value.paid)} due
+              {euro(value.grossPaid ?? value.paid)} paid
+              {value.reservation.total > value.paid &&
+                " · " + euro(value.reservation.total - value.paid) + " due"}
             </strong>
             <small>{value.paymentStatus}</small>
           </div>
@@ -602,6 +613,17 @@ export function VoucherView({
             <ExternalLink size={15} /> Open voucher
           </a>
         </Button>
+        {value.receiptAvailable && (
+          <Button asChild variant="outline">
+            <a
+              href={"/receipt/" + encodeURIComponent(value.token)}
+              target="_blank"
+              rel="noreferrer"
+            >
+              <ExternalLink size={15} /> Payment receipt
+            </a>
+          </Button>
+        )}
         {onBack && (
           <Button variant="ghost" onClick={onBack}>
             Back to lessons
@@ -634,7 +656,7 @@ export function ReservationDrawer({
   const [duration, setDuration] = useState(r.duration);
   const [instructor, setInstructor] = useState(allocation(school, r) ?? "");
   const [people, setPeople] = useState(r.participants);
-  const c = school.customers.find((c) => c.id === r.customerId);
+  const c = bookingContact(school, r);
   const course = school.courses.find((c) => c.id === r.courseId);
   const issue = schedulingWarning(school, r);
   const pay = paymentInfo(school, r);
@@ -832,6 +854,30 @@ export function ReservationDrawer({
                 });
               }}
             >
+              {active(r) && (
+                <div className="notice booking-request">
+                  <div>
+                    <strong>Missing booking details?</strong>
+                    <small>Send a secure link to the paying customer.</small>
+                  </div>
+                  <Button
+                    variant="outline"
+                    size="small"
+                    disabled={busy}
+                    onClick={() =>
+                      void run({
+                        type: "request-info",
+                        id: r.id,
+                        fields: c?.phone
+                          ? ["participants"]
+                          : ["phone", "participants"],
+                      })
+                    }
+                  >
+                    Request information
+                  </Button>
+                </div>
+              )}
               <Field label="Internal notes">
                 <textarea name="notes" rows={3} defaultValue={r.notes} />
               </Field>
@@ -1003,7 +1049,7 @@ export function ReservationDrawer({
               <div className="form-grid">
                 <Field label="Transaction">
                   <select name="kind">
-                    {["Payment", "Deposit", "Refund"].map(labelOption)}
+                    {["Payment", "Refund"].map(labelOption)}
                   </select>
                 </Field>
                 <Field label="Amount (€)">
@@ -1026,7 +1072,7 @@ export function ReservationDrawer({
                 </Field>
               </div>
               <Button type="submit" disabled={busy}>
-                Record payment
+                Record transaction
               </Button>
             </form>
             <h3>Transaction history</h3>

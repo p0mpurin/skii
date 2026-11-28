@@ -33,6 +33,7 @@ import {
   formatDay,
   lessonName,
   paymentInfo,
+  paymentDay,
   shiftDate,
   type Snapshot,
   type Reservation,
@@ -42,6 +43,7 @@ import { Avatar, Badge, Button, Empty } from "./ui";
 
 export function Overview({
   school,
+  staffName,
   onPlanner,
   onReservations,
   onNew,
@@ -50,6 +52,7 @@ export function Overview({
   onOpen,
 }: {
   school: Snapshot;
+  staffName: string;
   onPlanner: () => void;
   onReservations: () => void;
   onNew: () => void;
@@ -58,7 +61,7 @@ export function Overview({
   onOpen: (id: string) => void;
 }) {
   const [period, setPeriod] = useState(7);
-  const day = school.settings.demoDate;
+  const day = paymentDay(school);
   const d = ops(school, day);
   const group = capacity(school);
   const previous = ops(school, shiftDate(day, -1)).revenue;
@@ -78,7 +81,7 @@ export function Overview({
       action: onPlanner,
     },
     {
-      title: "Revenue today",
+      title: "School sales today",
       value: euro(d.revenue),
       icon: Euro,
       color: "green",
@@ -113,7 +116,7 @@ export function Overview({
           <div className="hero-location">
             <MapPin size={13} /> VAL GARDENA, DOLOMITES
           </div>
-          <h1>Good morning, Elena.</h1>
+          <h1>Welcome, {staffName.split(" ")[0]}.</h1>
           <p>Here’s what’s happening at {school.settings.name} today.</p>
           <div className="hero-date">
             <CalendarDays size={14} />

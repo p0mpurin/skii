@@ -1,6 +1,6 @@
-# Piste
+# SkiOffice
 
-Piste is a ski-school operations demo for a fictional Val Gardena school. The storefront, planner, reservations and finance use the same tenant data and booking rules.
+SkiOffice is the booking and operations app for ski schools. **Ski Pilot** is the instructor workspace. The local demo starts on 19 January 2027 with 500 fictional customers, 30 instructors and 200 reservations.
 
 ## Run locally
 
@@ -11,45 +11,65 @@ npm ci
 npm run dev
 ```
 
-Open [the dashboard](http://localhost:3000/) and [the customer storefront](http://localhost:3000/storefront). The demo begins on 19 January 2027 with 500 fictional customers, 30 instructors and 200 reservations. The planner, directory and storefront are prepopulated.
+- [School office sign-in](http://localhost:3000/login)
+- [Ski Pilot sign-in](http://localhost:3000/login?workspace=pilot)
+- [Customer storefront](http://localhost:3000/storefront)
 
-| Variable | Purpose |
-| --- | --- |
-| `PISTE_DEMO_DATE` | Override the initial and reset date in YYYY-MM-DD format. |
-| `PISTE_DATA_FILE` | Override the local JSON repository file. The default is `.piste/demo.json`. |
-| `DATABASE_URL` or `POSTGRES_URL` | Use PostgreSQL for durable shared previews. Use a pooled connection URL with DDL permission for the first run. |
-| `BLOB_READ_WRITE_TOKEN` | Optional private Vercel Blob repository for the fictional hosted demo. PostgreSQL takes precedence. |
-| `PISTE_DEMO=false` | Disables demo admin access and reset. Production identity and role enforcement still require integration. |
+The demo uses persistent local JSON, simulated payments, and an email outbox. Choose a demo profile on the sign-in screen. Demo access is for fictional data. Legacy reservations and partial payments are preserved. New online bookings charge the full total, and front-desk bookings document the full amount collected by the school.
 
-## Demo walkthrough
+## Booking and operations
 
-1. Open the storefront. Select a private ski lesson, pick two hours and an available time, enter your participant and contact details, then pay a simulated deposit. The voucher is printable from the browser.
-2. Open Reservations. Find the booking by customer or voucher reference, open Assignment, and accept one of the ranked instructors. The planner and availability use the updated schedule.
-3. In Planning, click an available cell to create a telephone reservation with the instructor, date and start time already filled. Drag or resize a private lesson to adjust its schedule. The assignment form also supports keyboard scheduling.
-4. Try to assign two overlapping lessons to one instructor. The server rejects the second allocation and explains the conflict.
-5. Open an instructor profile and record an absence covering a lesson. Open the affected reservation from the Needs attention filter to see alternative instructors.
-6. Publish a group course with a small capacity. Book its last seat through the storefront and confirm it shows as fully booked.
-7. On a reservation’s Payments tab, record its remaining balance. The ledger and payment badge update together.
+1. Filter by lesson type, age, level and preferred language. Pick an available slot or group, enter participants and pay the full total. The checkout shows the lesson price and the online booking fee separately.
+2. Assign an instructor in the office. The same availability rules protect manual scheduling, online checkout holds and group capacity. An administrator can record an absence and reassign affected reservations.
+3. Open Ski Pilot as that instructor. Browse your own timetable, meeting points, group rosters and student conversations. Students use their private voucher link to start a chat or answer a school information request.
+4. In Finance, check gross customer payments, fees, school allocation and Stripe payouts. Open or print payment receipts, log externally issued invoices with their official reference, and export filtered records as CSV.
+5. Open **Email activity** to see confirmation, reminder, schedule-change and information-request records. The demo worker simulates mail delivery when you select **Run demo emails**.
 
-Demo Mode also opens the populated planner date, filters pending reservations and resets fictional records. Checkout can simulate either a successful or declined payment.
+## Business model
 
-## Architecture
+A configurable fixed online service fee defaults to **€1.50** per checkout. For a €130 lesson the customer pays €131.50, the school receives €130 in its Stripe balance, and the platform receives a €1.50 gross application fee. Stripe processing costs and refunds can affect platform margin. Bank payouts are separate Stripe events. Front-desk transactions carry no platform fee. Seasonal tiers and subscription billing are business options outside the checkout.
 
-The application uses Next.js App Router, TypeScript, Tailwind CSS, shadcn-style primitives, Lucide, dnd-kit, next-intl and Recharts. The customer-facing catalog and checkout interface support English, Italian and German. School-authored text and admin screens are displayed in their original language.
+Payment receipts and CSV exports support reconciliation. The invoice register stores the official document link, amounts, status and SdI reference supplied by the school. The app records the VAT supplied with each invoice. The app does not issue commercial documents or transmit fiscal invoices to SdI. Refer to [Agenzia delle Entrate’s electronic invoicing services](https://agenziaentrate.gov.it/portale/web/english/electronic-invoicing) for fiscal document handling.
 
-The booking route validates payloads before executing a repository transaction. Booking rules handle pricing, group eligibility and capacity, roster changes, ledger balances, and assignment conflicts. Unassigned private requests reserve feasible instructor capacity. Instructor ranking is deterministic and explains its scores through language, student experience, preferred instructor, repeat customer, schedule fit and workload.
+## Live integrations
 
-The local repository serializes writes in one Node process and atomically replaces the snapshot file. Run a single instance against each local data file. The PostgreSQL demo adapter locks a per-tenant row inside a transaction for cross-process writes. The private Vercel Blob adapter uses conditional writes and retries on concurrent edits. Vercel’s temporary filesystem is a fallback for previews without either storage configuration and can lose changes when instances recycle.
+The default demo provisions no outside accounts and sends no real emails. To operate a pilot with real records, configure the services below in a separate environment.
 
-The single-tenant demo admin is intentionally accessible to demo viewers. Use fictional data and deployment protection when sharing it. Real customer data requires identity, tenant authorization, audit controls, and production operations. The normalized, tenant-keyed Supabase schema in [database/schema.sql](database/schema.sql) models the production constraints and transaction boundaries. The running demo adapters use a snapshot, while the normalized schema is a reference migration.
+| Setting                                                  | Purpose                                                                                                                |
+| -------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------- |
+| `PISTE_DEMO=false`                                       | Disables fictional login and test data. Use only with Auth and a database configured.                                  |
+| `DATABASE_URL` or `POSTGRES_URL`                         | Pooled PostgreSQL URL, required for live mode. The application initializes its snapshot table with DDL.                |
+| `SUPABASE_URL`, `SUPABASE_PUBLISHABLE_KEY`               | Supabase Auth project used for staff sign-in. Use a publishable key, never a service key.                              |
+| `SKIOFFICE_PUBLIC_URL`                                   | Canonical HTTPS origin used for Stripe return URLs and notification links.                                             |
+| `STRIPE_SECRET_KEY`, `STRIPE_CONNECTED_ACCOUNT_ID`       | Platform Stripe key and onboarded school Connect account with compatible card and transfer capabilities.               |
+| `STRIPE_WEBHOOK_SECRET`, `STRIPE_CONNECT_WEBHOOK_SECRET` | Signing secrets for the two Stripe endpoint subscriptions below.                                                       |
+| `RESEND_API_KEY`, `SKIOFFICE_EMAIL_FROM`                 | Email provider key and verified sender.                                                                                |
+| `CRON_SECRET`                                            | Authorizes the notification and checkout reconciliation worker.                                                        |
+| `SKIOFFICE_DEMO_SECRET`                                  | A random secret of at least 32 characters for hosted demo sign-in. Local mode creates a gitignored file automatically. |
+| `BLOB_READ_WRITE_TOKEN`                                  | Optional private Blob repository for a hosted demo. PostgreSQL takes precedence.                                       |
+| `PISTE_DEMO_DATE`, `PISTE_DATA_FILE`                     | Optional local demo date and snapshot overrides.                                                                       |
+| `SKIOFFICE_STRIPE_TEST=true`                             | Enables Stripe test mode in the fictional demo when configured with a test key.                                        |
 
-All financial values use integer cents. Reservations use Europe/Rome calendar days and wall-clock minutes. Transaction timestamps are ISO UTC and display in Europe/Rome. Checkout is simulated and its vouchers serve as booking confirmations.
+### Access
 
-## Skiwork coverage
+Provision staff users through Supabase. Put `skioffice_tenant: "scuola-seceda"` and `skioffice_role: "owner"`, `"scheduler"`, `"finance"`, or `"instructor"` in trusted **app_metadata**. An instructor also needs `skioffice_instructor_id` matching the saved instructor record. The first owner creates instructors in the office. Live login uses a server-verified session cookie and requires sign-in again after the provider’s access token expires. Staff cannot read instructor chats, and reassignment closes the previous instructor’s access to the thread.
 
-The demo covers dynamic planning, online private and group bookings, instructor rankings, deposits and balances, digital or printable vouchers, customer and course rosters, agency booking attribution, and operational reporting. A dedicated instructor login and app, fiscal accounting and instructor settlements, external agency sales, and production notifications are outside the initial demo scope. See [Skiwork’s feature overview](https://skiwork.it/il-software-2/).
+### Stripe Connect
 
-## Verify
+Use Stripe-hosted Checkout with destination charges and an application fee. Configure `/api/stripe/webhook` for two webhook subscriptions:
+
+- **Platform events** for `checkout.session.completed`, `checkout.session.expired`, `charge.refunded`, `transfer.reversed`, and `application_fee.refunded`.
+- **Connected account events** for `payout.created`, `payout.updated`, `payout.paid`, `payout.failed`, and `payout.canceled`.
+
+The app holds capacity before opening Stripe Checkout. Only a verified Stripe session can settle or release a hold. Refunds originate in Stripe, with transfer reversal and application-fee refund selected when required by the agreed refund policy. Finance reflects the charge, reversal and fee updates as received. Validate the complete lifecycle with the school’s test Connect account before enabling live keys.
+
+### Email and reconciliation
+
+Schedule an HTTPS GET to `/api/jobs/notifications` every few minutes with `Authorization: Bearer <CRON_SECRET>`. It delivers queued Resend messages, retries failures and reconciles expired Stripe sessions. New confirmations also trigger a delivery attempt after the reservation or payment response. Reminders use Europe/Rome lesson times. The worker's UI is simulated in demo mode. Review failed notifications in Email activity. The reconciliation worker checks Stripe for a matching session before releasing an expired hold whose creation response was lost.
+
+## Architecture and verification
+
+The local repository serializes writes within one Node process and atomically replaces the JSON snapshot. PostgreSQL uses row locks to protect checkout, group capacity and scheduling across processes. Hosted demo fallback uses temporary storage unless PostgreSQL or private Vercel Blob is configured. The repository currently serves one school per deployment. [database/schema.sql](database/schema.sql) is the normalized Supabase reference schema.
 
 ```bash
 npm run lint
@@ -60,6 +80,4 @@ npm run test:e2e
 npm run build
 ```
 
-Set `PISTE_BROWSER=msedge` to use an installed Microsoft Edge browser. Browser tests use a separate temporary snapshot. They cover checkout failure and retry, deposit-to-balance, assignment, directory pagination, calendar entry, and simultaneous attempts to buy the last seat.
-
-The Alpine hero photograph is an AI-generated visual for this fictional demonstration.
+Set `PISTE_BROWSER=msedge` to use an installed Microsoft Edge browser. Browser tests use a separate snapshot. The Alpine hero uses the project’s generated photo in `public/seceda.webp`.

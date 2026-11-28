@@ -9,23 +9,11 @@ import {
   XAxis,
   YAxis,
 } from "recharts";
-import {
-  ArrowUpRight,
-  Download,
-  Euro,
-  Percent,
-  Wallet,
-  Users,
-  CalendarDays,
-  Plus,
-  X,
-} from "lucide-react";
+import { Euro, Percent, Wallet, Users, Plus, X } from "lucide-react";
 import {
   active,
-  allocation,
   clock,
   euro,
-  formatDay,
   languageNames,
   languages,
   minutes,
@@ -37,15 +25,7 @@ import {
 import { assignments } from "@/lib/rules";
 import { capacity, ops, revenueSeries } from "@/lib/metrics";
 import { errorMessage, type Mutate } from "@/lib/client";
-import {
-  Button,
-  Empty,
-  ErrorText,
-  Field,
-  Pager,
-  exportFile,
-  labelOption,
-} from "./ui";
+import { Button, ErrorText, Field, labelOption } from "./ui";
 import { Checks } from "./people";
 
 function SmallMetric({
@@ -74,251 +54,11 @@ function breakdown(s: Snapshot, transactions: Snapshot["payments"]) {
     )
     .reduce((n, p) => n + p.cents, 0);
   const net = transactions.reduce((n, p) => n + p.cents, 0);
-  const instructor = new Map<string, number>();
-  for (const p of transactions) {
-    const r = s.reservations.find((r) => r.id === p.reservationId);
-    const id = r ? allocation(s, r) : null;
-    const name = s.instructors.find((i) => i.id === id)?.name ?? "Unassigned";
-    instructor.set(name, (instructor.get(name) ?? 0) + p.cents);
-  }
   return {
     net,
     privateNet,
     groupNet: net - privateNet,
-    instructor: [...instructor.entries()].sort((a, b) => b[1] - a[1]),
   };
-}
-export function Finance({
-  school,
-  onOpen,
-}: {
-  school: Snapshot;
-  onOpen: (id: string) => void;
-}) {
-  const [kind, setKind] = useState("");
-  const [method, setMethod] = useState("");
-  const [date, setDate] = useState("");
-  const [page, setPage] = useState(0);
-  const stats = breakdown(school, school.payments);
-  const deposits = school.payments
-    .filter((p) => p.kind === "Deposit")
-    .reduce((n, p) => n + p.cents, 0);
-  const refunds = -school.payments
-    .filter((p) => p.kind === "Refund")
-    .reduce((n, p) => n + p.cents, 0);
-  const d = ops(school);
-  const transactions = school.payments
-    .filter(
-      (p) =>
-        (!kind || p.kind === kind) &&
-        (!method || p.method === method) &&
-        (!date || p.businessDate === date),
-    )
-    .toSorted(
-      (a, b) =>
-        b.businessDate.localeCompare(a.businessDate) ||
-        b.at.localeCompare(a.at),
-    );
-  const size = 14,
-    current = Math.min(
-      page,
-      Math.max(0, Math.ceil(transactions.length / size) - 1),
-    );
-  function download() {
-    const csv = [
-      "Date,Reservation,Transaction,Method,Currency,Amount",
-      ...transactions.map((p) =>
-        [
-          p.businessDate,
-          p.reservationId,
-          p.kind,
-          p.method,
-          "EUR",
-          (p.cents / 100).toFixed(2),
-        ].join(","),
-      ),
-    ].join("\r\n");
-    exportFile("piste-transactions.csv", csv, "text/csv;charset=utf-8");
-  }
-  return (
-    <>
-      <header className="page-heading">
-        <div>
-          <h1>Finance</h1>
-          <p>Track transactions, outstanding balances and refunds.</p>
-        </div>
-        <Button variant="outline" onClick={download}>
-          <Download size={16} /> Export CSV
-        </Button>
-      </header>
-      <div className="metrics-grid">
-        <SmallMetric
-          name="Net revenue today"
-          value={euro(d.revenue)}
-          icon={Euro}
-        />
-        <SmallMetric
-          name="Deposits received"
-          value={euro(deposits)}
-          icon={Wallet}
-        />
-        <SmallMetric
-          name="Outstanding balances"
-          value={euro(d.due)}
-          icon={CalendarDays}
-        />
-        <SmallMetric
-          name="Refunds issued"
-          value={euro(refunds)}
-          icon={ArrowUpRight}
-        />
-      </div>
-      <div className="overview-panels equal">
-        <section className="panel analytics-list">
-          <header className="panel-header">
-            <div>
-              <h2>Revenue by course type</h2>
-              <p>All recorded transactions</p>
-            </div>
-          </header>
-          <div className="mini-row">
-            <span>Private lessons</span>
-            <strong>{euro(stats.privateNet)}</strong>
-          </div>
-          <div className="mini-row">
-            <span>Group courses</span>
-            <strong>{euro(stats.groupNet)}</strong>
-          </div>
-          <div className="mini-row">
-            <span>Net total</span>
-            <strong>{euro(stats.net)}</strong>
-          </div>
-        </section>
-        <section className="panel analytics-list">
-          <header className="panel-header">
-            <div>
-              <h2>Revenue by instructor</h2>
-              <p>Attributed to the current lesson assignment</p>
-            </div>
-          </header>
-          <div className="finance-instructors">
-            {stats.instructor.map(([name, value]) => (
-              <div className="mini-row" key={name}>
-                <span>{name}</span>
-                <strong>{euro(value)}</strong>
-              </div>
-            ))}
-          </div>
-        </section>
-      </div>
-      <section className="panel table-panel">
-        <header className="panel-header">
-          <div>
-            <h2>Transactions</h2>
-            <p>
-              {school.demo ? "Demonstration ledger" : "Payments and refunds"} ·{" "}
-              {transactions.length} records
-            </p>
-          </div>
-        </header>
-        <div className="table-filters">
-          <select
-            aria-label="Transaction type"
-            value={kind}
-            onChange={(e) => {
-              setKind(e.target.value);
-              setPage(0);
-            }}
-          >
-            <option value="">All transactions</option>
-            {["Deposit", "Payment", "Refund"].map(labelOption)}
-          </select>
-          <select
-            aria-label="Payment method"
-            value={method}
-            onChange={(e) => {
-              setMethod(e.target.value);
-              setPage(0);
-            }}
-          >
-            <option value="">All methods</option>
-            {["Simulated card", "Card", "Cash", "Bank transfer"].map(
-              labelOption,
-            )}
-          </select>
-          <input
-            aria-label="Transaction date"
-            type="date"
-            value={date}
-            onChange={(e) => {
-              setDate(e.target.value);
-              setPage(0);
-            }}
-          />
-          {date && (
-            <Button variant="ghost" onClick={() => setDate("")}>
-              Clear date
-            </Button>
-          )}
-        </div>
-        {transactions.length ? (
-          <div className="table-scroll">
-            <table>
-              <thead>
-                <tr>
-                  <th>Date</th>
-                  <th>Reservation</th>
-                  <th>Customer</th>
-                  <th>Transaction</th>
-                  <th>Method</th>
-                  <th className="align-right">Amount</th>
-                </tr>
-              </thead>
-              <tbody>
-                {transactions
-                  .slice(current * size, (current + 1) * size)
-                  .map((p) => {
-                    const r = school.reservations.find(
-                      (r) => r.id === p.reservationId,
-                    );
-                    return (
-                      <tr key={p.id}>
-                        <td>{formatDay(p.businessDate)}</td>
-                        <td>
-                          <button
-                            className="text-link"
-                            onClick={() => onOpen(p.reservationId)}
-                          >
-                            {p.reservationId}
-                          </button>
-                        </td>
-                        <td>
-                          {school.customers.find((c) => c.id === r?.customerId)
-                            ?.name ?? "Guest"}
-                        </td>
-                        <td>{p.kind}</td>
-                        <td>{p.method}</td>
-                        <td className="align-right">
-                          <strong>{euro(p.cents)}</strong>
-                        </td>
-                      </tr>
-                    );
-                  })}
-              </tbody>
-            </table>
-          </div>
-        ) : (
-          <Empty title="No matching transactions" />
-        )}
-        <Pager
-          page={current}
-          size={size}
-          count={transactions.length}
-          onChange={setPage}
-        />
-      </section>
-    </>
-  );
 }
 export function Analytics({ school }: { school: Snapshot }) {
   const [period, setPeriod] = useState(7);
@@ -561,7 +301,10 @@ export function Settings({
           phone: read("phone"),
           open: minutes(read("open")),
           close: minutes(read("close")),
-          deposit: Number(read("deposit")),
+          deposit: s.deposit,
+          onlineFeeCents: Math.round(Number(read("onlineFee")) * 100),
+          legalName: read("legalName"),
+          taxId: read("taxId"),
           weekendMarkup: Number(read("weekend")),
           cancellation: read("cancellation"),
           confirmation: read("confirmation") as SettingsData["confirmation"],
@@ -594,6 +337,12 @@ export function Settings({
           <div className="form-grid">
             <Field label="School name">
               <input name="name" required defaultValue={s.name} />
+            </Field>
+            <Field label="Legal school name">
+              <input name="legalName" defaultValue={s.legalName} />
+            </Field>
+            <Field label="Tax / VAT ID">
+              <input name="taxId" defaultValue={s.taxId} />
             </Field>
             <Field label="Logo URL (HTTPS)">
               <input name="logo" type="url" defaultValue={s.logoUrl} />
@@ -640,14 +389,15 @@ export function Settings({
                 defaultValue={clock(s.close)}
               />
             </Field>
-            <Field label="Deposit (%)">
+            <Field label="Online booking fee (€)">
               <input
-                name="deposit"
+                name="onlineFee"
                 type="number"
-                min={1}
-                max={100}
+                min="0"
+                max="15"
+                step=".01"
                 required
-                defaultValue={s.deposit}
+                defaultValue={(s.onlineFeeCents ?? 150) / 100}
               />
             </Field>
             <Field label="Weekend price markup (%)">

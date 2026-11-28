@@ -25,6 +25,7 @@ export async function schoolRequest<T>(
     cache: "no-store",
   });
   const data = await response.json();
+  if (response.status === 401 && !query) location.replace("/login");
   if (!response.ok)
     throw new Error(data.error ?? "The request could not be completed.");
   return data;
@@ -41,7 +42,7 @@ export const submitAdmin = (action: Mutation, key?: string) =>
     body: JSON.stringify(action),
   });
 export const checkout = (input: Omit<BookingInput, "source">, key: string) =>
-  schoolRequest<{ voucher: Voucher }>("?view=public", {
+  schoolRequest<{ voucher?: Voucher; redirectUrl?: string }>("?view=public", {
     method: "POST",
     headers: { "Content-Type": "application/json", "Idempotency-Key": key },
     body: JSON.stringify(input),

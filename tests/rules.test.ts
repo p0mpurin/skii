@@ -43,7 +43,7 @@ function privateInput(s: Snapshot): BookingInput {
       language: "en",
     },
     source: "Online storefront",
-    checkout: "Deposit",
+    checkout: "Full",
   };
 }
 test("season seed has 500 searchable customers, 30 instructors and 200 reservations", () => {
@@ -66,7 +66,7 @@ test("pricing uses integer cents, duration, extra guests and weekend markup", ()
     16733,
   );
 });
-test("storefront deposit produces an unassigned booking, voucher and ledger atomically", () => {
+test("full checkout produces an unassigned booking, voucher and ledger atomically", () => {
   const s = seed();
   const input = privateInput(s);
   assert.throws(
@@ -88,8 +88,12 @@ test("storefront deposit produces an unassigned booking, voucher and ledger atom
   assert.equal(r.instructorId, null);
   assert.equal(r.status, "Pending");
   assert.equal(voucher?.reservation.participants[0].name, "Demo Skier");
-  assert.equal(paymentInfo(s, r).paid, 3900);
-  assert.equal(paymentInfo(s, r).status, "Deposit paid");
+  assert.equal(paymentInfo(s, r).paid, 13000);
+  assert.equal(paymentInfo(s, r).status, "Fully paid");
+  assert.deepEqual(
+    s.payments.find((p) => p.reservationId === r.id)?.allocation,
+    { gross: 13150, fee: 150, school: 13000, provider: "Simulation" },
+  );
   assert.equal(
     applyMutation(s, { type: "booking", input }, "request-one").id,
     id,
@@ -139,7 +143,12 @@ test("overlapping lessons, working hours and lunch breaks are rejected", () => {
   const input = privateInput(s);
   const first = applyMutation(s, {
     type: "booking",
-    input: { ...input, source: "Telephone", checkout: undefined },
+    input: {
+      ...input,
+      source: "Telephone",
+      checkout: undefined,
+      deskPaymentMethod: "Cash",
+    },
   });
   const r = s.reservations.find((r) => r.id === first.id)!;
   const i = recommendations(s, r)[0].instructor;
@@ -153,7 +162,12 @@ test("overlapping lessons, working hours and lunch breaks are rejected", () => {
   });
   const second = applyMutation(s, {
     type: "booking",
-    input: { ...input, source: "Telephone", checkout: undefined },
+    input: {
+      ...input,
+      source: "Telephone",
+      checkout: undefined,
+      deskPaymentMethod: "Cash",
+    },
   });
   assert.throws(
     () =>
@@ -281,23 +295,13 @@ test("unassigned online requests claim the last instructor slot", () => {
     }).some((slot) => slot.start === input.start),
   );
 });
-test("recording a balance closes the reservation without changing booking status", () => {
+test("recording a legacy balance requires its full amount and preserves booking status", () => {
   const s = seed();
-  const input = privateInput(s);
-  const { id } = applyMutation(s, { type: "booking", input });
-  const r = s.reservations.find((r) => r.id === id)!;
-  const balance = paymentInfo(s, r).due;
+  const r = s.reservations.find(
+    (r) => r.status === "Confirmed" && paymentInfo(s, r).due > 0,
+  )!;
+  const due = paymentInfo(s, r).due;
   const count = s.payments.length;
-  applyMutation(s, {
-    type: "payment",
-    id: r.id,
-    cents: balance,
-    kind: "Payment",
-    method: "Cash",
-  });
-  assert.equal(s.payments.length, count + 1);
-  assert.equal(paymentInfo(s, r).status, "Fully paid");
-  assert.equal(r.status, "Pending");
   assert.throws(
     () =>
       applyMutation(s, {
@@ -307,6 +311,16 @@ test("recording a balance closes the reservation without changing booking status
         kind: "Payment",
         method: "Cash",
       }),
-    /exceeds/,
+    /full outstanding/,
   );
+  applyMutation(s, {
+    type: "payment",
+    id: r.id,
+    cents: due,
+    kind: "Payment",
+    method: "Cash",
+  });
+  assert.equal(s.payments.length, count + 1);
+  assert.equal(paymentInfo(s, r).status, "Fully paid");
+  assert.equal(r.status, "Confirmed");
 });

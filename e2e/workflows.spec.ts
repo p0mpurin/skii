@@ -1,20 +1,28 @@
 import { test, expect } from "@playwright/test";
 import { randomUUID } from "node:crypto";
 import type { BookingInput, Snapshot } from "../lib/model";
+import { recommendations } from "../lib/rules";
 
-test("customer pays a deposit, admin assigns an instructor and records the balance", async ({
+test.beforeEach(async ({ page, request }) => {
+  const results = await Promise.all(
+    [page.request, request].map((client) =>
+      client.post("/api/session", { data: { demoRole: "owner" } }),
+    ),
+  );
+  expect(results.every((r) => r.ok())).toBeTruthy();
+});
+
+test("customer pays in full, admin assigns an instructor and checks the receipt", async ({
   page,
   request,
 }) => {
   await page.goto("/storefront");
-  const lesson = page
-    .getByRole("article")
-    .filter({
-      has: page.getByRole("heading", {
-        name: "Private ski lesson",
-        exact: true,
-      }),
-    });
+  const lesson = page.getByRole("article").filter({
+    has: page.getByRole("heading", {
+      name: "Private ski lesson",
+      exact: true,
+    }),
+  });
   await lesson.getByRole("button", { name: "View availability" }).click();
   const checkout = page.getByRole("dialog");
   await expect(checkout.getByLabel("Duration")).toHaveValue("120");
@@ -30,15 +38,15 @@ test("customer pays a deposit, admin assigns an instructor and records the balan
   await checkout.getByLabel("Email address").fill("dana-browser@example.com");
   await checkout.getByLabel("Phone number").fill("+39 340 555 0198");
   await checkout.getByLabel("Simulated payment outcome").selectOption("fail");
-  await checkout.getByRole("button", { name: "Pay €39" }).click();
+  await checkout.getByRole("button", { name: "Pay €131.50" }).click();
   await expect(checkout.getByRole("alert")).toContainText("declined");
   await checkout
     .getByLabel("Simulated payment outcome")
     .selectOption("success");
-  await checkout.getByRole("button", { name: "Pay €39" }).click();
+  await checkout.getByRole("button", { name: "Pay €131.50" }).click();
   const voucher = page.getByRole("dialog", { name: "Reservation received" });
   await expect(voucher).toContainText("Dana Browser Ski");
-  await expect(voucher).toContainText("€39 paid");
+  await expect(voucher).toContainText("€131.50 paid");
   const voucherUrl = await voucher
     .getByRole("link", { name: "Open voucher" })
     .getAttribute("href");
@@ -60,8 +68,12 @@ test("customer pays a deposit, admin assigns an instructor and records the balan
     .click();
   await expect(booking.getByText("Needs an instructor")).toHaveCount(0);
   await booking.getByRole("button", { name: "Payments", exact: true }).click();
-  await booking.getByRole("button", { name: "Record payment" }).click();
   await expect(booking.getByText("Fully paid", { exact: true })).toBeVisible();
+  const receipt = await request.get(
+    voucherUrl!.replace("/voucher/", "/receipt/"),
+  );
+  expect(receipt.ok()).toBeTruthy();
+  expect(await receipt.text()).toContain("Net customer payment");
   await page.reload();
   await page.getByPlaceholder("Search name, ID or email…").fill("Dana Booking");
   await expect(
@@ -106,6 +118,7 @@ test("planner opens a telephone reservation and customers are paginated", async 
   await booking.getByLabel("Customer name").fill("Telephone Guest");
   await booking.getByLabel("Email").fill("telephone-test@example.com");
   await booking.getByLabel("Full name").fill("Telephone Participant");
+  await booking.getByLabel("Full payment collected").selectOption("Cash");
   await booking.getByRole("button", { name: "Create reservation" }).click();
   const details = page.getByRole("dialog", { name: /Telephone Guest/ });
   await expect(details).toContainText("Telephone");
@@ -226,4 +239,173 @@ test("weekly planner remains navigable with 50 instructors", async ({
   await expect(page.locator(".plan-instructor")).toContainText(
     "Scale Instructor 20",
   );
+});
+
+test("Ski Pilot only sees assigned lessons and chat changes when the office reassigns", async ({
+  browser,
+  request,
+}) => {
+  const s: Snapshot = (await (await request.get("/api/school")).json())
+    .snapshot;
+  const date = "2027-01-27";
+  const product = s.products[0];
+  const location = s.settings.locations[0];
+  const result = await request.post("/api/school?view=public", {
+    data: {
+      productId: product.id,
+      date,
+      start: 600,
+      duration: 60,
+      locationId: location.id,
+      participants: [
+        { name: "Pilot Student", age: 28, level: "Beginner", language: "en" },
+      ],
+      customer: {
+        name: "Pilot Guest",
+        email: "pilot-guest@example.com",
+        phone: "",
+        language: "en",
+      },
+      checkout: "Full",
+    },
+  });
+  expect(result.ok()).toBeTruthy();
+  const {
+    voucher: { id, token },
+  } = await result.json();
+  const state: Snapshot = (await (await request.get("/api/school")).json())
+    .snapshot;
+  const r = state.reservations.find((x) => x.id === id)!;
+  const [one, two] = recommendations(state, r)
+    .slice(0, 2)
+    .map((x) => x.instructor);
+  const assign = (instructorId: string) =>
+    request.post("/api/school", {
+      data: {
+        type: "schedule",
+        id,
+        date,
+        start: 600,
+        duration: 60,
+        instructorId,
+      },
+    });
+  expect((await assign(one.id)).ok()).toBeTruthy();
+  const anonymous = await browser.newContext({
+    baseURL: "http://localhost:3101",
+  });
+  const first = await browser.newContext({ baseURL: "http://localhost:3101" });
+  const second = await browser.newContext({ baseURL: "http://localhost:3101" });
+  try {
+    expect((await anonymous.request.get("/api/school")).status()).toBe(401);
+    for (const [context, instructor] of [
+      [first, one],
+      [second, two],
+    ] as const) {
+      expect(
+        (
+          await context.request.post("/api/session", {
+            data: { demoRole: "instructor", instructorId: instructor.id },
+          })
+        ).ok(),
+      ).toBeTruthy();
+    }
+    expect((await first.request.get("/api/school")).status()).toBe(403);
+    const instructorPage = await first.newPage();
+    await instructorPage.goto("/instructor");
+    await expect(
+      instructorPage.getByText("Ski Pilot", { exact: true }),
+    ).toBeVisible();
+    const a = await first.request.get("/api/pilot?date=" + date);
+    const b = await second.request.get(
+      "/api/pilot?date=" + date + "&instructorId=" + one.id,
+    );
+    expect(
+      (await a.json()).lessons.some((l: { id: string }) => l.id === id),
+    ).toBeTruthy();
+    expect(
+      (await b.json()).lessons.some((l: { id: string }) => l.id === id),
+    ).toBeFalsy();
+    expect((await second.request.get("/api/pilot?thread=" + id)).status()).toBe(
+      404,
+    );
+    expect(
+      (
+        await anonymous.request.post("/api/guest", {
+          data: {
+            type: "message",
+            token,
+            id: randomUUID(),
+            text: "Meet at the blue flag?",
+          },
+        })
+      ).ok(),
+    ).toBeTruthy();
+    await instructorPage
+      .getByRole("button", { name: "Messages", exact: true })
+      .click();
+    await instructorPage.getByRole("button", { name: /Pilot Guest/ }).click();
+    await expect(
+      instructorPage.getByText("Meet at the blue flag?", { exact: true }),
+    ).toBeVisible();
+    await instructorPage
+      .getByRole("textbox", { name: "Message" })
+      .fill("Yes, I’ll meet you there.");
+    await instructorPage.getByRole("button", { name: "Send message" }).click();
+    await expect(
+      instructorPage.getByText("Yes, I’ll meet you there.", { exact: true }),
+    ).toBeVisible();
+    expect(
+      (
+        await anonymous.request.post("/api/guest", {
+          data: { type: "details", token, phone: "+39 345 500 2222" },
+        })
+      ).ok(),
+    ).toBeTruthy();
+    const absence = await request.post("/api/school", {
+      data: {
+        type: "absence",
+        instructorId: one.id,
+        block: {
+          id: randomUUID(),
+          date,
+          start: 600,
+          end: 660,
+          reason: "Sick day",
+        },
+      },
+    });
+    expect(absence.ok()).toBeTruthy();
+    expect((await assign(two.id)).ok()).toBeTruthy();
+    expect((await first.request.get("/api/pilot?thread=" + id)).status()).toBe(
+      404,
+    );
+    expect(
+      (await (await second.request.get("/api/pilot?thread=" + id)).json())
+        .items,
+    ).toEqual([]);
+    expect((await request.post("/api/jobs/notifications")).ok()).toBeTruthy();
+  } finally {
+    await Promise.all([anonymous.close(), first.close(), second.close()]);
+  }
+});
+
+test("owner stores an invoice record and exports its reconciliation details", async ({
+  page,
+}) => {
+  await page.goto("/?view=finance");
+  await page.getByRole("button", { name: "Invoices", exact: true }).click();
+  await page.getByRole("button", { name: "Add invoice record" }).click();
+  const drawer = page.getByRole("dialog");
+  await drawer.getByLabel("Invoice number").fill("2027/42");
+  await drawer.getByLabel("Customer or business").fill("Demo Accountant");
+  await drawer.getByLabel("Invoice total").fill("131.50");
+  await drawer.getByLabel("VAT amount").fill("0");
+  await drawer.getByLabel("SdI reference").fill("DEMO-SDI-42");
+  await drawer.getByLabel("Invoice status").selectOption("Accepted");
+  await drawer.getByRole("button", { name: "Save invoice record" }).click();
+  await expect(page.getByRole("table").getByText("DEMO-SDI-42")).toBeVisible();
+  const event = page.waitForEvent("download");
+  await page.getByRole("button", { name: "Export invoices" }).click();
+  expect((await event).suggestedFilename()).toBe("skioffice-invoices.csv");
 });

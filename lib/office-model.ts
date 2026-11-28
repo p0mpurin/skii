@@ -1,0 +1,147 @@
+import type { Language, Reservation, Snapshot } from "./model";
+
+export const DEFAULT_ONLINE_FEE = 150;
+export const SCHOOL_TENANT = "scuola-seceda";
+export type Role = "owner" | "scheduler" | "finance" | "instructor";
+export type Identity = {
+  id: string;
+  role: Role;
+  tenant: string;
+  instructorId?: string;
+  name?: string;
+};
+
+export type Allocation = {
+  gross: number;
+  fee: number;
+  school: number;
+  provider: "Simulation" | "Stripe" | "Desk";
+};
+
+export type CheckoutHold = {
+  key: string;
+  fingerprint: string;
+  reservationId: string;
+  email: string;
+  createdAt: string;
+  expiresAt: number;
+  status: "starting" | "open" | "paid" | "expired";
+  amount: Allocation;
+  account: string;
+  sessionId?: string;
+  paymentIntent?: string;
+};
+
+export type Payout = {
+  id: string;
+  amount: number;
+  currency: string;
+  status: string;
+  arrival: string;
+  observedAt: number;
+};
+
+export type FiscalInvoice = {
+  id: string;
+  number: string;
+  date: string;
+  customer: string;
+  total: number;
+  tax: number;
+  reservationId: string;
+  sdi: string;
+  status: "Draft" | "Sent" | "Accepted" | "Rejected";
+  documentUrl: string;
+};
+
+export type Notification = {
+  id: string;
+  reservationId: string;
+  kind:
+    | "confirmation"
+    | "reminder"
+    | "missing-information"
+    | "schedule-updated";
+  status: "Queued" | "Sending" | "Sent" | "Simulated" | "Skipped" | "Failed";
+  dueAt: string;
+  createdAt: string;
+  attempt: number;
+  leaseUntil?: number;
+  retryAt?: string;
+  deliveryId?: string;
+  completedAt?: string;
+  fields?: ("phone" | "participants")[];
+  language: Language;
+};
+
+export type Message = {
+  id: string;
+  reservationId: string;
+  instructorId: string;
+  from: "student" | "instructor";
+  text: string;
+  at: string;
+};
+
+export type OfficeState = {
+  checkouts: CheckoutHold[];
+  invoices: FiscalInvoice[];
+  payouts: Payout[];
+  notifications: Notification[];
+  messages: Message[];
+};
+
+export const emptyOffice = (): OfficeState => ({
+  checkouts: [],
+  invoices: [],
+  payouts: [],
+  notifications: [],
+  messages: [],
+});
+
+export function upgradeSnapshot(s: Snapshot) {
+  s.office ??= emptyOffice();
+  s.settings.onlineFeeCents ??= DEFAULT_ONLINE_FEE;
+  return s;
+}
+
+export function bookingAmounts(
+  s: Pick<Snapshot, "settings">,
+  r: Pick<Reservation, "source" | "total">,
+  provider: Allocation["provider"],
+): Allocation {
+  const fee =
+    r.source === "Online storefront"
+      ? (s.settings.onlineFeeCents ?? DEFAULT_ONLINE_FEE)
+      : 0;
+  return { gross: r.total + fee, fee, school: r.total, provider };
+}
+
+export function isAwaitingCheckout(s: Snapshot, id: string) {
+  return (
+    s.office?.checkouts.some(
+      (h) =>
+        h.reservationId === id &&
+        (h.status === "starting" || h.status === "open"),
+    ) ?? false
+  );
+}
+
+export function lessonUTC(date: string, minute: number) {
+  // A daytime Alpine lesson is unambiguous during the overnight DST transition.
+  const utcWall = new Date(date + "T00:00:00Z").getTime() + minute * 60000;
+  const format = new Intl.DateTimeFormat("en", {
+    timeZone: "Europe/Rome",
+    timeZoneName: "longOffset",
+  });
+  const zone =
+    format
+      .formatToParts(new Date(utcWall))
+      .find((part) => part.type === "timeZoneName")?.value ?? "";
+  const offset = /GMT([+-])(\d{2}):(\d{2})/.exec(zone);
+  const shift = offset
+    ? (Number(offset[2]) * 60 + Number(offset[3])) *
+      (offset[1] === "+" ? 1 : -1)
+    : 0;
+  return utcWall - shift * 60000;
+}

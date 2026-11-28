@@ -1,4 +1,9 @@
 import {
+  emptyOffice,
+  DEFAULT_ONLINE_FEE,
+  bookingAmounts,
+} from "./office-model";
+import {
   type Customer,
   type Instructor,
   type Snapshot,
@@ -281,6 +286,7 @@ export function seed(demo = true): Snapshot {
     });
   const data: Snapshot = {
     tenantId: "scuola-seceda",
+    office: emptyOffice(),
     demo,
     settings: {
       name: "Scuola Sci Seceda",
@@ -293,6 +299,7 @@ export function seed(demo = true): Snapshot {
       close: 990,
       languages: [...languages],
       deposit: 30,
+      onlineFeeCents: DEFAULT_ONLINE_FEE,
       weekendMarkup: 0,
       cancellation:
         "Cancel up to 48 hours before your lesson for a full refund.",
@@ -403,13 +410,17 @@ export function seed(demo = true): Snapshot {
       r.instructorId = recommendations(data, r)[0]?.instructor.id ?? null;
     data.reservations.push(r);
     if (i % 5 !== 1 && r.status !== "Cancelled") {
-      const deposit = i % 5 === 2;
+      const deposit = offset < 0 && i % 5 === 2;
+      const online = r.source === "Online storefront" && !deposit;
       data.payments.push({
         id: "p" + i,
         reservationId: r.id,
         cents: deposit ? Math.round(r.total * 0.3) : r.total,
         kind: deposit ? "Deposit" : "Payment",
-        method: i % 4 === 0 ? "Cash" : "Simulated card",
+        method: online ? "Simulated card" : i % 4 === 0 ? "Cash" : "Card",
+        allocation: deposit
+          ? undefined
+          : bookingAmounts(data, r, online ? "Simulation" : "Desk"),
         at: r.createdAt,
         businessDate: i < 56 ? date : day,
       });
@@ -437,6 +448,39 @@ export function seed(demo = true): Snapshot {
       total: full.price,
     });
   }
+  data.office.invoices = data.reservations
+    .filter(
+      (r) =>
+        r.status === "Completed" &&
+        data.payments.some(
+          (p) => p.reservationId === r.id && p.cents === r.total,
+        ),
+    )
+    .slice(0, 5)
+    .map((r, i) => ({
+      id: "invoice-demo-" + i,
+      number: "DEMO/" + String(40 + i),
+      date: r.date,
+      customer: customers.find((c) => c.id === r.customerId)?.name ?? "Guest",
+      total: r.total,
+      tax: 0,
+      reservationId: r.id,
+      sdi: i < 3 ? "DEMO-SDI-" + (2027000 + i) : "",
+      status: i < 3 ? "Accepted" : i === 3 ? "Sent" : "Draft",
+      documentUrl: "",
+    }));
+  const examplePayouts = [
+    { status: "paid", offset: -3, amount: 218400 },
+    { status: "pending", offset: 2, amount: 142750 },
+  ];
+  data.office.payouts = examplePayouts.map((p, i) => ({
+    id: "po_demo_" + (i + 1),
+    status: p.status,
+    amount: p.amount,
+    currency: "eur",
+    arrival: shiftDate(date, p.offset),
+    observedAt: 0,
+  }));
   data.activity = data.reservations
     .filter((r) => r.date === date)
     .slice(24, 31)

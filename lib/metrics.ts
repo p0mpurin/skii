@@ -5,23 +5,28 @@ import {
   paymentInfo,
   shiftDate,
   weekday,
+  paymentDay,
   type Snapshot,
 } from "./model";
+import { isAwaitingCheckout } from "./office-model";
 import { assignments, groupSeats, schedulingWarning } from "./rules";
 
-export function ops(s: Snapshot, day = s.settings.demoDate) {
+export function ops(s: Snapshot, day = paymentDay(s)) {
   const reservations = s.reservations.filter(
-    (r) => r.date === day && active(r),
+    (r) => r.date === day && active(r) && !isAwaitingCheckout(s, r.id),
   );
-  const courses = s.courses.flatMap((c) =>
-    c.sessions
-      .filter((slot) => slot.date === day)
-      .map((slot) => ({ ...slot, course: c })),
-  );
+  const courses = s.courses
+    .filter((c) => c.published)
+    .flatMap((c) =>
+      c.sessions
+        .filter((slot) => slot.date === day)
+        .map((slot) => ({ ...slot, course: c })),
+    );
   const privateLessons = reservations.filter((r) => !r.courseId);
   const unassigned = s.reservations.filter(
     (r) =>
       r.date >= day &&
+      !isAwaitingCheckout(s, r.id) &&
       !r.courseId &&
       !r.instructorId &&
       active(r) &&
@@ -45,7 +50,7 @@ export function ops(s: Snapshot, day = s.settings.demoDate) {
     (i) => assignments(s, i.id, day).length > 0,
   ).length;
   const due = s.reservations
-    .filter(active)
+    .filter((r) => active(r) && !isAwaitingCheckout(s, r.id))
     .reduce((sum, r) => sum + paymentInfo(s, r).due, 0);
   const revenue = s.payments
     .filter((p) => p.businessDate === day)

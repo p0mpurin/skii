@@ -54,7 +54,8 @@ const input = z.object({
   preferredInstructorId: id.nullable().optional(),
   requiredLanguage: language.nullable().optional(),
   notes: notes.optional(),
-  checkout: z.enum(["Deposit", "Full"]).optional(),
+  checkout: z.literal("Full").optional(),
+  deskPaymentMethod: z.enum(["Card", "Cash", "Bank transfer"]).optional(),
   simulateFailure: z.boolean().optional(),
 });
 const instructor = contact.omit({ language: true }).extend({
@@ -119,6 +120,9 @@ const settings = contact.omit({ language: true }).extend({
   close: minute,
   languages: z.array(language).min(1).max(3),
   deposit: z.number().int().min(1).max(100),
+  onlineFeeCents: z.number().int().min(0).max(1500).optional(),
+  legalName: z.string().trim().max(160).optional(),
+  taxId: z.string().trim().max(50).optional(),
   weekendMarkup: z.number().int().min(0).max(200),
   cancellation: notes,
   confirmation: z.enum(["Confirm automatically", "Review online bookings"]),
@@ -171,14 +175,38 @@ export const mutationSchema = z.discriminatedUnion("type", [
   z.object({ type: z.literal("course"), course }),
   z.object({ type: z.literal("product"), product }),
   z.object({ type: z.literal("settings"), settings }),
+  z.object({
+    type: z.literal("request-info"),
+    id,
+    fields: z
+      .array(z.enum(["phone", "participants"]))
+      .min(1)
+      .max(2),
+  }),
+  z.object({
+    type: z.literal("invoice"),
+    invoice: z.object({
+      id,
+      number: text,
+      date: day,
+      customer: text,
+      total: cents.min(1),
+      tax: cents,
+      reservationId: z.string().max(90),
+      sdi: z.string().max(120),
+      status: z.enum(["Draft", "Sent", "Accepted", "Rejected"]),
+      documentUrl: z.union([z.literal(""), z.url({ protocol: /^https$/ })]),
+    }),
+  }),
   z.object({ type: z.literal("reset") }),
 ]);
 export const publicBookingSchema = input
   .omit({
     source: true,
     notes: true,
+    deskPaymentMethod: true,
     instructorId: true,
     requiredLanguage: true,
     customer: true,
   })
-  .extend({ customer: contact, checkout: z.enum(["Deposit", "Full"]) });
+  .extend({ customer: contact, checkout: z.literal("Full") });

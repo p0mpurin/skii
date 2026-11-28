@@ -1,0 +1,155 @@
+"use client";
+import { useEffect, useRef, useState, type FormEvent } from "react";
+import { MessageCircle, Send } from "lucide-react";
+import type { ChatItem } from "@/lib/pilot-model";
+import { errorMessage } from "@/lib/client";
+import { Button, ErrorText } from "./ui";
+
+export function ChatThread({
+  endpoint,
+  payload,
+  name,
+  side,
+}: {
+  endpoint: string;
+  payload: Record<string, string>;
+  name: string;
+  side: "instructor" | "student";
+}) {
+  const [items, setItems] = useState<ChatItem[]>([]);
+  const [text, setText] = useState("");
+  const [error, setError] = useState("");
+  const [busy, setBusy] = useState(false);
+  const [closed, setClosed] = useState(false);
+  const key = useRef<string | undefined>(undefined);
+  const revision = useRef(0);
+
+  useEffect(() => {
+    let active = true;
+    async function refresh() {
+      if (document.hidden) return;
+      const version = revision.current;
+      try {
+        const res = await fetch(endpoint, { cache: "no-store" });
+        if (!active) return;
+        if (res.status === 401 || res.status === 403 || res.status === 404) {
+          setItems([]);
+          setClosed(true);
+          return;
+        }
+        if (!res.ok) return;
+        const data = await res.json();
+        if (active && revision.current === version) {
+          setItems(data.items);
+          setClosed(side === "student" && !data.instructor);
+        }
+      } catch {
+        /* Keep the last thread while reconnecting. */
+      }
+    }
+    const id = setInterval(refresh, 5000);
+    void refresh();
+    window.addEventListener("focus", refresh);
+    return () => {
+      active = false;
+      clearInterval(id);
+      window.removeEventListener("focus", refresh);
+    };
+  }, [endpoint, side]);
+
+  async function send(e: FormEvent<HTMLFormElement>) {
+    e.preventDefault();
+    if (!text.trim() || busy) return;
+    setBusy(true);
+    setError("");
+    revision.current++;
+    key.current ??= crypto.randomUUID();
+    try {
+      const res = await fetch(endpoint.split("?")[0], {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          ...payload,
+          text: text.trim(),
+          id: key.current,
+        }),
+      });
+      const data = await res.json();
+      if (!res.ok) throw new Error(data.error);
+      revision.current++;
+      setItems(data.items);
+      setText("");
+      key.current = undefined;
+    } catch (e) {
+      setError(errorMessage(e));
+    } finally {
+      setBusy(false);
+    }
+  }
+  return (
+    <section className="message-panel panel">
+      <header className="panel-header">
+        <div>
+          <h2>{name}</h2>
+          <p>Messages about this reservation</p>
+        </div>
+        <span className="tile-icon blue">
+          <MessageCircle size={18} />
+        </span>
+      </header>
+      <div className="thread-items" aria-live="polite">
+        {closed ? (
+          <p className="thread-empty">
+            This conversation is currently unavailable.
+          </p>
+        ) : items.length ? (
+          items.map((m) => (
+            <div
+              className={"chat-bubble " + (m.from === side ? "mine" : "")}
+              key={m.id}
+            >
+              <p>{m.text}</p>
+              <time dateTime={m.at}>
+                {new Intl.DateTimeFormat("en-GB", {
+                  timeZone: "Europe/Rome",
+                  month: "short",
+                  day: "numeric",
+                  hour: "2-digit",
+                  minute: "2-digit",
+                }).format(new Date(m.at))}
+              </time>
+            </div>
+          ))
+        ) : (
+          <p className="thread-empty">Start the conversation with a message.</p>
+        )}
+      </div>
+      {!closed && (
+        <form className="thread-compose" onSubmit={send}>
+          <label className="sr-only" htmlFor="message-composer">
+            Message
+          </label>
+          <textarea
+            id="message-composer"
+            placeholder="Write a message…"
+            rows={2}
+            maxLength={1600}
+            value={text}
+            onChange={(e) => {
+              setText(e.target.value);
+              key.current = undefined;
+            }}
+          />
+          <Button
+            type="submit"
+            disabled={busy || !text.trim()}
+            aria-label="Send message"
+          >
+            <Send size={16} />
+          </Button>
+          <ErrorText error={error} />
+        </form>
+      )}
+    </section>
+  );
+}

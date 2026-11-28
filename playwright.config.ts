@@ -19,6 +19,8 @@ export default defineConfig({
     timeout: 120000,
     env: {
       PISTE_DEMO: "true",
+      SKIOFFICE_DEMO_SECRET: randomUUID() + randomUUID(),
+      SKIOFFICE_STRIPE_TEST: "false",
       PISTE_NEXT_DIR: ".next-e2e",
       PISTE_DATA_FILE: join(tmpdir(), "piste-e2e-" + randomUUID() + ".json"),
       DATABASE_URL: "",

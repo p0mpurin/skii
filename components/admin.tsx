@@ -31,6 +31,8 @@ import {
   Settings as SettingsIcon,
   TriangleAlert,
   UserRound,
+  Mail,
+  Waypoints,
   Users,
   X,
 } from "lucide-react";
@@ -60,7 +62,11 @@ import {
   InstructorEditor,
 } from "./people";
 import { Courses, CourseEditor, ProductEditor } from "./courses";
-import { Analytics, Finance, Settings } from "./reports";
+import { Analytics, Settings } from "./reports";
+import { FinanceCenter } from "./finance-center";
+import { SignOut } from "./login";
+import type { Identity } from "@/lib/office-model";
+import { EmailCenter } from "./email-center";
 import {
   Avatar,
   Brand,
@@ -92,17 +98,19 @@ type Modal =
       type: "reservation" | "customer" | "instructor" | "course" | "product";
       id: string;
     }
-  | { type: "search" | "demo" | "reset" | "activity" };
+  | { type: "search" | "demo" | "reset" | "activity" | "emails" };
 const safeView = (view?: string | null): View =>
   nav.find((n) => n.id === view)?.id ?? "overview";
 export function Admin({
   initialView,
   initialFilter,
   initialData,
+  actor,
 }: {
   initialView?: string;
   initialFilter?: string;
   initialData?: DashboardData;
+  actor: Identity;
 }) {
   const [data, setData] = useState(initialData);
   const [view, setView] = useState(safeView(initialView));
@@ -120,6 +128,13 @@ export function Admin({
   const timer = useRef<ReturnType<typeof setTimeout> | null>(null);
   const requests = useRef<Promise<unknown>>(Promise.resolve());
   const school = data?.snapshot;
+  const staffName =
+    actor.name ??
+    (actor.role === "finance"
+      ? "Finance"
+      : actor.role === "scheduler"
+        ? "Scheduler"
+        : "School owner");
   const notify = useCallback((message: string, isError = false) => {
     setToast({ message, error: isError });
     if (timer.current) clearTimeout(timer.current);
@@ -142,7 +157,7 @@ export function Admin({
       if (!document.hidden) void refresh();
     }, 10000);
     const start = setTimeout(refresh, 0);
-    const channel = new BroadcastChannel("piste-school");
+    const channel = new BroadcastChannel("skioffice-school");
     channel.addEventListener("message", () => void refresh());
     window.addEventListener("focus", refresh);
     function pop() {
@@ -262,7 +277,7 @@ export function Admin({
           <Link
             href="/"
             onClick={(e) => link(e, "overview")}
-            aria-label="Piste overview"
+            aria-label="SkiOffice overview"
           >
             <Brand />
           </Link>
@@ -333,6 +348,11 @@ export function Admin({
             <span>Customer storefront</span>
             <ArrowUpRight size={14} />
           </a>
+          <Link href="/login?workspace=pilot" title="Ski Pilot">
+            <Waypoints size={17} />
+            <span>Ski Pilot</span>
+            <ArrowUpRight size={14} />
+          </Link>
           {school?.demo && (
             <button
               className="demo-sidebar"
@@ -344,15 +364,20 @@ export function Admin({
               <i />
             </button>
           )}
+          <div className="admin-signout">
+            <SignOut />
+          </div>
           <button
             className="sidebar-profile"
-            title="Elena Demetz"
+            title={staffName}
             onClick={() => go("settings")}
           >
-            <Avatar name="Elena Demetz" color={1} />
+            <Avatar name={staffName} color={1} />
             <span>
-              <strong>Elena Demetz</strong>
-              <small>School administrator</small>
+              <strong>{staffName}</strong>
+              <small>
+                {actor.role === "owner" ? "School administrator" : actor.role}
+              </small>
             </span>
             <ChevronsUpDown size={15} />
           </button>
@@ -397,12 +422,20 @@ export function Admin({
               <Bell size={19} />
               <i />
             </Button>
+            <Button
+              variant="ghost"
+              size="icon"
+              aria-label="Email activity"
+              onClick={() => setModal({ type: "emails" })}
+            >
+              <Mail size={17} />
+            </Button>
             <button
               className="top-avatar"
               aria-label="School settings"
               onClick={() => go("settings")}
             >
-              <Avatar name="Elena Demetz" color={1} size="small" />
+              <Avatar name={staffName} color={1} size="small" />
             </button>
           </div>
         </header>
@@ -424,6 +457,7 @@ export function Admin({
               {view === "overview" && (
                 <Overview
                   school={school}
+                  staffName={staffName}
                   onPlanner={() => go("planner")}
                   onReservations={() => go("reservations")}
                   onNew={() => add()}
@@ -475,7 +509,12 @@ export function Admin({
                   onProduct={(id) => setModal({ type: "product", id })}
                 />
               )}
-              {view === "finance" && <Finance school={school} onOpen={open} />}
+              {view === "finance" && actor.role !== "scheduler" && (
+                <FinanceCenter school={school} mutate={mutate} onOpen={open} />
+              )}
+              {view === "finance" && actor.role === "scheduler" && (
+                <Empty title="Finance access is restricted" />
+              )}
               {view === "analytics" && <Analytics school={school} />}
               {view === "settings" && (
                 <Settings school={school} mutate={mutate} />
@@ -553,6 +592,14 @@ export function Admin({
           onBooking={open}
           onCustomer={openCustomer}
           onInstructor={(id) => setModal({ type: "instructor", id })}
+        />
+      )}
+      {school && modal?.type === "emails" && (
+        <EmailCenter
+          school={school}
+          canSimulate={actor.role === "owner" && school.demo}
+          onRefresh={refresh}
+          onClose={close}
         />
       )}
       {school && modal?.type === "activity" && (

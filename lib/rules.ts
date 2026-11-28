@@ -6,6 +6,7 @@ import {
   weekday,
   romeDate,
   paymentInfo,
+  bookingContact,
   type BookingInput,
   type Course,
   type Instructor,
@@ -512,13 +513,30 @@ export function voucher(s: Snapshot, r: Reservation): Voucher {
     id: r.id,
     token: r.voucher,
     reservation: r,
-    customer: s.customers.find((c) => c.id === r.customerId)?.name ?? "Guest",
+    customer: bookingContact(s, r)?.name ?? "Guest",
     meetingPoint: l?.meetingPoint ?? "Ski school desk",
     location: l?.name ?? s.settings.name,
     paymentStatus: payment.status,
     paid: payment.paid,
+    onlineFee: payment.onlineFee,
+    grossPaid: payment.grossPaid,
+    receiptAvailable: payment.entries.length > 0,
     sessions: s.courses.find((c) => c.id === r.courseId)?.sessions ?? [
       { id: r.id, date: r.date, start: r.start, duration: r.duration },
     ],
+  };
+}
+
+export function customerVoucher(s: Snapshot, r: Reservation): Voucher {
+  return {
+    ...voucher(s, r),
+    reservation: {
+      ...r,
+      notes: "",
+      customerId: "",
+      contact: undefined,
+      preferredInstructorId: null,
+      requiredLanguage: null,
+    },
   };
 }

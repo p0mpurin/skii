@@ -1,3 +1,5 @@
+import type { Allocation, OfficeState } from "./office-model";
+
 export const languages = ["en", "it", "de"] as const;
 export type Language = (typeof languages)[number];
 export const languageNames: Record<Language, string> = {
@@ -116,6 +118,7 @@ export type Reservation = {
   id: string;
   voucher: string;
   customerId: string;
+  contact?: Pick<Customer, "name" | "email" | "phone" | "language">;
   productId: string | null;
   courseId: string | null;
   discipline: Discipline;
@@ -138,7 +141,13 @@ export type Payment = {
   reservationId: string;
   cents: number;
   kind: "Deposit" | "Payment" | "Refund";
-  method: "Simulated card" | "Card" | "Cash" | "Bank transfer";
+  method:
+    | "Simulated card"
+    | "Card"
+    | "Cash"
+    | "Bank transfer"
+    | "Stripe Connect";
+  allocation?: Allocation;
   at: string;
   businessDate: string;
 };
@@ -160,6 +169,9 @@ export type Settings = {
   close: number;
   languages: Language[];
   deposit: number;
+  onlineFeeCents?: number;
+  legalName?: string;
+  taxId?: string;
   weekendMarkup: number;
   cancellation: string;
   confirmation: "Confirm automatically" | "Review online bookings";
@@ -171,6 +183,7 @@ export type Settings = {
 };
 export type Snapshot = {
   tenantId: string;
+  office: OfficeState;
   settings: Settings;
   instructors: Instructor[];
   customers: Customer[];
@@ -207,7 +220,8 @@ export type BookingInput = {
   preferredInstructorId?: string | null;
   requiredLanguage?: Language | null;
   notes?: string;
-  checkout?: "Deposit" | "Full";
+  checkout?: "Full";
+  deskPaymentMethod?: "Card" | "Cash" | "Bank transfer";
   simulateFailure?: boolean;
 };
 export type PublicSchool = {
@@ -225,6 +239,7 @@ export type PublicSchool = {
     | "color"
   >[];
   demo: boolean;
+  checkoutMode?: "stripe" | "simulation" | "closed";
 };
 export type Voucher = {
   id: string;
@@ -235,6 +250,9 @@ export type Voucher = {
   location: string;
   paymentStatus: PaymentStatus;
   paid: number;
+  onlineFee?: number;
+  grossPaid?: number;
+  receiptAvailable?: boolean;
   sessions: Session[];
 };
 export type Mutation =
@@ -267,6 +285,8 @@ export type Mutation =
   | { type: "course"; course: Course }
   | { type: "product"; product: Product }
   | { type: "settings"; settings: Settings }
+  | { type: "invoice"; invoice: import("./office-model").FiscalInvoice }
+  | { type: "request-info"; id: string; fields: ("phone" | "participants")[] }
   | { type: "reset" };
 
 export function shiftDate(day: string, offset: number) {
@@ -325,7 +345,15 @@ export function active(r: Reservation) {
 }
 export function paymentInfo(state: Snapshot, r: Reservation) {
   const entries = state.payments.filter((p) => p.reservationId === r.id);
-  const paid = entries.reduce((sum, p) => sum + p.cents, 0);
+  const grossPaid = entries.reduce(
+    (sum, p) => sum + (p.allocation?.gross ?? p.cents),
+    0,
+  );
+  const onlineFee = entries.reduce(
+    (sum, p) => sum + (p.allocation?.fee ?? 0),
+    0,
+  );
+  const paid = Math.max(0, grossPaid - onlineFee);
   const refund = entries.some((p) => p.kind === "Refund");
   const status: PaymentStatus =
     paid >= r.total
@@ -337,7 +365,17 @@ export function paymentInfo(state: Snapshot, r: Reservation) {
         : paid === 0
           ? "Unpaid"
           : "Deposit paid";
-  return { paid, due: Math.max(0, r.total - paid), status, entries };
+  return {
+    paid,
+    grossPaid,
+    onlineFee,
+    due: Math.max(0, r.total - paid),
+    status,
+    entries,
+  };
+}
+export function bookingContact(state: Snapshot, r: Reservation) {
+  return r.contact ?? state.customers.find((c) => c.id === r.customerId);
 }
 export function allocation(state: Snapshot, r: Reservation) {
   return r.courseId

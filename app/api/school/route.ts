@@ -1,38 +1,39 @@
-import { NextResponse } from "next/server";
+import { randomUUID } from "node:crypto";
+import { after } from "next/server";
+import { dispatchNotifications } from "@/lib/notification-worker";
+import { getIdentity } from "@/lib/auth";
 import { repository, durability } from "@/lib/repository";
 import { applyMutation } from "@/lib/mutations";
 import {
   availability,
   groupSeats,
   requireRule,
-  RuleError,
-  voucher,
+  customerVoucher,
 } from "@/lib/rules";
 import { mutationSchema, publicBookingSchema } from "@/lib/validation";
-import { romeDate, type PublicSchool, type Snapshot } from "@/lib/model";
+import {
+  romeDate,
+  type Mutation,
+  type PublicSchool,
+  type Snapshot,
+} from "@/lib/model";
+import { isAwaitingCheckout, type Identity } from "@/lib/office-model";
+import { checkoutMode, startCheckout } from "@/lib/stripe-connect";
+import { failure, json, sameOrigin } from "@/lib/http";
+
 export const runtime = "nodejs";
-const json = (body: unknown, status = 200) =>
-  NextResponse.json(body, { status, headers: { "Cache-Control": "no-store" } });
-function failure(error: unknown) {
-  if (error instanceof RuleError) return json({ error: error.message }, 409);
-  if (error instanceof SyntaxError)
-    return json({ error: "Invalid request body." }, 400);
-  console.error(
-    "School repository request failed",
-    error instanceof Error ? error.message : "Unknown error",
-  );
-  return json(
-    {
-      error: "The school service is temporarily unavailable. Please try again.",
-    },
-    503,
-  );
-}
 function publicSchool(s: Snapshot): PublicSchool {
-  const { roles: _, ...settings } = s.settings;
+  const { roles: _, legalName: _legal, taxId: _tax, ...settings } = s.settings;
   void _;
+  void _legal;
+  void _tax;
+  const mode = checkoutMode();
   return {
-    settings,
+    settings: {
+      ...settings,
+      demoDate: s.demo ? settings.demoDate : romeDate(),
+      publicEnabled: settings.publicEnabled && mode !== "closed",
+    },
     products: s.products,
     courses: s.courses
       .filter(
@@ -63,95 +64,159 @@ function publicSchool(s: Snapshot): PublicSchool {
         }),
       ),
     demo: s.demo,
+    checkoutMode: mode,
   };
+}
+function staffSnapshot(s: Snapshot, actor: Identity) {
+  // Instructor conversations are only available to their participants.
+  return {
+    ...s,
+    settings: {
+      ...s.settings,
+      demoDate: s.demo ? s.settings.demoDate : romeDate(),
+    },
+    office: {
+      ...s.office,
+      messages: [],
+      checkouts: s.office.checkouts.map((h) => ({
+        ...h,
+        email: "",
+        fingerprint: "",
+        key: "",
+      })),
+      ...(actor.role === "scheduler" ? { invoices: [], payouts: [] } : {}),
+    },
+  };
+}
+function allowed(actor: Identity, mutation: Mutation) {
+  if (actor.role === "owner") return true;
+  if (actor.role === "finance")
+    return mutation.type === "invoice" || mutation.type === "payment";
+  return (
+    actor.role === "scheduler" &&
+    !["invoice", "payment", "settings", "reset"].includes(mutation.type)
+  );
 }
 export async function GET(req: Request) {
   try {
     const url = new URL(req.url);
-    const view = url.searchParams.get("view");
+    const get = (k: string) => url.searchParams.get(k) ?? "";
+    const view = get("view");
+    if (view === "public" || view === "slots" || view === "voucher") {
+      const s = await repository.read();
+      if (view === "public") return json(publicSchool(s));
+      if (view === "slots")
+        return json(
+          checkoutMode() === "closed"
+            ? []
+            : availability(s, {
+                productId: get("productId"),
+                date: get("date"),
+                duration: Number(get("duration")),
+                locationId: get("locationId"),
+                preferredInstructorId: get("preferredInstructorId"),
+                quantity: Number(get("quantity") || 1),
+              }),
+        );
+      const r = s.reservations.find(
+        (r) => r.voucher && r.voucher === get("token"),
+      );
+      if (!r || isAwaitingCheckout(s, r.id))
+        return json({ error: "Voucher not found." }, 404);
+      return json(customerVoucher(s, r));
+    }
+    const actor = await getIdentity();
+    if (!actor)
+      return json({ error: "Sign in to access the school workspace." }, 401);
+    if (actor.role === "instructor")
+      return json({ error: "Use your Ski Pilot dashboard." }, 403);
     const s = await repository.read();
-    if (view === "public") return json(publicSchool(s));
-    if (view === "slots") {
-      const get = (key: string) => url.searchParams.get(key) ?? "";
-      return json(
-        availability(s, {
-          productId: get("productId"),
-          date: get("date"),
-          duration: Number(get("duration")),
-          locationId: get("locationId"),
-          preferredInstructorId: get("preferredInstructorId"),
-          quantity: Number(get("quantity") || 1),
-        }),
-      );
-    }
-    if (view === "voucher") {
-      const token = url.searchParams.get("token");
-      const r = token && s.reservations.find((r) => r.voucher === token);
-      if (!r) return json({ error: "Voucher not found." }, 404);
-      const result = voucher(s, r);
-      return json({
-        ...result,
-        reservation: { ...result.reservation, notes: "", customerId: "" },
-      });
-    }
-    if (!s.demo)
-      return json(
-        { error: "Administration requires a configured identity provider." },
-        403,
-      );
-    return json({ snapshot: s, durability });
+    return json({ snapshot: staffSnapshot(s, actor), durability });
   } catch (error) {
     return failure(error);
   }
 }
 export async function POST(req: Request) {
+  if (!sameOrigin(req))
+    return json({ error: "Request origin is not allowed." }, 403);
   try {
-    const origin = req.headers.get("origin");
-    const host = req.headers.get("x-forwarded-host") ?? req.headers.get("host");
-    if (origin && new URL(origin).host !== host)
-      return json({ error: "Request origin is not allowed." }, 403);
-    const payload: unknown = await req.json();
     const online = new URL(req.url).searchParams.get("view") === "public";
-    const parsed = online
-      ? publicBookingSchema.safeParse(payload)
-      : mutationSchema.safeParse(payload);
-    if (!parsed.success) {
-      const issue = parsed.error.issues[0];
-      return json({ error: issue.path.join(".") + " — " + issue.message }, 400);
-    }
+    const actor = online ? null : await getIdentity();
+    if (!online && !actor)
+      return json({ error: "Sign in to access the school workspace." }, 401);
+    if (actor?.role === "instructor")
+      return json({ error: "Use your Ski Pilot dashboard." }, 403);
     const key = req.headers.get("idempotency-key");
     if (
       key &&
       !/^[a-f\d]{8}-[a-f\d]{4}-[a-f\d]{4}-[a-f\d]{4}-[a-f\d]{12}$/i.test(key)
     )
       return json({ error: "Invalid request identifier." }, 400);
-    return await repository.transact((s) => {
-      requireRule(
-        online || s.demo,
-        "Administration requires a configured identity provider.",
-      );
-      if (online) {
-        const input = publicBookingSchema.parse(parsed.data);
-        const result = applyMutation(
-          s,
-          { type: "booking", input: { ...input, source: "Online storefront" } },
-          key ?? undefined,
+    const payload: unknown = await req.json();
+    if (online) {
+      const parsed = publicBookingSchema.safeParse(payload);
+      if (!parsed.success)
+        return json({ error: parsed.error.issues[0].message }, 400);
+      const input = { ...parsed.data, source: "Online storefront" as const };
+      const mode = checkoutMode();
+      if (mode === "closed")
+        return json(
+          {
+            error: "Online payment is unavailable. Contact the school to book.",
+          },
+          503,
         );
-        if (result.voucher)
-          result.voucher.reservation = {
-            ...result.voucher.reservation,
-            notes: "",
-            customerId: "",
-          };
-        return json(result);
+      if (mode === "stripe") {
+        if (!key)
+          return json({ error: "A checkout identifier is required." }, 400);
+        return json({ redirectUrl: await startCheckout(input, key) });
       }
-      const result = applyMutation(
-        s,
-        mutationSchema.parse(parsed.data),
-        key ?? undefined,
-      );
-      return json({ ...result, snapshot: s });
+      const result = await repository.transact((s) => {
+        const res = applyMutation(
+          s,
+          { type: "booking", input },
+          key ?? randomUUID(),
+        );
+        const r = s.reservations.find((r) => r.id === res.id);
+        requireRule(r, "Reservation not found.");
+        return { ...res, voucher: customerVoucher(s, r) };
+      });
+      return json(result);
+    }
+    const parsed = mutationSchema.safeParse(payload);
+    if (!parsed.success) {
+      const issue = parsed.error.issues[0];
+      return json({ error: issue.path.join(".") + " — " + issue.message }, 400);
+    }
+    if (!actor || !allowed(actor, parsed.data))
+      return json({ error: "Your role cannot make this change." }, 403);
+    if (
+      parsed.data.type === "booking" &&
+      parsed.data.input.source === "Online storefront"
+    )
+      return json({ error: "Select the desk booking source." }, 400);
+    const result = await repository.transact((s) => {
+      const res = applyMutation(s, parsed.data, key ?? undefined);
+      return { ...res, snapshot: staffSnapshot(s, actor) };
     });
+    if (
+      !result.snapshot.demo &&
+      [
+        "booking",
+        "status",
+        "schedule",
+        "undo",
+        "bulk",
+        "request-info",
+        "course",
+        "move",
+      ].includes(parsed.data.type)
+    ) {
+      after(async () => {
+        await dispatchNotifications();
+      });
+    }
+    return json(result);
   } catch (error) {
     return failure(error);
   }

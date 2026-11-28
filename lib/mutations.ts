@@ -4,6 +4,7 @@ import {
   clock,
   paymentDay,
   paymentInfo,
+  type BookingInput,
   type Customer,
   type Mutation,
   type Reservation,
@@ -26,6 +27,12 @@ import {
   windowOf,
 } from "./rules";
 import { seed } from "./seed";
+import {
+  bookingAmounts,
+  isAwaitingCheckout,
+  type Allocation,
+} from "./office-model";
+import { queueBooking, requestInfo } from "./communications";
 
 const simulatedPayments = {
   charge(cents: number, fail = false) {
@@ -66,12 +73,13 @@ function upsert<T extends { id: string }>(records: T[], value: T) {
   if (index < 0) records.push(value);
   else records[index] = value;
 }
-function recordPayment(
+export function recordPayment(
   s: Snapshot,
   r: Reservation,
   cents: number,
   kind: Payment["kind"],
   method: Payment["method"],
+  allocation?: Allocation,
 ) {
   const info = paymentInfo(s, r);
   requireRule(
@@ -90,6 +98,7 @@ function recordPayment(
     cents: kind === "Refund" ? -cents : cents,
     kind,
     method,
+    allocation,
     at: now(),
     businessDate: paymentDay(s),
   });
@@ -106,6 +115,10 @@ function schedule(
   change: Pick<Reservation, "instructorId" | "date" | "start" | "duration">,
   keepUndo = true,
 ) {
+  requireRule(
+    !isAwaitingCheckout(s, r.id),
+    "Wait for checkout to finish before moving this reservation.",
+  );
   const { instructorId, date, start, duration } = r;
   const next = schedulingUpdate(s, r, change);
   if (keepUndo)
@@ -115,6 +128,13 @@ function schedule(
       after: change,
     });
   Object.assign(r, next);
+  if (
+    date !== r.date ||
+    start !== r.start ||
+    duration !== r.duration ||
+    instructorId !== r.instructorId
+  )
+    queueBooking(s, r, true);
   log(
     s,
     instructorId !== change.instructorId
@@ -124,6 +144,66 @@ function schedule(
     r.id,
   );
 }
+export function reserveBooking(
+  s: Snapshot,
+  input: BookingInput,
+  token: string,
+) {
+  const r = fromBooking(s, input, "SO-" + s.nextNumber, token, now());
+  let customer = input.customer.id
+    ? s.customers.find((c) => c.id === input.customer.id)
+    : s.customers.find(
+        (c) => c.email.toLowerCase() === input.customer.email.toLowerCase(),
+      );
+  if (input.customer.id) requireRule(customer, "Customer not found.");
+  const existing = !!customer;
+  if (!customer) {
+    customer = {
+      id: randomUUID(),
+      name: input.customer.name,
+      email: input.customer.email,
+      phone: input.customer.phone,
+      language: input.customer.language,
+      notes: "",
+      family: [],
+    } satisfies Customer;
+    s.customers.push(customer);
+  }
+  r.customerId = customer.id;
+  r.contact = input.customer.id
+    ? {
+        name: customer.name,
+        email: customer.email,
+        phone: customer.phone,
+        language: customer.language,
+      }
+    : {
+        name: input.customer.name,
+        email: input.customer.email,
+        phone: input.customer.phone,
+        language: input.customer.language,
+      };
+  for (const person of existing && input.source === "Online storefront"
+    ? []
+    : r.participants)
+    if (
+      person.name !== customer.name &&
+      !customer.family.some((f) => f.name === person.name)
+    )
+      customer.family.push(person);
+  s.nextNumber++;
+  s.reservations.unshift(r);
+  log(
+    s,
+    input.source === "Online storefront"
+      ? "Online reservation created"
+      : "Reservation created",
+    customer.name + " · " + r.id,
+    r.id,
+  );
+  return r;
+}
+
 export function applyMutation(
   s: Snapshot,
   mutation: Mutation,
@@ -140,56 +220,31 @@ export function applyMutation(
           id: existing.id,
           voucher: voucher(s, existing),
         };
-      const r = fromBooking(s, input, "PS-" + s.nextNumber, token, now());
       const online = input.source === "Online storefront";
-      requireRule(!online || input.checkout, "Select a payment option.");
-      const deposit = input.checkout === "Deposit";
-      const cents = input.checkout
-        ? simulatedPayments.charge(
-            deposit
-              ? Math.max(1, Math.round((r.total * s.settings.deposit) / 100))
-              : r.total,
-            s.demo && input.simulateFailure,
-          )
-        : 0;
-      let c = input.customer.id
-        ? s.customers.find((c) => c.id === input.customer.id)
-        : s.customers.find(
-            (c) => c.email.toLowerCase() === input.customer.email.toLowerCase(),
-          );
-      if (input.customer.id) requireRule(c, "Customer not found.");
-      if (!c) {
-        c = {
-          id: randomUUID(),
-          name: input.customer.name,
-          email: input.customer.email,
-          phone: input.customer.phone,
-          language: input.customer.language,
-          notes: "",
-          family: [],
-        };
-        s.customers.push(c);
-      }
-      r.customerId = c.id;
-      for (const p of r.participants)
-        if (p.name !== c.name && !c.family.some((f) => f.name === p.name))
-          c.family.push(p);
-      s.nextNumber++;
-      s.reservations.unshift(r);
-      if (cents)
-        recordPayment(
-          s,
-          r,
-          cents,
-          deposit ? "Deposit" : "Payment",
-          "Simulated card",
-        );
-      log(
-        s,
-        online ? "New online reservation" : "Reservation created",
-        `${c.name} · ${r.id}`,
-        r.id,
+      requireRule(
+        !online || s.demo,
+        "Online reservations must be paid through Stripe Checkout.",
       );
+      requireRule(
+        !online || input.checkout === "Full",
+        "Pay the full total to reserve this lesson.",
+      );
+      requireRule(
+        online || input.deskPaymentMethod,
+        "Select the method used for the full desk payment.",
+      );
+      if (online) simulatedPayments.charge(1, input.simulateFailure);
+      const r = reserveBooking(s, input, token);
+      const amounts = bookingAmounts(s, r, online ? "Simulation" : "Desk");
+      recordPayment(
+        s,
+        r,
+        r.total,
+        "Payment",
+        online ? "Simulated card" : input.deskPaymentMethod!,
+        amounts,
+      );
+      queueBooking(s, r);
       return {
         message: "Reservation created",
         id: r.id,
@@ -246,6 +301,10 @@ export function applyMutation(
     }
     case "status": {
       const r = booking(s, mutation.id);
+      requireRule(
+        !isAwaitingCheckout(s, r.id),
+        "Wait for checkout to finish before changing this reservation.",
+      );
       const original = r.status;
       r.status = mutation.status;
       if (!active({ ...r, status: original }) && active(r)) {
@@ -270,6 +329,7 @@ export function applyMutation(
             },
           );
       }
+      if (original !== r.status && r.status === "Confirmed") queueBooking(s, r);
       log(s, "Reservation " + r.status.toLowerCase(), r.id, r.id);
       return { message: "Reservation status updated", id: r.id };
     }
@@ -297,6 +357,10 @@ export function applyMutation(
     }
     case "move": {
       const r = booking(s, mutation.id);
+      requireRule(
+        !isAwaitingCheckout(s, r.id),
+        "Wait for checkout to finish before moving participants.",
+      );
       const from = s.courses.find((c) => c.id === r.courseId);
       const to = s.courses.find((c) => c.id === mutation.courseId);
       requireRule(
@@ -335,7 +399,7 @@ export function applyMutation(
       };
       if (moving.length === r.participants.length) Object.assign(r, patch);
       else {
-        const newId = "PS-" + s.nextNumber++;
+        const newId = "SO-" + s.nextNumber++;
         const moved = {
           ...r,
           ...patch,
@@ -346,12 +410,36 @@ export function applyMutation(
         };
         r.participants = r.participants.filter((_, n) => n !== index);
         r.total -= to.price;
+        requireRule(
+          !s.payments.some(
+            (p) =>
+              p.reservationId === r.id &&
+              p.allocation &&
+              p.allocation.provider !== "Desk",
+          ),
+          "Move the full booking together so the online payment remains attached.",
+        );
         const split = s.payments
           .filter((p) => p.reservationId === r.id)
           .map((p) => {
             const cents = Math.trunc(p.cents / (r.participants.length + 1));
             p.cents -= cents;
-            return { ...p, id: randomUUID(), reservationId: newId, cents };
+            const allocation = p.allocation
+              ? { ...p.allocation, gross: cents, school: cents }
+              : undefined;
+            if (p.allocation)
+              p.allocation = {
+                ...p.allocation,
+                gross: p.cents,
+                school: p.cents,
+              };
+            return {
+              ...p,
+              id: randomUUID(),
+              reservationId: newId,
+              cents,
+              allocation,
+            };
           });
         s.payments.push(...split.filter((p) => p.cents !== 0));
         s.reservations.unshift(moved);
@@ -362,7 +450,44 @@ export function applyMutation(
     }
     case "payment": {
       const r = booking(s, mutation.id);
-      recordPayment(s, r, mutation.cents, mutation.kind, mutation.method);
+      requireRule(
+        !isAwaitingCheckout(s, r.id),
+        "This reservation has an open checkout.",
+      );
+      requireRule(
+        !s.payments.some(
+          (p) => p.reservationId === r.id && p.method === "Stripe Connect",
+        ),
+        "Manage Stripe payments and refunds in Stripe.",
+      );
+      requireRule(
+        mutation.kind !== "Deposit",
+        "SkiOffice requires full payments.",
+      );
+      const info = paymentInfo(s, r);
+      requireRule(
+        mutation.kind === "Refund" || mutation.cents === info.due,
+        "Record the full outstanding amount.",
+      );
+      const charge = s.payments.find(
+        (p) =>
+          p.reservationId === r.id && p.allocation?.provider === "Simulation",
+      )?.allocation;
+      const fee =
+        mutation.kind === "Refund" &&
+        charge &&
+        mutation.cents === info.paid &&
+        !info.entries.some((p) => p.kind === "Refund")
+          ? -charge.fee
+          : 0;
+      const share =
+        mutation.kind === "Refund" ? -mutation.cents : mutation.cents;
+      recordPayment(s, r, mutation.cents, mutation.kind, mutation.method, {
+        gross: share + fee,
+        fee,
+        school: share,
+        provider: charge ? "Simulation" : "Desk",
+      });
       return { message: "Payment ledger updated", id: r.id };
     }
     case "instructor": {
@@ -405,6 +530,12 @@ export function applyMutation(
     case "course": {
       const c = mutation.course;
       const previous = s.courses.find((x) => x.id === c.id);
+      requireRule(
+        !s.reservations.some(
+          (r) => r.courseId === c.id && isAwaitingCheckout(s, r.id),
+        ),
+        "Wait for open checkouts before changing this course.",
+      );
       const enrollments = s.reservations.filter(
         (r) => r.courseId === c.id && active(r),
       );
@@ -502,6 +633,37 @@ export function applyMutation(
       );
       s.settings = mutation.settings;
       return { message: "School settings saved" };
+    }
+    case "invoice": {
+      const invoice = mutation.invoice;
+      requireRule(
+        invoice.tax <= invoice.total,
+        "VAT cannot exceed the invoice total.",
+      );
+      requireRule(
+        !s.office.invoices.some(
+          (i) =>
+            i.id !== invoice.id &&
+            i.number.toLowerCase() === invoice.number.toLowerCase() &&
+            i.date.slice(0, 4) === invoice.date.slice(0, 4),
+        ),
+        "An invoice with this number already exists for the year.",
+      );
+      if (invoice.reservationId) booking(s, invoice.reservationId);
+      upsert(s.office.invoices, invoice);
+      log(
+        s,
+        "Invoice register updated",
+        invoice.number,
+        invoice.reservationId || undefined,
+      );
+      return { message: "Invoice saved", id: invoice.id };
+    }
+    case "request-info": {
+      const r = booking(s, mutation.id);
+      requestInfo(s, r, mutation.fields);
+      log(s, "Customer information requested", r.id, r.id);
+      return { message: "Information request queued", id: r.id };
     }
     case "reset": {
       requireRule(s.demo, "Demonstration mode is disabled.");

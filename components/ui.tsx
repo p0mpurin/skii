@@ -54,7 +54,7 @@ export function Brand() {
         <MountainSnow size={21} strokeWidth={2.2} />
       </span>
       <span>
-        piste<span className="brand-dot">.</span>
+        SkiOffice<span className="brand-dot">.</span>
       </span>
     </span>
   );
@@ -77,6 +77,13 @@ export function Avatar({
 export function Badge({ value }: { value: string }) {
   const c: Record<string, string> = {
     Confirmed: "blue",
+    Accepted: "green",
+    Sent: "blue",
+    Paid: "green",
+    Failed: "red",
+    Rejected: "red",
+    Queued: "amber",
+    Simulated: "violet",
     Completed: "green",
     "Fully paid": "green",
     "Deposit paid": "amber",
