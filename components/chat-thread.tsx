@@ -1,21 +1,27 @@
 "use client";
-import { useEffect, useRef, useState, type FormEvent } from "react";
-import { MessageCircle, Send } from "lucide-react";
+import { useEffect, useId, useRef, useState, type FormEvent } from "react";
+import { MapPin, Send } from "lucide-react";
 import type { ChatItem } from "@/lib/pilot-model";
 import { errorMessage } from "@/lib/client";
 import { Button, ErrorText } from "./ui";
+import { MeetupMap } from "./meetup-map";
 
 export function ChatThread({
   endpoint,
+  meetupEndpoint,
   payload,
   name,
   side,
 }: {
   endpoint: string;
+  meetupEndpoint: string;
   payload: Record<string, string>;
   name: string;
   side: "instructor" | "student";
 }) {
+  const mapId = useId();
+  const [mapOpen, setMapOpen] = useState(false);
+  const [instructorName, setInstructorName] = useState(name);
   const [items, setItems] = useState<ChatItem[]>([]);
   const [text, setText] = useState("");
   const [error, setError] = useState("");
@@ -42,6 +48,8 @@ export function ChatThread({
         if (active && revision.current === version) {
           setItems(data.items);
           setClosed(side === "student" && !data.instructor);
+          if (side === "student" && data.instructor)
+            setInstructorName(data.instructor);
         }
       } catch {
         /* Keep the last thread while reconnecting. */
@@ -90,13 +98,29 @@ export function ChatThread({
     <section className="message-panel panel">
       <header className="panel-header">
         <div>
-          <h2>{name}</h2>
+          <h2>{side === "student" ? instructorName : name}</h2>
           <p>Messages about this reservation</p>
         </div>
-        <span className="tile-icon blue">
-          <MessageCircle size={18} />
-        </span>
+        {!closed && (
+          <Button
+            variant="outline"
+            size="small"
+            aria-expanded={mapOpen}
+            aria-controls={mapOpen ? mapId : undefined}
+            onClick={() => setMapOpen(!mapOpen)}
+          >
+            <MapPin size={15} /> Meet-up map
+          </Button>
+        )}
       </header>
+      {mapOpen && !closed && (
+        <MeetupMap
+          id={mapId}
+          endpoint={meetupEndpoint}
+          otherName={name}
+          side={side}
+        />
+      )}
       <div className="thread-items" aria-live="polite">
         {closed ? (
           <p className="thread-empty">

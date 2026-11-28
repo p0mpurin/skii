@@ -7,7 +7,11 @@ import postgres from "postgres";
 import { get, put, BlobPreconditionFailedError } from "@vercel/blob";
 import type { Snapshot } from "./model";
 import { seed } from "./seed";
-import { SCHOOL_TENANT, upgradeSnapshot } from "./office-model";
+import {
+  SCHOOL_TENANT,
+  pruneMeetupLocations,
+  upgradeSnapshot,
+} from "./office-model";
 
 export interface SchoolRepository {
   read(): Promise<Snapshot>;
@@ -43,6 +47,7 @@ const file: SchoolRepository = {
       .then(async () => {
         const s = await file.read();
         const result = operation(s);
+        pruneMeetupLocations(s);
         await mkdir(dirname(filename), { recursive: true });
         const temporary = filename + "." + randomUUID() + ".tmp";
         await writeFile(temporary, JSON.stringify(s), "utf8");
@@ -94,6 +99,7 @@ function postgresRepository(
           { state: Snapshot }[]
         >`select state from piste_demo_snapshots where tenant_id = ${tenant} for update`;
         const result = operation(upgradeSnapshot(row.state));
+        pruneMeetupLocations(row.state);
         await tx`update piste_demo_snapshots set state = ${tx.json(JSON.parse(JSON.stringify(row.state)))} where tenant_id = ${tenant}`;
         return result;
       });
@@ -127,6 +133,7 @@ function blobRepository(token: string): SchoolRepository {
         const prior = await snapshot();
         const state = prior?.state ?? initialSnapshot();
         const result = operation(state);
+        pruneMeetupLocations(state);
         try {
           await put(blobPath, JSON.stringify(state), {
             access: "private",

@@ -104,12 +104,13 @@ export function GuestBooking({
           <ChatThread
             name={instructor}
             endpoint={"/api/guest?token=" + encodeURIComponent(token)}
+            meetupEndpoint={"/api/meetup?token=" + encodeURIComponent(token)}
             payload={{ type: "message", token }}
             side="student"
           />
         ) : (
           <Button variant="outline" onClick={() => setOpen(true)}>
-            <MessageCircle size={16} /> Message {instructor}
+            <MessageCircle size={16} /> Message {instructor} · Meet-up map
           </Button>
         ))}
     </div>

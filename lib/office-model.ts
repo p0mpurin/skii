@@ -1,3 +1,4 @@
+import { active, allocation } from "./model";
 import type { Language, Reservation, Snapshot } from "./model";
 
 export const DEFAULT_ONLINE_FEE = 150;
@@ -83,12 +84,26 @@ export type Message = {
   at: string;
 };
 
+export const MEETUP_EXPIRY_MS = 90_000;
+export type MeetupSide = "instructor" | "student";
+export type MeetupLocation = {
+  reservationId: string;
+  instructorId: string;
+  side: MeetupSide;
+  shareId: string;
+  lat: number;
+  lng: number;
+  accuracy: number;
+  updatedAt: number;
+};
+
 export type OfficeState = {
   checkouts: CheckoutHold[];
   invoices: FiscalInvoice[];
   payouts: Payout[];
   notifications: Notification[];
   messages: Message[];
+  meetupLocations: MeetupLocation[];
 };
 
 export const emptyOffice = (): OfficeState => ({
@@ -97,10 +112,27 @@ export const emptyOffice = (): OfficeState => ({
   payouts: [],
   notifications: [],
   messages: [],
+  meetupLocations: [],
 });
+
+export function pruneMeetupLocations(s: Snapshot, now = Date.now()) {
+  s.office.meetupLocations = (s.office.meetupLocations ?? []).filter(
+    (point) => {
+      if (now - point.updatedAt >= MEETUP_EXPIRY_MS) return false;
+      const booking = s.reservations.find((r) => r.id === point.reservationId);
+      return (
+        booking &&
+        active(booking) &&
+        booking.status !== "Completed" &&
+        allocation(s, booking) === point.instructorId
+      );
+    },
+  );
+}
 
 export function upgradeSnapshot(s: Snapshot) {
   s.office ??= emptyOffice();
+  pruneMeetupLocations(s);
   s.settings.onlineFeeCents ??= DEFAULT_ONLINE_FEE;
   return s;
 }

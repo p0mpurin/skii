@@ -25,6 +25,12 @@ The demo uses persistent local JSON, simulated payments, and an email outbox. Ch
 4. In Finance, check gross customer payments, fees, school allocation and Stripe payouts. Open or print payment receipts, log externally issued invoices with their official reference, and export filtered records as CSV.
 5. Open **Email activity** to see confirmation, reminder, schedule-change and information-request records. The demo worker simulates mail delivery when you select **Run demo emails**.
 
+## Lesson meet-ups
+
+Open a booking conversation in Ski Pilot or through the guest's private voucher, then select **Meet-up map**. Each person chooses whether to share. The demo uses sample pins so two people can try it remotely.
+
+In live mode, browsers need HTTPS and location permission. The map accepts updates from one hour before a lesson until 30 minutes after it ends. Sharing stops when you close the map or select **Stop sharing**. Pins expire after 90 seconds without an update. Reassignment clears both pins, and the new instructor and guest can choose to share again. The map uses OpenStreetMap tiles.
+
 ## Business model
 
 A configurable fixed online service fee defaults to **€1.50** per checkout. For a €130 lesson the customer pays €131.50, the school receives €130 in its Stripe balance, and the platform receives a €1.50 gross application fee. Stripe processing costs and refunds can affect platform margin. Bank payouts are separate Stripe events. Front-desk transactions carry no platform fee. Seasonal tiers and subscription billing are business options outside the checkout.

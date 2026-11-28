@@ -78,6 +78,7 @@ function staffSnapshot(s: Snapshot, actor: Identity) {
     office: {
       ...s.office,
       messages: [],
+      meetupLocations: [],
       checkouts: s.office.checkouts.map((h) => ({
         ...h,
         email: "",

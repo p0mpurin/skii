@@ -290,6 +290,9 @@ export function SkiPilot({ initial }: { initial: PilotData }) {
                 key={current.id}
                 name={current.student}
                 endpoint={"/api/pilot?thread=" + encodeURIComponent(current.id)}
+                meetupEndpoint={
+                  "/api/meetup?booking=" + encodeURIComponent(current.id)
+                }
                 payload={{ reservationId: current.id }}
                 side="instructor"
               />

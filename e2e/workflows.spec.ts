@@ -241,7 +241,7 @@ test("weekly planner remains navigable with 50 instructors", async ({
   );
 });
 
-test("Ski Pilot only sees assigned lessons and chat changes when the office reassigns", async ({
+test("Ski Pilot keeps chats and meet-up pins scoped to the current assignment", async ({
   browser,
   request,
 }) => {
@@ -362,6 +362,64 @@ test("Ski Pilot only sees assigned lessons and chat changes when the office reas
         })
       ).ok(),
     ).toBeTruthy();
+    const pilotMap = "/api/meetup?booking=" + id;
+    const guestMap = "/api/meetup?token=" + token;
+    expect((await anonymous.request.get(pilotMap)).status()).toBe(401);
+    expect((await request.get(pilotMap)).status()).toBe(401);
+    expect((await second.request.get(pilotMap)).status()).toBe(404);
+    expect(
+      (await anonymous.request.get("/api/meetup?token=invalid-token")).status(),
+    ).toBe(404);
+
+    const guestPage = await anonymous.newPage();
+    await guestPage.setViewportSize({ width: 390, height: 844 });
+    await guestPage.goto("/voucher/" + token);
+    await guestPage
+      .getByRole("button", { name: /Message.*Meet-up map/ })
+      .click();
+    await guestPage
+      .getByRole("button", { name: "Meet-up map", exact: true })
+      .click();
+    await instructorPage
+      .getByRole("button", { name: "Meet-up map", exact: true })
+      .click();
+    await expect(
+      guestPage.getByText("You haven’t started sharing"),
+    ).toBeVisible();
+    await guestPage
+      .getByRole("button", { name: "Share demo location" })
+      .click();
+    await expect(guestPage.getByText("Your location shared")).toBeVisible();
+    await expect(
+      instructorPage.getByText("Pilot Guest is sharing"),
+    ).toBeVisible({ timeout: 11_000 });
+    await instructorPage
+      .getByRole("button", { name: "Share demo location" })
+      .click();
+    await expect(
+      instructorPage.getByText("Your location shared"),
+    ).toBeVisible();
+    await expect(
+      guestPage.getByText(one.name + " is sharing", { exact: true }),
+    ).toBeVisible({ timeout: 11_000 });
+    await expect(
+      guestPage.locator(".leaflet-overlay-pane svg path"),
+    ).toHaveCount(2);
+    await expect(
+      guestPage.getByRole("button", { name: "Center on pins" }),
+    ).toBeVisible();
+    await guestPage.getByRole("button", { name: "Stop sharing" }).click();
+    await expect(
+      guestPage.getByText("You haven’t started sharing"),
+    ).toBeVisible();
+    expect((await (await first.request.get(pilotMap)).json()).other).toBeNull();
+    const ownerState = await (await request.get("/api/school")).json();
+    expect(ownerState.snapshot.office.meetupLocations).toEqual([]);
+
+    await guestPage
+      .getByRole("button", { name: "Share demo location" })
+      .click();
+    await expect(guestPage.getByText("Your location shared")).toBeVisible();
     const absence = await request.post("/api/school", {
       data: {
         type: "absence",
@@ -377,6 +435,28 @@ test("Ski Pilot only sees assigned lessons and chat changes when the office reas
     });
     expect(absence.ok()).toBeTruthy();
     expect((await assign(two.id)).ok()).toBeTruthy();
+    expect((await first.request.get(pilotMap)).status()).toBe(404);
+    await expect(
+      guestPage.getByText(two.name + " hasn’t started sharing"),
+    ).toBeVisible({ timeout: 11_000 });
+    const reassigned = await (await second.request.get(pilotMap)).json();
+    expect(reassigned).toMatchObject({
+      own: null,
+      other: null,
+      instructorId: two.id,
+    });
+    expect(
+      (
+        await anonymous.request.post(guestMap, {
+          data: {
+            action: "share",
+            shareId: randomUUID(),
+            instructorId: one.id,
+          },
+        })
+      ).status(),
+    ).toBe(404);
+
     expect((await first.request.get("/api/pilot?thread=" + id)).status()).toBe(
       404,
     );
