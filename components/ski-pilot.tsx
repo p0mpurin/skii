@@ -2,14 +2,17 @@
 import { useEffect, useState } from "react";
 import {
   ArrowDownRight,
+  ArrowLeft,
   CalendarDays,
   ChevronLeft,
   ChevronRight,
   Clock3,
+  House,
   MapPin,
   MessageCircle,
   MountainSnow,
   Snowflake,
+  UserRound,
   Users,
   Waypoints,
 } from "lucide-react";
@@ -19,35 +22,59 @@ import { Avatar, Badge, Button, Empty, ErrorText, cn } from "./ui";
 import { SignOut } from "./login";
 import { ChatThread } from "./chat-thread";
 
+const tabs = [
+  { id: "home", label: "Home", icon: House },
+  { id: "schedule", label: "Timetable", icon: CalendarDays },
+  { id: "chats", label: "Chats", icon: MessageCircle },
+  { id: "profile", label: "Profile", icon: UserRound },
+] as const;
+
+type PilotView = (typeof tabs)[number]["id"];
+
 export function SkiPilot({ initial }: { initial: PilotData }) {
   const [data, setData] = useState(initial);
   const [date, setDate] = useState(initial.today);
-  const [view, setView] = useState<"schedule" | "messages">("schedule");
+  const [homeDate, setHomeDate] = useState<string | null>(null);
+  const [view, setView] = useState<PilotView>("home");
   const [thread, setThread] = useState("");
   const [error, setError] = useState("");
   const [expanded, setExpanded] = useState<string | null>(null);
   const [loaded, setLoaded] = useState(initial.today);
   const person = data.instructor;
   const current = data.threads.find((t) => t.id === thread);
-  const lessonMinutes = data.lessons.reduce((n, l) => n + l.duration, 0);
+  const scheduleDate = view === "home" ? (homeDate ?? data.today) : date;
+  const isToday = scheduleDate === data.today;
+  const loading = scheduleDate !== loaded;
+  const hours =
+    data.lessons.reduce((sum, lesson) => sum + lesson.duration, 0) / 60;
+  const participants = data.lessons.reduce(
+    (sum, lesson) =>
+      sum +
+      lesson.parties.reduce((total, party) => total + party.people.length, 0),
+    0,
+  );
+
   useEffect(() => {
     const controller = new AbortController();
     async function refresh() {
       if (document.hidden) return;
       try {
-        const r = await fetch("/api/pilot?date=" + encodeURIComponent(date), {
-          cache: "no-store",
-          signal: controller.signal,
-        });
-        if (r.status === 401) {
+        const response = await fetch(
+          "/api/pilot?date=" + encodeURIComponent(scheduleDate),
+          {
+            cache: "no-store",
+            signal: controller.signal,
+          },
+        );
+        if (response.status === 401) {
           location.replace("/login?workspace=pilot");
           return;
         }
-        const next = await r.json();
-        if (!r.ok) throw new Error(next.error);
+        const next = await response.json();
+        if (!response.ok) throw new Error(next.error);
         if (!controller.signal.aborted) {
           setData(next);
-          setLoaded(date);
+          setLoaded(scheduleDate);
           setError("");
         }
       } catch (e) {
@@ -63,130 +90,182 @@ export function SkiPilot({ initial }: { initial: PilotData }) {
       clearInterval(id);
       window.removeEventListener("focus", refresh);
     };
-  }, [date]);
+  }, [scheduleDate]);
+
+  function goTo(next: PilotView) {
+    setView(next);
+    if (next === "chats") setThread("");
+    if (next === "home") setHomeDate(null);
+    window.scrollTo(0, 0);
+  }
+
+  function openTimetable(day: string) {
+    setDate(day);
+    goTo("schedule");
+  }
 
   function openConversation(id: string) {
     setThread(id);
-    setView("messages");
+    setView("chats");
+    if (window.matchMedia("(max-width: 760px)").matches) window.scrollTo(0, 0);
   }
+
+  const lessons = loading ? (
+    <div className="loading" role="status">
+      Loading timetable…
+    </div>
+  ) : data.lessons.length ? (
+    <div className="pilot-lessons">
+      {data.lessons.map((lesson) => (
+        <LessonCard
+          key={lesson.id}
+          lesson={lesson}
+          open={expanded === lesson.id}
+          toggle={() => setExpanded(expanded === lesson.id ? null : lesson.id)}
+          message={openConversation}
+        />
+      ))}
+    </div>
+  ) : (
+    <Empty title="No lessons scheduled">
+      {data.absent
+        ? "You have an unavailable period on this day."
+        : "Choose another date to see your lessons."}
+    </Empty>
+  );
+
   return (
     <div className="pilot-app">
       <header className="pilot-header">
         <div className="pilot-wrap pilot-top">
           <div className="pilot-brand">
             <span>
-              <Waypoints size={21} />
+              <Waypoints size={22} aria-hidden />
             </span>
             <div>
               <strong>Ski Pilot</strong>
               <small>{data.school}</small>
             </div>
           </div>
-          <nav className="pilot-nav" aria-label="Instructor workspace">
-            <button
-              className={view === "schedule" ? "selected" : ""}
-              onClick={() => setView("schedule")}
-            >
-              <CalendarDays size={16} /> Timetable
-            </button>
-            <button
-              className={view === "messages" ? "selected" : ""}
-              onClick={() => setView("messages")}
-            >
-              <MessageCircle size={16} /> Messages
-            </button>
-          </nav>
-          <div className="pilot-account">
+          <button
+            type="button"
+            className="pilot-account"
+            aria-label="Open instructor profile"
+            onClick={() => goTo("profile")}
+          >
             <Avatar name={person.name} color={person.color} />
-            <SignOut />
-          </div>
+          </button>
         </div>
       </header>
-      <main className="pilot-wrap pilot-main">
-        <div className="pilot-hero">
-          <div>
-            <div className="pilot-hero-label">
-              <MountainSnow size={15} /> {data.school}
-            </div>
-            <h1>
-              {view === "schedule"
-                ? `Your timetable, ${person.name.split(" ")[0]}.`
-                : "Student messages"}
-            </h1>
-            <p>
-              {view === "schedule"
-                ? "Your assigned lessons and meeting points in one place."
-                : "Coordinate meeting points and lesson details with your students."}
-            </p>
-          </div>
-          <div className="pilot-hero-date">
-            <CalendarDays size={17} />
-            {formatDay(date, {
-              weekday: "long",
-              day: "numeric",
-              month: "long",
-            })}
-          </div>
-        </div>
+      <main
+        className={cn(
+          "pilot-wrap pilot-main",
+          view === "chats" && current && "pilot-main-thread",
+        )}
+      >
         <ErrorText error={error} />
-        {view === "schedule" ? (
+        {view === "home" && (
           <>
-            <div className="pilot-metrics">
-              <div className="panel">
-                <span className="tile-icon blue">
-                  <CalendarDays size={18} />
-                </span>
-                <div>
-                  <small>Lessons</small>
-                  <strong>{loaded === date ? data.lessons.length : "—"}</strong>
-                </div>
-              </div>
-              <div className="panel">
-                <span className="tile-icon green">
-                  <Clock3 size={18} />
-                </span>
-                <div>
-                  <small>Teaching time</small>
-                  <strong>
-                    {loaded === date
-                      ? (lessonMinutes / 60).toLocaleString("en", {
-                          maximumFractionDigits: 2,
-                        }) + " h"
-                      : "—"}
-                  </strong>
-                </div>
-              </div>
-              <div className="panel">
-                <span className="tile-icon violet">
-                  <Users size={18} />
-                </span>
-                <div>
-                  <small>Participants</small>
-                  <strong>
-                    {loaded === date
-                      ? data.lessons.reduce(
-                          (n, l) =>
-                            n +
-                            l.parties.reduce((m, p) => m + p.people.length, 0),
-                          0,
-                        )
-                      : "—"}
-                  </strong>
-                </div>
-              </div>
+            <div className="pilot-page-heading pilot-home-heading">
+              <h1>Hi, {person.name.split(" ")[0]}.</h1>
+              <time dateTime={data.today}>
+                {formatDay(data.today, {
+                  weekday: "long",
+                  day: "numeric",
+                  month: "long",
+                })}
+              </time>
             </div>
-            <section className="panel pilot-schedule">
+            <section
+              className="panel pilot-schedule pilot-home-schedule"
+              aria-labelledby="pilot-today-heading"
+            >
               <header className="panel-header">
                 <div>
-                  <h2>My schedule</h2>
-                  <p>
-                    {loaded === date && data.working
-                      ? clock(data.working.start) +
-                        "–" +
-                        clock(data.working.end) +
-                        " · Europe/Rome"
-                      : "Europe/Rome"}
-                  </p>
+                  <h2 id="pilot-today-heading">
+                    {isToday
+                      ? "Today’s timetable"
+                      : formatDay(scheduleDate, {
+                          weekday: "long",
+                          day: "numeric",
+                          month: "long",
+                        })}
+                  </h2>
+                  <p>{loading ? "Resort time" : workingHours(data)}</p>
+                </div>
+                <Button
+                  size="small"
+                  variant="outline"
+                  onClick={() => openTimetable(scheduleDate)}
+                >
+                  Full timetable <ChevronRight size={15} aria-hidden />
+                </Button>
+              </header>
+              <WeekStrip
+                date={scheduleDate}
+                today={data.today}
+                openDay={setHomeDate}
+              />
+              <div className="pilot-home-agenda">{lessons}</div>
+            </section>
+            <section
+              className="pilot-metrics"
+              aria-label="Daily teaching overview"
+            >
+              {[
+                {
+                  icon: CalendarDays,
+                  color: "blue",
+                  label: "Lessons",
+                  value: data.lessons.length,
+                },
+                {
+                  icon: Clock3,
+                  color: "green",
+                  label: "Teaching time",
+                  value:
+                    hours.toLocaleString("en", { maximumFractionDigits: 2 }) +
+                    " h",
+                },
+                {
+                  icon: Users,
+                  color: "violet",
+                  label: "Participants",
+                  value: participants,
+                },
+              ].map(({ icon: Icon, color, label, value }) => (
+                <div className="panel" key={label}>
+                  <span className={cn("tile-icon", color)}>
+                    <Icon size={18} aria-hidden />
+                  </span>
+                  <div>
+                    <small>{label}</small>
+                    <strong>{loading ? "—" : value}</strong>
+                  </div>
+                </div>
+              ))}
+            </section>
+          </>
+        )}
+        {view === "schedule" && (
+          <>
+            <div className="pilot-page-heading">
+              <h1>Timetable</h1>
+            </div>
+            <section
+              className="panel pilot-schedule"
+              aria-label="Assigned lessons"
+            >
+              <header className="panel-header">
+                <div>
+                  <h2>
+                    {formatDay(date, {
+                      weekday: "long",
+                      day: "numeric",
+                      month: "long",
+                    })}
+                  </h2>
+                  <p>{loading ? "Resort time" : workingHours(data)}</p>
                 </div>
                 <div className="heading-actions">
                   <Button
@@ -195,7 +274,7 @@ export function SkiPilot({ initial }: { initial: PilotData }) {
                     aria-label="Previous day"
                     onClick={() => setDate(shiftDate(date, -1))}
                   >
-                    <ChevronLeft size={16} />
+                    <ChevronLeft size={17} aria-hidden />
                   </Button>
                   <Button
                     size="small"
@@ -210,105 +289,183 @@ export function SkiPilot({ initial }: { initial: PilotData }) {
                     aria-label="Next day"
                     onClick={() => setDate(shiftDate(date, 1))}
                   >
-                    <ChevronRight size={16} />
+                    <ChevronRight size={17} aria-hidden />
                   </Button>
                 </div>
               </header>
-              <div className="pilot-week">
-                {Array.from({ length: 7 }, (_, n) =>
-                  shiftDate(
-                    date,
-                    n - ((new Date(date + "T12:00:00Z").getUTCDay() + 6) % 7),
-                  ),
-                ).map((d) => (
-                  <button
-                    key={d}
-                    aria-pressed={d === date}
-                    className={d === date ? "selected" : ""}
-                    onClick={() => setDate(d)}
-                  >
-                    <span>{formatDay(d, { weekday: "short" })}</span>
-                    <strong>{formatDay(d, { day: "numeric" })}</strong>
-                  </button>
-                ))}
-              </div>
-              {loaded !== date ? (
-                <div className="loading">Loading timetable…</div>
-              ) : data.lessons.length ? (
-                <div className="pilot-lessons">
-                  {data.lessons.map((lesson) => (
-                    <LessonCard
-                      key={lesson.id}
-                      lesson={lesson}
-                      open={expanded === lesson.id}
-                      toggle={() =>
-                        setExpanded(expanded === lesson.id ? null : lesson.id)
-                      }
-                      message={openConversation}
-                    />
-                  ))}
-                </div>
-              ) : (
-                <Empty title="No lessons scheduled">
-                  {data.absent
-                    ? "You have an unavailable period on this day."
-                    : "Choose another date to see your lessons."}
-                </Empty>
-              )}
+              <WeekStrip date={date} today={data.today} openDay={setDate} />
+              {lessons}
             </section>
           </>
-        ) : (
-          <div className="pilot-inbox">
-            <section className="panel pilot-conversations">
-              <header className="panel-header">
-                <div>
-                  <h2>Conversations</h2>
-                  <p>For your assigned lessons</p>
-                </div>
-              </header>
-              {data.threads.length ? (
-                data.threads.map((t) => (
-                  <button
-                    className={cn("thread-row", t.id === thread && "selected")}
-                    key={t.id}
-                    onClick={() => setThread(t.id)}
-                  >
-                    <Avatar name={t.student} color={3} />
-                    <span>
-                      <strong>{t.student}</strong>
-                      <small>{t.preview}</small>
-                    </span>
-                    <ChevronRight size={15} />
-                  </button>
-                ))
-              ) : (
-                <Empty title="No current conversations" />
-              )}
-            </section>
-            {current ? (
-              <ChatThread
-                key={current.id}
-                name={current.student}
-                endpoint={"/api/pilot?thread=" + encodeURIComponent(current.id)}
-                meetupEndpoint={
-                  "/api/meetup?booking=" + encodeURIComponent(current.id)
-                }
-                payload={{ reservationId: current.id }}
-                side="instructor"
-              />
-            ) : (
-              <section className="panel">
-                <Empty title="Select a conversation">
-                  Messages stay with the instructor assigned to the lesson.
-                </Empty>
+        )}
+        {view === "chats" && (
+          <>
+            <div className="pilot-page-heading pilot-inbox-heading">
+              <h1>Chats</h1>
+            </div>
+            <div className={cn("pilot-inbox", current && "has-thread")}>
+              <section
+                className="panel pilot-conversations"
+                aria-label="Student conversations"
+              >
+                {data.threads.length ? (
+                  data.threads.map((t) => (
+                    <button
+                      type="button"
+                      className={cn(
+                        "thread-row",
+                        t.id === thread && "selected",
+                      )}
+                      aria-current={t.id === thread ? "true" : undefined}
+                      key={t.id}
+                      onClick={() => openConversation(t.id)}
+                    >
+                      <Avatar name={t.student} color={3} />
+                      <span>
+                        <strong>{t.student}</strong>
+                        <small>{t.preview}</small>
+                      </span>
+                      <ChevronRight size={16} aria-hidden />
+                    </button>
+                  ))
+                ) : (
+                  <Empty title="No current conversations" />
+                )}
               </section>
-            )}
-          </div>
+              {current ? (
+                <div className="pilot-chat">
+                  <Button
+                    className="pilot-chat-back"
+                    variant="ghost"
+                    size="small"
+                    onClick={() => goTo("chats")}
+                  >
+                    <ArrowLeft size={18} aria-hidden /> All chats
+                  </Button>
+                  <ChatThread
+                    key={current.id}
+                    name={current.student}
+                    endpoint={
+                      "/api/pilot?thread=" + encodeURIComponent(current.id)
+                    }
+                    meetupEndpoint={
+                      "/api/meetup?booking=" + encodeURIComponent(current.id)
+                    }
+                    payload={{ reservationId: current.id }}
+                    side="instructor"
+                  />
+                </div>
+              ) : (
+                <section className="panel pilot-chat-empty">
+                  <Empty title="Select a conversation">
+                    Choose a booking to message a student or open the meet-up
+                    map.
+                  </Empty>
+                </section>
+              )}
+            </div>
+          </>
+        )}
+        {view === "profile" && (
+          <>
+            <div className="pilot-page-heading">
+              <h1>Profile</h1>
+            </div>
+            <section className="panel pilot-profile">
+              <div className="pilot-profile-identity">
+                <Avatar name={person.name} color={person.color} size="large" />
+                <div>
+                  <h2>{person.name}</h2>
+                  <p>Instructor</p>
+                </div>
+              </div>
+              <dl className="pilot-profile-info">
+                <div>
+                  <MountainSnow size={20} aria-hidden />
+                  <div>
+                    <dt>Ski school</dt>
+                    <dd>{data.school}</dd>
+                  </div>
+                </div>
+                {person.specializations && (
+                  <div>
+                    <Snowflake size={20} aria-hidden />
+                    <div>
+                      <dt>Specializations</dt>
+                      <dd>{person.specializations}</dd>
+                    </div>
+                  </div>
+                )}
+              </dl>
+              <SignOut />
+            </section>
+          </>
         )}
       </main>
+      <nav className="pilot-nav" aria-label="Instructor workspace">
+        {tabs.map(({ id, label, icon: Icon }) => (
+          <button
+            type="button"
+            key={id}
+            aria-current={view === id ? "page" : undefined}
+            onClick={() => goTo(id)}
+          >
+            <span className="pilot-nav-icon">
+              <Icon size={21} aria-hidden />
+            </span>
+            <span>{label}</span>
+          </button>
+        ))}
+      </nav>
     </div>
   );
 }
+
+function workingHours(data: PilotData) {
+  return data.working
+    ? clock(data.working.start) +
+        "–" +
+        clock(data.working.end) +
+        " · Resort time"
+    : "Resort time";
+}
+
+function WeekStrip({
+  date,
+  today,
+  openDay,
+}: {
+  date: string;
+  today: string;
+  openDay: (day: string) => void;
+}) {
+  const mondayOffset = (new Date(date + "T12:00:00Z").getUTCDay() + 6) % 7;
+  return (
+    <div className="pilot-week">
+      {Array.from({ length: 7 }, (_, index) =>
+        shiftDate(date, index - mondayOffset),
+      ).map((day) => (
+        <button
+          type="button"
+          key={day}
+          aria-label={formatDay(day, {
+            weekday: "long",
+            day: "numeric",
+            month: "long",
+          })}
+          aria-current={day === today ? "date" : undefined}
+          aria-pressed={day === date}
+          className={day === date ? "selected" : ""}
+          onClick={() => openDay(day)}
+        >
+          <span>{formatDay(day, { weekday: "short" })}</span>
+          <strong>{formatDay(day, { day: "numeric" })}</strong>
+        </button>
+      ))}
+    </div>
+  );
+}
+
 function LessonCard({
   lesson,
   open,

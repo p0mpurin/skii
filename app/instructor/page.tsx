@@ -1,3 +1,4 @@
+import type { Viewport } from "next";
 import { redirect } from "next/navigation";
 import { getIdentity } from "@/lib/auth";
 import { repository } from "@/lib/repository";
@@ -5,6 +6,11 @@ import { pilotSchedule } from "@/lib/pilot-model";
 import { romeDate } from "@/lib/model";
 import { SkiPilot } from "@/components/ski-pilot";
 import { SignOut } from "@/components/login";
+export const viewport: Viewport = {
+  viewportFit: "cover",
+  interactiveWidget: "resizes-content",
+};
+
 export const metadata = {
   title: "Ski Pilot · Instructor workspace",
   robots: { index: false },

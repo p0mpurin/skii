@@ -120,127 +120,142 @@
 }
 .pilot-app {
   min-height: 100dvh;
-  background: #f4f7fb;
+  background: #f2f6fa;
+  color: #122839;
 }
 .pilot-wrap {
-  width: min(1120px, calc(100vw - 48px));
-  margin: 0 auto;
+  width: min(100% - 48px, 1010px);
+  margin-inline: auto;
 }
 .pilot-header {
   background: #fff;
-  border-bottom: 1px solid #e4ebf3;
+  border-bottom: 1px solid #e0e9f1;
 }
 .pilot-top {
   display: flex;
   justify-content: space-between;
   align-items: center;
-  gap: 10px;
-  height: 65px;
+  gap: 16px;
+  min-height: 68px;
+  padding-top: env(safe-area-inset-top, 0px);
 }
 .pilot-brand {
   display: flex;
   align-items: center;
-  gap: 9px;
-  white-space: nowrap;
+  gap: 10px;
+  min-width: 0;
 }
 .pilot-brand > span {
-  width: 36px;
-  height: 36px;
-  border-radius: 9px;
-  background: #0d5bb4;
-  color: #fff;
   display: grid;
+  flex: 0 0 38px;
+  height: 38px;
   place-items: center;
+  border-radius: 12px;
+  background: #173b62;
+  color: #edf6ff;
 }
 .pilot-brand strong,
 .pilot-brand small {
   display: block;
 }
 .pilot-brand strong {
-  font-size: 18px;
+  font-size: 19px;
   line-height: 1.1;
-  letter-spacing: -0.045em;
-  font-weight: 720;
-}
-.pilot-brand small {
-  color: var(--muted);
-  font-size: 10px;
-  margin-top: 2px;
-}
-.pilot-nav,
-.pilot-account {
-  display: flex;
-  gap: 6px;
-  align-items: center;
-}
-.pilot-nav button {
-  display: flex;
-  align-items: center;
-  gap: 6px;
-  border: 1px solid transparent;
-  padding: 8px 11px;
-  border-radius: 7px;
-  color: #506783;
-  font-weight: 620;
-  white-space: nowrap;
-  font-size: 13px;
-}
-.pilot-nav button.selected {
-  background: #eaf3ff;
-  color: #155cb6;
-  border-color: #ddeaff;
-}
-.pilot-main {
-  padding: 25px 0 45px;
-}
-.pilot-hero {
-  display: flex;
-  justify-content: space-between;
-  align-items: flex-end;
-  gap: 10px;
-  min-height: 185px;
-  padding: 21px 25px;
-  border-radius: 12px;
-  color: #fff;
-  background:
-    linear-gradient(90deg, #092c49f0 5%, #143b5ac9 45%, #173d5a21 100%),
-    url("/seceda.webp") center 53% / cover no-repeat;
-}
-.pilot-hero h1 {
-  font-size: clamp(26px, 4.2vw, 44px);
-  letter-spacing: -0.055em;
-  line-height: 1.07;
-  margin: 7px 0;
+  letter-spacing: -0.04em;
   font-weight: 730;
 }
-.pilot-hero p {
-  font-size: 13px;
-  color: #e1eef9;
-}
-.pilot-hero-label,
-.pilot-hero-date {
-  display: flex;
-  align-items: center;
-  gap: 6px;
-  white-space: nowrap;
+.pilot-brand small {
+  color: #4e657b;
   font-size: 11px;
-  font-weight: 640;
-  color: #e3f0ff;
+  margin-top: 3px;
+  overflow-wrap: anywhere;
 }
-.pilot-hero-date {
-  padding: 7px 9px;
-  border-radius: 6px;
-  border: 1px solid #ffffff4d;
-  background: #143957bd;
+.pilot-account {
+  display: grid;
+  flex-shrink: 0;
+  place-items: center;
+  width: 44px;
+  height: 44px;
+  border-radius: 50%;
+}
+.pilot-account:hover {
+  background: #edf4fa;
+}
+.pilot-main {
+  padding-block: 23px calc(120px + env(safe-area-inset-bottom, 0px));
+}
+.pilot-nav {
+  position: fixed;
+  z-index: 30;
+  bottom: max(18px, env(safe-area-inset-bottom, 0px));
+  left: 50%;
+  translate: -50% 0;
+  width: min(476px, calc(100% - 24px));
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 4px;
+  padding: 7px;
+  border: 1px solid #dce7f0;
+  border-radius: 24px;
+  background: #fff;
+  box-shadow:
+    0 9px 32px #1a38532b,
+    0 0 3px #1a38530d;
+}
+.pilot-nav button {
+  display: grid;
+  justify-items: center;
+  gap: 3px;
+  min-height: 54px;
+  padding: 4px 1px;
+  border-radius: 15px;
+  color: #506478;
+  font-size: 11px;
+  font-weight: 650;
+}
+.pilot-nav button:hover {
+  background: #f3f7fc;
+}
+.pilot-nav button[aria-current="page"] {
+  color: #164f8f;
+  font-weight: 740;
+}
+.pilot-nav-icon {
+  display: grid;
+  width: 60px;
+  max-width: 100%;
+  height: 32px;
+  place-items: center;
+  border-radius: 999px;
+}
+.pilot-nav button[aria-current="page"] .pilot-nav-icon {
+  background: #deedff;
+}
+.pilot-home-heading time {
+  display: block;
+  margin-top: 5px;
+  color: #4e657b;
+  font-size: 13px;
+  font-weight: 560;
+}
+.pilot-home-agenda {
+  padding-top: 10px;
+  border-top: 1px solid #e6edf4;
+}
+.pilot-home-schedule .panel-header {
+  align-items: center;
+}
+.pilot-home-schedule .panel-header .button {
+  min-height: 40px;
 }
 .pilot-metrics {
   display: grid;
   grid-template-columns: repeat(3, minmax(0, 1fr));
-  gap: 10px;
-  margin: 14px 0;
+  gap: 12px;
+  margin: 15px 0 18px;
 }
 .pilot-metrics > div {
-  padding: 11px 13px;
+  padding: 13px 15px;
   display: flex;
   align-items: center;
   gap: 10px;
@@ -250,55 +265,82 @@
   display: block;
 }
 .pilot-metrics small {
-  font-size: 11px;
-  color: #526782;
+  font-size: 12px;
+  color: #4d647b;
 }
 .pilot-metrics strong {
-  font-size: 20px;
-  font-weight: 700;
+  font-size: 23px;
+  line-height: 1.14;
+  font-weight: 730;
   letter-spacing: -0.04em;
+}
+.pilot-app .panel {
+  border-color: #e0e8f1;
+  border-radius: 16px;
+}
+.pilot-app .panel-header h2,
+.pilot-profile h2 {
+  font-weight: 720;
+  font-size: 18px;
+  letter-spacing: -0.025em;
+}
+.pilot-page-heading {
+  margin: 2px 0 16px;
+}
+.pilot-page-heading h1 {
+  font-size: clamp(28px, 4vw, 39px);
+  font-weight: 750;
+  line-height: 1.08;
+  letter-spacing: -0.047em;
 }
 .pilot-week {
   display: grid;
   grid-template-columns: repeat(7, minmax(0, 1fr));
   gap: 6px;
-  padding: 0 18px 12px;
+  padding: 0 18px 16px;
 }
 .pilot-week button {
   display: grid;
-  place-items: center;
-  min-height: 52px;
-  background: #f7faff;
-  border: 1px solid #e4ebf5;
-  border-radius: 7px;
-  color: #566f89;
+  align-content: center;
+  justify-items: center;
+  gap: 2px;
+  min-height: 54px;
+  background: #f5f8fc;
+  border: 1px solid #e5edf6;
+  border-radius: 10px;
+  color: #4d657d;
   font-size: 11px;
 }
+.pilot-week button:hover {
+  background: #eaf3fd;
+}
 .pilot-week strong {
-  font-size: 16px;
-  color: #233e5e;
-  font-weight: 680;
+  font-size: 17px;
+  line-height: 1.2;
+  color: #203d5b;
+  font-weight: 710;
+}
+.pilot-week button.selected,
+.pilot-week button.selected strong {
+  color: #fff;
 }
 .pilot-week button.selected {
-  border-color: #93bdf2;
-  background: #e8f2ff;
-  color: #1660ba;
-}
-.pilot-week button.selected strong {
-  color: #125aaf;
+  border-color: #235e9c;
+  background: #235e9c;
 }
 .pilot-lessons {
-  padding: 3px 18px 18px;
+  padding: 0 18px 14px;
 }
 .pilot-lesson {
   display: grid;
-  grid-template-columns: 62px 1fr;
+  grid-template-columns: 54px minmax(0, 1fr);
   gap: 8px;
-  padding: 6px 0;
+  padding: 5px 0;
   align-items: start;
 }
 .pilot-start {
-  padding-top: 9px;
+  padding-top: 10px;
+  font-variant-numeric: tabular-nums;
 }
 .pilot-start strong,
 .pilot-start span {
@@ -315,16 +357,22 @@
 .pilot-lesson-card {
   border: 1px solid #dce8f7;
   border-left: 3px solid #367ce8;
-  border-radius: 8px;
-  background: #f8fbff;
+  border-radius: 10px;
+  background: #f7faff;
   min-width: 0;
 }
 .pilot-lesson-card.course {
   border-left-color: #3b9a78;
   background: #f7fcfa;
 }
+.pilot-lesson-card:has(.pilot-lesson-button:hover) {
+  border-color: #8eb8e8;
+}
+.pilot-lesson-card.course:has(.pilot-lesson-button:hover) {
+  border-color: #6bb696;
+}
 .pilot-lesson-button {
-  padding: 9px 11px;
+  padding: 10px;
   width: 100%;
   text-align: left;
   display: grid;
@@ -335,6 +383,7 @@
 .pilot-lesson-button strong,
 .pilot-lesson-button small {
   display: block;
+  overflow-wrap: anywhere;
 }
 .pilot-lesson-button strong {
   font-size: 14px;
@@ -376,15 +425,73 @@
 }
 .pilot-inbox {
   display: grid;
-  grid-template-columns: 310px 1fr;
+  grid-template-columns: minmax(0, 0.9fr) minmax(0, 1.65fr);
   gap: 14px;
-  margin-top: 14px;
   align-items: start;
 }
 .pilot-conversations {
   max-height: 68vh;
   overflow: auto;
 }
+.pilot-conversations .thread-row {
+  padding: 12px 14px;
+}
+.pilot-conversations .thread-row:first-child {
+  border-top: 0;
+}
+.pilot-conversations .thread-row strong {
+  font-size: 14px;
+}
+.pilot-conversations .thread-row small {
+  margin-top: 3px;
+  font-size: 12px;
+}
+.pilot-chat {
+  min-width: 0;
+}
+.pilot-chat .pilot-chat-back {
+  display: none;
+}
+.pilot-profile {
+  max-width: 540px;
+  padding: 22px;
+}
+.pilot-profile-identity {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+}
+.pilot-profile-identity p {
+  color: #4e657b;
+  font-size: 13px;
+  margin-top: 2px;
+}
+.pilot-profile-info {
+  margin: 18px 0;
+  border-block: 1px solid #e6edf4;
+}
+.pilot-profile-info > div {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 12px 0;
+}
+.pilot-profile-info > div + div {
+  border-top: 1px solid #e6edf4;
+}
+.pilot-profile-info svg {
+  color: #376a9c;
+  flex: 0 0 auto;
+}
+.pilot-profile-info dt {
+  font-size: 12px;
+  color: #4e657b;
+}
+.pilot-profile-info dd {
+  margin: 1px 0 0;
+  font-weight: 650;
+}
+
 .thread-row {
   padding: 9px 12px;
   display: grid;
@@ -622,15 +729,6 @@
   .auth-content {
     padding: 25px;
   }
-  .pilot-inbox {
-    grid-template-columns: 1fr;
-  }
-  .pilot-conversations {
-    max-height: 230px;
-  }
-  .pilot-wrap {
-    width: calc(100vw - 26px);
-  }
 }
 @media (max-width: 530px) {
   .auth-picture {
@@ -645,69 +743,159 @@
   .store-lesson-filters {
     grid-template-columns: 1fr 1fr;
   }
+}
+
+@media (max-width: 760px) {
+  .pilot-wrap {
+    width: calc(100% - 28px);
+  }
   .pilot-top {
-    height: auto;
-    flex-wrap: wrap;
-    min-height: 90px;
-    padding-block: 8px;
+    min-height: 64px;
+  }
+  .pilot-main {
+    padding-block: 15px calc(92px + env(safe-area-inset-bottom, 0px));
   }
   .pilot-nav {
-    order: 3;
     width: 100%;
+    left: 0;
+    bottom: 0;
+    translate: none;
+    padding: 6px max(10px, env(safe-area-inset-right, 0px))
+      calc(6px + env(safe-area-inset-bottom, 0px))
+      max(10px, env(safe-area-inset-left, 0px));
+    border-inline: 0;
+    border-bottom: 0;
+    border-radius: 20px 20px 0 0;
+    box-shadow: 0 -4px 20px #1a385312;
   }
-  .pilot-nav button {
-    flex: 1;
-    justify-content: center;
+  .pilot-inbox {
+    grid-template-columns: minmax(0, 1fr);
   }
-  .pilot-hero {
-    padding: 15px;
-    min-height: 156px;
-    align-items: flex-start;
+  .pilot-conversations {
+    max-height: none;
+  }
+  .pilot-inbox.has-thread .pilot-conversations,
+  .pilot-main-thread .pilot-inbox-heading,
+  .pilot-chat-empty {
+    display: none;
+  }
+  .pilot-main-thread {
+    min-height: calc(100dvh - 65px - env(safe-area-inset-top, 0px));
+  }
+  .pilot-main-thread,
+  .pilot-main-thread .pilot-inbox,
+  .pilot-chat,
+  .pilot-chat .message-panel {
+    display: flex;
     flex-direction: column;
   }
-  .pilot-hero-date {
-    padding: 4px 6px;
+  .pilot-main-thread .pilot-inbox,
+  .pilot-chat,
+  .pilot-chat .message-panel,
+  .pilot-chat .thread-items {
+    flex: 1 1 auto;
   }
+  .pilot-chat {
+    width: 100%;
+  }
+  .pilot-chat .pilot-chat-back {
+    display: inline-flex;
+    align-self: flex-start;
+    min-height: 40px;
+    margin-bottom: 8px;
+  }
+  .pilot-chat .thread-items {
+    height: 0;
+    min-height: 160px;
+    max-height: none;
+  }
+  .pilot-chat .thread-compose textarea {
+    font-size: 16px;
+  }
+}
+@media (max-width: 460px) {
   .pilot-metrics {
-    gap: 5px;
+    gap: 7px;
+    margin: 12px 0;
   }
   .pilot-metrics > div {
-    padding: 6px;
-    gap: 4px;
+    gap: 5px;
+    padding: 9px;
   }
   .pilot-metrics .tile-icon {
-    width: 27px;
-    height: 27px;
+    width: 26px;
+    height: 26px;
+  }
+  .pilot-metrics .tile-icon svg {
+    width: 15px;
   }
   .pilot-metrics small {
-    font-size: 9px;
+    font-size: 10px;
   }
   .pilot-metrics strong {
-    font-size: 15px;
+    font-size: 19px;
   }
-  .pilot-lesson {
-    grid-template-columns: 44px 1fr;
+  .pilot-home-schedule .panel-header .button {
+    min-height: 37px;
+  }
+  .pilot-app .panel-header {
+    padding: 15px 13px 11px;
+    gap: 8px;
+  }
+  .pilot-app .panel-header h2 {
+    font-size: 16px;
+  }
+  .pilot-app .panel-header p {
+    margin-top: 3px;
+  }
+  .pilot-schedule .heading-actions {
     gap: 4px;
   }
+  .pilot-schedule .heading-actions .icon-button {
+    width: 30px;
+  }
+  .pilot-week {
+    padding-inline: 12px;
+    gap: 4px;
+  }
+  .pilot-week button {
+    min-height: 50px;
+    font-size: 10px;
+  }
   .pilot-lessons {
-    padding-inline: 8px;
+    padding-inline: 12px;
+  }
+  .pilot-lesson {
+    grid-template-columns: 39px minmax(0, 1fr);
+    gap: 4px;
   }
   .pilot-lesson-button {
-    padding: 6px;
+    grid-template-columns: auto minmax(0, 1fr) auto;
+    padding: 8px 6px;
     gap: 5px;
   }
   .pilot-lesson-button > svg:last-child {
     display: none;
   }
   .pilot-lesson-button strong {
-    font-size: 12px;
+    font-size: 13px;
   }
   .pilot-lesson-button small {
     font-size: 10px;
   }
   .pilot-lesson-button .tile-icon {
-    height: 27px;
-    width: 27px;
+    height: 25px;
+    width: 25px;
+  }
+  .pilot-lesson-button .badge {
+    font-size: 9px;
+    padding-inline: 5px;
+  }
+}
+@media (max-width: 365px) {
+  .pilot-metrics > div {
+    flex-direction: column;
+    align-items: flex-start;
   }
 }
 

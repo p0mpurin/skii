@@ -312,9 +312,53 @@ test("Ski Pilot keeps chats and meet-up pins scoped to the current assignment", 
     }
     expect((await first.request.get("/api/school")).status()).toBe(403);
     const instructorPage = await first.newPage();
+    await instructorPage.setViewportSize({ width: 390, height: 844 });
     await instructorPage.goto("/instructor");
     await expect(
       instructorPage.getByText("Ski Pilot", { exact: true }),
+    ).toBeVisible();
+    const dock = instructorPage.getByRole("navigation", {
+      name: "Instructor workspace",
+    });
+    await expect(
+      dock.getByRole("button", { name: "Home", exact: true }),
+    ).toHaveAttribute("aria-current", "page");
+    const dockBox = await dock.boundingBox();
+    expect(dockBox?.y).toBeGreaterThan(740);
+    expect(dockBox?.width).toBe(390);
+    await expect(
+      instructorPage.getByRole("heading", { name: "Today’s timetable" }),
+    ).toBeVisible();
+    await instructorPage
+      .getByRole("button", { name: /Wednesday.*20.*January/ })
+      .click();
+    await expect(
+      dock.getByRole("button", { name: "Home", exact: true }),
+    ).toHaveAttribute("aria-current", "page");
+    await expect(
+      instructorPage.getByRole("heading", { name: /Wednesday.*20.*January/ }),
+    ).toBeVisible();
+    await instructorPage
+      .getByRole("button", { name: "Full timetable" })
+      .click();
+    await expect(
+      dock.getByRole("button", { name: "Timetable", exact: true }),
+    ).toHaveAttribute("aria-current", "page");
+    await expect(
+      instructorPage.getByRole("heading", { name: /Wednesday.*20.*January/ }),
+    ).toBeVisible();
+    await instructorPage
+      .getByRole("button", { name: "Today", exact: true })
+      .click();
+    await expect(
+      instructorPage.getByRole("heading", { name: /Tuesday.*19.*January/ }),
+    ).toBeVisible();
+    await dock.getByRole("button", { name: "Profile", exact: true }).click();
+    await expect(
+      instructorPage.getByRole("heading", { name: one.name, exact: true }),
+    ).toBeVisible();
+    await expect(
+      instructorPage.getByRole("button", { name: "Sign out" }),
     ).toBeVisible();
     const a = await first.request.get("/api/pilot?date=" + date);
     const b = await second.request.get(
@@ -342,8 +386,17 @@ test("Ski Pilot keeps chats and meet-up pins scoped to the current assignment", 
       ).ok(),
     ).toBeTruthy();
     await instructorPage
-      .getByRole("button", { name: "Messages", exact: true })
+      .getByRole("button", { name: "Chats", exact: true })
       .click();
+    await instructorPage.getByRole("button", { name: /Pilot Guest/ }).click();
+    const list = instructorPage.getByRole("region", {
+      name: "Student conversations",
+    });
+    await expect(list).toBeHidden();
+    await instructorPage
+      .getByRole("button", { name: "All chats", exact: true })
+      .click();
+    await expect(list).toBeVisible();
     await instructorPage.getByRole("button", { name: /Pilot Guest/ }).click();
     await expect(
       instructorPage.getByText("Meet at the blue flag?", { exact: true }),
