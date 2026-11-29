@@ -64,6 +64,14 @@ export function groupSeats(s: Snapshot, c: Course) {
       ),
   );
 }
+export function productAgeIssue(product: Product, people: Person[]) {
+  const min = product.minAge ?? 3;
+  const max = product.maxAge ?? 110;
+  if (people.some((person) => person.age < min || person.age > max))
+    return `This lesson is for ages ${min}–${max}.`;
+  return null;
+}
+
 export function groupEligibility(c: Course, people: Person[]) {
   const mismatch = people.find(
     (p) => p.age < c.minAge || p.age > c.maxAge || p.level !== c.level,
@@ -305,6 +313,8 @@ export function fromBooking(
   }
   if (p) {
     privateWindow(s, p, date, input.start, input.duration);
+    const ageIssue = productAgeIssue(p, input.participants);
+    requireRule(!ageIssue, ageIssue ?? "Check participant ages.");
     requireRule(
       input.participants.length <= p.maxParticipants,
       `This lesson supports up to ${p.maxParticipants} participants.`,
@@ -533,6 +543,18 @@ export function customerVoucher(s: Snapshot, r: Reservation): Voucher {
     reservation: {
       ...r,
       notes: "",
+      absences: undefined,
+      participants: r.participants.map(
+        ({ name, firstName, lastName, age, sex, level, language }) => ({
+          name,
+          firstName,
+          lastName,
+          age,
+          sex,
+          level,
+          language,
+        }),
+      ),
       customerId: "",
       contact: undefined,
       preferredInstructorId: null,

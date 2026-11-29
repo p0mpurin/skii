@@ -1,5 +1,7 @@
 import { randomUUID } from "node:crypto";
 import {
+  fullName,
+  participantId,
   active,
   clock,
   paymentDay,
@@ -18,6 +20,7 @@ import {
   fromBooking,
   groupEligibility,
   groupSeats,
+  productAgeIssue,
   recommendations,
   requireRule,
   schedulingUpdate,
@@ -113,7 +116,6 @@ function schedule(
   s: Snapshot,
   r: Reservation,
   change: Pick<Reservation, "instructorId" | "date" | "start" | "duration">,
-  keepUndo = true,
 ) {
   requireRule(
     !isAwaitingCheckout(s, r.id),
@@ -121,13 +123,8 @@ function schedule(
   );
   const { instructorId, date, start, duration } = r;
   const next = schedulingUpdate(s, r, change);
-  if (keepUndo)
-    s.scheduleUndo.push({
-      id: r.id,
-      before: { instructorId, date, start, duration },
-      after: change,
-    });
   Object.assign(r, next);
+  if (date !== r.date || start !== r.start) r.absences = [];
   if (
     date !== r.date ||
     start !== r.start ||
@@ -150,20 +147,54 @@ export function reserveBooking(
   token: string,
 ) {
   const r = fromBooking(s, input, "SO-" + s.nextNumber, token, now());
-  let customer = input.customer.id
-    ? s.customers.find((c) => c.id === input.customer.id)
-    : s.customers.find(
-        (c) => c.email.toLowerCase() === input.customer.email.toLowerCase(),
-      );
+  const { id, taxCode, firstName, lastName, name, email, phone, language } =
+    input.customer;
+  const named =
+    firstName && lastName ? fullName(firstName, lastName) : { name };
+  const matches = s.customers.filter(
+    (c) =>
+      c.email.toLowerCase() === email.toLowerCase() &&
+      c.name.toLowerCase() === named.name.toLowerCase(),
+  );
+  const customerByCode = taxCode
+    ? s.customers.find((c) => c.taxCode === taxCode)
+    : undefined;
+  let customer = id
+    ? s.customers.find((c) => c.id === id)
+    : taxCode
+      ? customerByCode
+      : matches.length === 1
+        ? matches[0]
+        : undefined;
+  if (customer && taxCode) {
+    requireRule(
+      id || customer.name.toLowerCase() === named.name.toLowerCase(),
+      "This codice fiscale already has a different name. Select the saved customer to continue.",
+    );
+    requireRule(
+      !customer.taxCode || customer.taxCode === taxCode,
+      "This customer has a different codice fiscale.",
+    );
+    requireRule(
+      !customerByCode || customerByCode.id === customer.id,
+      "This codice fiscale belongs to another customer.",
+    );
+    customer.taxCode = taxCode;
+  }
+  r.participants = r.participants.map((person) => ({
+    ...person,
+    id: randomUUID(),
+  }));
   if (input.customer.id) requireRule(customer, "Customer not found.");
   const existing = !!customer;
   if (!customer) {
     customer = {
       id: randomUUID(),
-      name: input.customer.name,
-      email: input.customer.email,
-      phone: input.customer.phone,
-      language: input.customer.language,
+      ...named,
+      email,
+      phone,
+      language,
+      taxCode,
       notes: "",
       family: [],
     } satisfies Customer;
@@ -177,12 +208,7 @@ export function reserveBooking(
         phone: customer.phone,
         language: customer.language,
       }
-    : {
-        name: input.customer.name,
-        email: input.customer.email,
-        phone: input.customer.phone,
-        language: input.customer.language,
-      };
+    : { name: named.name, email, phone, language };
   for (const person of existing && input.source === "Online storefront"
     ? []
     : r.participants)
@@ -190,7 +216,15 @@ export function reserveBooking(
       person.name !== customer.name &&
       !customer.family.some((f) => f.name === person.name)
     )
-      customer.family.push(person);
+      customer.family.push({
+        name: person.name,
+        firstName: person.firstName,
+        lastName: person.lastName,
+        age: person.age,
+        level: person.level,
+        language: person.language,
+        sex: person.sex,
+      });
   s.nextNumber++;
   s.reservations.unshift(r);
   log(
@@ -255,20 +289,6 @@ export function applyMutation(
       const { id, date, start, duration, instructorId } = mutation;
       schedule(s, booking(s, id), { date, start, duration, instructorId });
       return { message: "Schedule updated", id };
-    }
-    case "undo": {
-      const entry = s.scheduleUndo.at(-1);
-      requireRule(entry, "There are no scheduling changes to undo.");
-      const r = booking(s, entry.id);
-      requireRule(
-        Object.entries(entry.after).every(
-          ([k, v]) => r[k as keyof Reservation] === v,
-        ),
-        "This reservation has been changed since the operation.",
-      );
-      schedule(s, r, entry.before, false);
-      s.scheduleUndo.pop();
-      return { message: "Scheduling change undone", id: r.id };
     }
     case "bulk": {
       let count = 0;
@@ -351,7 +371,14 @@ export function applyMutation(
           !groupEligibility(c, mutation.people),
           groupEligibility(c, mutation.people) ?? "Invalid participant.",
         );
-      r.participants = mutation.people;
+      const product = s.products.find((p) => p.id === r.productId);
+      const ageIssue = product && productAgeIssue(product, mutation.people);
+      requireRule(!ageIssue, ageIssue ?? "Check participant ages.");
+      r.participants = mutation.people.map((p, index) => ({
+        ...p,
+        sex: p.sex ?? r.participants[index]?.sex,
+        id: participantId(r, index),
+      }));
       log(s, "Participants updated", r.id, r.id);
       return { message: "Participants saved", id: r.id };
     }
@@ -373,6 +400,10 @@ export function applyMutation(
           active(r),
         "Choose a compatible published course.",
       );
+      r.participants = r.participants.map((p, index) => ({
+        ...p,
+        id: participantId(r, index),
+      }));
       const index = mutation.participantIndex;
       const moving =
         index === undefined ? r.participants : [r.participants[index]];
@@ -396,6 +427,7 @@ export function applyMutation(
         duration: to.sessions[0].duration,
         locationId: to.locationId,
         participants: moving,
+        absences: [],
       };
       if (moving.length === r.participants.length) Object.assign(r, patch);
       else {
@@ -409,6 +441,9 @@ export function applyMutation(
           createdAt: now(),
         };
         r.participants = r.participants.filter((_, n) => n !== index);
+        r.absences = r.absences?.filter(
+          (entry) => entry.participantId !== moving[0].id,
+        );
         r.total -= to.price;
         requireRule(
           !s.payments.some(
@@ -491,6 +526,18 @@ export function applyMutation(
       return { message: "Payment ledger updated", id: r.id };
     }
     case "instructor": {
+      const person = mutation.instructor;
+      const saved = s.instructors.find((i) => i.id === person.id);
+      person.taxCode ??= saved?.taxCode;
+      if (person.firstName && person.lastName)
+        Object.assign(person, fullName(person.firstName, person.lastName));
+      requireRule(
+        !person.taxCode ||
+          !s.instructors.some(
+            (i) => i.id !== person.id && i.taxCode === person.taxCode,
+          ),
+        "This codice fiscale belongs to another instructor.",
+      );
       upsert(s.instructors, mutation.instructor);
       log(s, "Instructor profile updated", mutation.instructor.name);
       return { message: "Instructor saved", id: mutation.instructor.id };
@@ -517,12 +564,14 @@ export function applyMutation(
     }
     case "customer": {
       const c: Customer = mutation.customer;
+      const saved = s.customers.find((person) => person.id === c.id);
+      c.taxCode ??= saved?.taxCode;
+      if (c.firstName && c.lastName)
+        Object.assign(c, fullName(c.firstName, c.lastName));
       requireRule(
-        !s.customers.some(
-          (x) =>
-            x.id !== c.id && x.email.toLowerCase() === c.email.toLowerCase(),
-        ),
-        "This email already belongs to a customer.",
+        !c.taxCode ||
+          !s.customers.some((x) => x.id !== c.id && x.taxCode === c.taxCode),
+        "This codice fiscale belongs to another customer.",
       );
       upsert(s.customers, c);
       return { message: "Customer saved", id: c.id };
@@ -530,6 +579,23 @@ export function applyMutation(
     case "course": {
       const c = mutation.course;
       const previous = s.courses.find((x) => x.id === c.id);
+      requireRule(
+        new Set(c.sessions.map((slot) => slot.id)).size === c.sessions.length,
+        "Course session identifiers must be unique.",
+      );
+      const unchangedSlots = new Set(
+        previous?.sessions
+          .filter((old) =>
+            c.sessions.some(
+              (slot) =>
+                slot.id === old.id &&
+                slot.date === old.date &&
+                slot.start === old.start,
+            ),
+          )
+          .map((slot) => slot.id),
+      );
+
       requireRule(
         !s.reservations.some(
           (r) => r.courseId === c.id && isAwaitingCheckout(s, r.id),
@@ -594,12 +660,19 @@ export function applyMutation(
           start: c.sessions[0].start,
           duration: c.sessions[0].duration,
           locationId: c.locationId,
+          absences: r.absences?.filter((entry) =>
+            unchangedSlots.has(entry.sessionId),
+          ),
         });
       log(s, "Group course saved", c.name);
       return { message: "Course saved", id: c.id };
     }
     case "product": {
       const p = mutation.product;
+      requireRule(
+        (p.minAge ?? 3) <= (p.maxAge ?? 110),
+        "Check the lesson age range.",
+      );
       requireRule(
         p.earliest < p.latest &&
           p.durations.every((d) => p.earliest + d <= p.latest),

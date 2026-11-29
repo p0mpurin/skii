@@ -1,5 +1,14 @@
 import { z } from "zod";
-import { ageGroups, languages, levels, sources, statuses } from "./model";
+import {
+  ageGroups,
+  disciplines,
+  fullName,
+  languages,
+  levels,
+  sexes,
+  sources,
+  statuses,
+} from "./model";
 import { validDate } from "./rules";
 const id = z.string().trim().min(1).max(90);
 const text = z.string().trim().min(1).max(160);
@@ -12,13 +21,37 @@ const minute = z.number().int().min(0).max(1440);
 const duration = z.number().int().min(30).max(480).multipleOf(15);
 const day = z.string().refine(validDate, "Choose a valid date.");
 const cents = z.number().int().min(0).max(10000000);
-const discipline = z.enum(["Ski", "Snowboard"]);
-const person = z.object({
+const discipline = z.enum(disciplines);
+const nameFields = {
   name: text,
-  age: z.number().int().min(3).max(110),
-  level,
-  language,
-});
+  firstName: text.optional(),
+  lastName: text.optional(),
+};
+const taxCode = z
+  .string()
+  .trim()
+  .toUpperCase()
+  .regex(
+    /^(?:[A-Z0-9]{16}|[0-9]{11})?$/,
+    "Enter a 16-character codice fiscale or an 11-digit numeric code.",
+  )
+  .optional();
+const imageUrl = z
+  .union([z.literal(""), z.url({ protocol: /^https$/ })])
+  .optional();
+export const personSchema = z
+  .object({
+    ...nameFields,
+    sex: z.enum(sexes).optional(),
+    age: z.number().int().min(3).max(110),
+    level,
+    language,
+  })
+  .transform((person) =>
+    person.firstName && person.lastName
+      ? { ...person, ...fullName(person.firstName, person.lastName) }
+      : person,
+  );
 const range = z
   .object({ start: minute, end: minute })
   .refine((w) => w.start < w.end, "End time must follow start time.");
@@ -38,8 +71,13 @@ const shift = z
       sh.breaks.every((b) => b.start >= sh.start && b.end <= sh.end),
     "Working hours must contain breaks.",
   );
-const contact = z.object({ name: text, email, phone, language });
-const customer = contact.extend({ id, family: z.array(person).max(30), notes });
+const contact = z.object({ ...nameFields, email, phone, language });
+const customer = contact.extend({
+  id,
+  family: z.array(personSchema).max(30),
+  notes,
+  taxCode,
+});
 const input = z.object({
   productId: id.optional(),
   courseId: id.optional(),
@@ -47,8 +85,8 @@ const input = z.object({
   start: minute,
   duration,
   locationId: id,
-  participants: z.array(person).min(1).max(20),
-  customer: contact.extend({ id: id.optional() }),
+  participants: z.array(personSchema).min(1).max(20),
+  customer: contact.extend({ id: id.optional(), taxCode }),
   source: z.enum(sources),
   instructorId: id.nullable().optional(),
   preferredInstructorId: id.nullable().optional(),
@@ -62,7 +100,8 @@ const instructor = contact.omit({ language: true }).extend({
   id,
   color: z.number().int().min(0).max(7),
   active: z.boolean(),
-  disciplines: z.array(discipline).min(1).max(2),
+  taxCode,
+  disciplines: z.array(discipline).min(1).max(disciplines.length),
   languages: z.array(language).min(1).max(3),
   qualifications: z.array(text).max(15),
   ageGroups: z.array(z.enum(ageGroups)).max(3),
@@ -81,6 +120,7 @@ const course = z.object({
   id,
   name: text,
   discipline,
+  imageUrl,
   locationId: id,
   sessions: z
     .array(z.object({ id, date: day, start: minute, duration }))
@@ -101,6 +141,9 @@ const product = z.object({
   id,
   name: text,
   discipline,
+  imageUrl,
+  minAge: z.number().int().min(3).max(110).optional(),
+  maxAge: z.number().int().min(3).max(110).optional(),
   durations: z.array(duration).min(1).max(12),
   base: cents.min(1),
   additional: cents,
@@ -146,14 +189,13 @@ export const mutationSchema = z.discriminatedUnion("type", [
     duration,
     instructorId: id.nullable(),
   }),
-  z.object({ type: z.literal("undo") }),
   z.object({ type: z.literal("bulk"), ids: z.array(id).max(200) }),
   z.object({ type: z.literal("status"), id, status: z.enum(statuses) }),
   z.object({ type: z.literal("notes"), id, notes }),
   z.object({
     type: z.literal("participants"),
     id,
-    people: z.array(person).min(1).max(20),
+    people: z.array(personSchema).min(1).max(20),
   }),
   z.object({
     type: z.literal("move"),
@@ -190,6 +232,7 @@ export const mutationSchema = z.discriminatedUnion("type", [
       number: text,
       date: day,
       customer: text,
+      taxCode,
       total: cents.min(1),
       tax: cents,
       reservationId: z.string().max(90),

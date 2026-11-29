@@ -47,6 +47,7 @@ export type FiscalInvoice = {
   number: string;
   date: string;
   customer: string;
+  taxCode?: string;
   total: number;
   tax: number;
   reservationId: string;

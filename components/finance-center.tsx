@@ -12,6 +12,7 @@ import {
   Wallet,
 } from "lucide-react";
 import { euro, formatDay, paymentDay, type Snapshot } from "@/lib/model";
+import { TaxCodeField } from "./booking";
 import { type FiscalInvoice } from "@/lib/office-model";
 import { errorMessage, type Mutate } from "@/lib/client";
 import {
@@ -96,7 +97,17 @@ export function FinanceCenter({
       (i) =>
         month(i.date) &&
         (!query ||
-          (i.number + " " + i.customer + " " + i.sdi + " " + i.reservationId)
+          (
+            i.number +
+            " " +
+            i.customer +
+            " " +
+            (i.taxCode ?? "") +
+            " " +
+            i.sdi +
+            " " +
+            i.reservationId
+          )
             .toLowerCase()
             .includes(query)),
     )
@@ -137,6 +148,7 @@ export function FinanceCenter({
       "Issue date",
       "Invoice number",
       "Customer",
+      "Codice fiscale",
       "Booking",
       "Total EUR",
       "VAT EUR",
@@ -170,6 +182,7 @@ export function FinanceCenter({
               d.date,
               d.number,
               d.customer,
+              d.taxCode ?? "",
               d.reservationId,
               amount(d.total),
               amount(d.tax),
@@ -501,6 +514,7 @@ export function FinanceCenter({
           key={editing === "new" ? "new" : editing.id}
           value={editing === "new" ? undefined : editing}
           date={paymentDay(school)}
+          school={school}
           mutate={mutate}
           onClose={() => setEditing(null)}
         />
@@ -511,16 +525,31 @@ export function FinanceCenter({
 function InvoiceEditor({
   value,
   date,
+  school,
   mutate,
   onClose,
 }: {
   value?: FiscalInvoice;
   date: string;
+  school: Snapshot;
   mutate: Mutate;
   onClose: () => void;
 }) {
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
+  const [recipient, setRecipient] = useState(value?.customer ?? "");
+  const [taxCode, setTaxCode] = useState(value?.taxCode ?? "");
+  const recipients = [
+    ...school.customers.map((person) => ({
+      ...person,
+      key: "customer:" + person.id,
+    })),
+    ...school.instructors.map((person) => ({
+      ...person,
+      key: "instructor:" + person.id,
+    })),
+  ].filter((person) => person.taxCode);
+
   async function save(e: FormEvent<HTMLFormElement>) {
     e.preventDefault();
     setBusy(true);
@@ -535,6 +564,7 @@ function InvoiceEditor({
           number: read("number"),
           date: read("date"),
           customer: read("customer"),
+          taxCode,
           reservationId: read("booking"),
           total: Math.round(Number(read("total")) * 100),
           tax: Math.round(Number(read("tax")) * 100),
@@ -570,9 +600,38 @@ function InvoiceEditor({
               defaultValue={value?.date ?? date}
             />
           </Field>
+          {recipients.length > 0 && (
+            <Field label="Use saved billing details" wide>
+              <select
+                defaultValue=""
+                onChange={(event) => {
+                  const person = recipients.find(
+                    (item) => item.key === event.target.value,
+                  );
+                  if (person) {
+                    setRecipient(person.name);
+                    setTaxCode(person.taxCode ?? "");
+                  }
+                }}
+              >
+                <option value="">Select a customer or instructor</option>
+                {recipients.map((person) => (
+                  <option key={person.key} value={person.key}>
+                    {person.name} · {person.taxCode}
+                  </option>
+                ))}
+              </select>
+            </Field>
+          )}
           <Field label="Customer or business">
-            <input name="customer" required defaultValue={value?.customer} />
+            <input
+              name="customer"
+              required
+              value={recipient}
+              onChange={(event) => setRecipient(event.target.value)}
+            />
           </Field>
+          <TaxCodeField value={taxCode} onChange={setTaxCode} />
           <Field label="Booking reference (optional)">
             <input name="booking" defaultValue={value?.reservationId} />
           </Field>

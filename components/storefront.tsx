@@ -26,6 +26,7 @@ import {
 } from "lucide-react";
 import {
   clock,
+  sexes,
   euro,
   formatDay,
   languageNames,
@@ -58,7 +59,7 @@ import {
   Progress,
   cn,
 } from "./ui";
-import { emptyPerson, VoucherView } from "./booking";
+import { emptyPerson, NameFields, VoucherView } from "./booking";
 
 export function Storefront() {
   const [school, setSchool] = useState<PublicSchool>();
@@ -148,7 +149,11 @@ function Store({
     lessonType === "group"
       ? []
       : (school?.products.filter(
-          (p) => filter === "All" || filter === p.discipline,
+          (p) =>
+            (filter === "All" || filter === p.discipline) &&
+            (!age ||
+              (Number(age) >= (p.minAge ?? 3) &&
+                Number(age) <= (p.maxAge ?? 110))),
         ) ?? []);
   const courses =
     lessonType === "private"
@@ -257,6 +262,7 @@ function Store({
                     ["All", "all"],
                     ["Ski", "ski"],
                     ["Snowboard", "snow"],
+                    ["Ski mountaineering", "mountaineering"],
                   ].map(([f, key]) => (
                     <button
                       key={f}
@@ -330,8 +336,19 @@ function Store({
               <div className="catalog-grid">
                 {products.map((p) => (
                   <article className="catalog-card" key={p.id}>
+                    {p.imageUrl && (
+                      <div
+                        aria-hidden
+                        className="catalog-photo"
+                        style={{
+                          backgroundImage:
+                            "url(" + JSON.stringify(p.imageUrl) + ")",
+                        }}
+                      />
+                    )}
+
                     <span className="tile-icon blue">
-                      {p.discipline === "Ski" ? (
+                      {p.discipline !== "Snowboard" ? (
                         <MountainSnow size={22} />
                       ) : (
                         <Snowflake size={21} />
@@ -366,6 +383,17 @@ function Store({
                 ))}
                 {courses.map((c) => (
                   <article className="catalog-card" key={c.id}>
+                    {c.imageUrl && (
+                      <div
+                        aria-hidden
+                        className="catalog-photo"
+                        style={{
+                          backgroundImage:
+                            "url(" + JSON.stringify(c.imageUrl) + ")",
+                        }}
+                      />
+                    )}
+
                     <span className="tile-icon green">
                       <Users size={22} />
                     </span>
@@ -441,7 +469,15 @@ function Store({
                       <h3>{i.name}</h3>
                       <p>
                         {i.disciplines
-                          .map((d) => t(d === "Ski" ? "ski" : "snow"))
+                          .map((d) =>
+                            t(
+                              d === "Ski"
+                                ? "ski"
+                                : d === "Snowboard"
+                                  ? "snow"
+                                  : "mountaineering",
+                            ),
+                          )
                           .join(" / ")}{" "}
                         · {i.languages.map((x) => x.toUpperCase()).join(" / ")}
                       </p>
@@ -553,6 +589,10 @@ function Checkout({
   const p = school.products.find((p) => p.id === id);
   const course = school.courses.find((c) => c.id === id);
   const [step, setStep] = useState(1);
+  const minAge = course?.minAge ?? p?.minAge ?? 3;
+  const maxAge = course?.maxAge ?? p?.maxAge ?? 110;
+  const initialAge =
+    defaults.age ?? course?.minAge ?? Math.min(maxAge, Math.max(minAge, 30));
   const [date, setDate] = useState(
     course?.sessions[0].date ?? school.settings.demoDate,
   );
@@ -572,7 +612,7 @@ function Checkout({
   const [people, setPeople] = useState<Person[]>([
     emptyPerson(
       defaults.language ?? l,
-      defaults.age ?? course?.minAge,
+      initialAge,
       course?.level ?? defaults.level,
     ),
   ]);
@@ -665,7 +705,7 @@ function Checkout({
             people[i] ??
             emptyPerson(
               defaults.language ?? l,
-              defaults.age ?? course?.minAge,
+              initialAge,
               course?.level ?? defaults.level,
             ),
         ),
@@ -893,25 +933,48 @@ function Checkout({
             <fieldset key={n} className="person-fields">
               <legend>{t("participant", { number: n + 1 })}</legend>
               <div className="form-grid">
-                <Field label={t("name")}>
-                  <input
-                    required
-                    value={person.name}
-                    onChange={(e) =>
+                <NameFields
+                  person={person}
+                  firstLabel={t("firstName")}
+                  lastLabel={t("lastName")}
+                  onChange={(name) =>
+                    setPeople(
+                      people.map((p, i) => (i === n ? { ...p, ...name } : p)),
+                    )
+                  }
+                />
+                <Field label={t("sex")}>
+                  <select
+                    value={person.sex ?? "Not specified"}
+                    onChange={(event) =>
                       setPeople(
                         people.map((p, i) =>
-                          i === n ? { ...p, name: e.target.value } : p,
+                          i === n
+                            ? { ...p, sex: event.target.value as Person["sex"] }
+                            : p,
                         ),
                       )
                     }
-                  />
+                  >
+                    {sexes.map((value) => (
+                      <option key={value} value={value}>
+                        {t(
+                          value === "Female"
+                            ? "female"
+                            : value === "Male"
+                              ? "male"
+                              : "unspecified",
+                        )}
+                      </option>
+                    ))}
+                  </select>
                 </Field>
                 <Field label={t("age")}>
                   <input
                     required
                     type="number"
-                    min={course?.minAge ?? 3}
-                    max={course?.maxAge ?? 110}
+                    min={minAge}
+                    max={maxAge}
                     value={person.age || ""}
                     onChange={(e) =>
                       setPeople(
@@ -969,16 +1032,12 @@ function Checkout({
           <>
             <h3>{t("buyer")}</h3>
             <div className="form-grid">
-              <Field label={t("name")}>
-                <input
-                  required
-                  autoComplete="name"
-                  value={contact.name}
-                  onChange={(e) =>
-                    setContact({ ...contact, name: e.target.value })
-                  }
-                />
-              </Field>
+              <NameFields
+                person={contact}
+                firstLabel={t("firstName")}
+                lastLabel={t("lastName")}
+                onChange={(name) => setContact({ ...contact, ...name })}
+              />
               <Field label={t("email")}>
                 <input
                   required

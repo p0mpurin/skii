@@ -206,7 +206,6 @@ export async function POST(req: Request) {
         "booking",
         "status",
         "schedule",
-        "undo",
         "bulk",
         "request-info",
         "course",

@@ -32,9 +32,12 @@ test("customer pays in full, admin assigns an instructor and checks the receipt"
     .fill("2027-01-26");
   await checkout.getByRole("button", { name: "09:00", exact: true }).click();
   await checkout.getByRole("button", { name: "Continue" }).click();
-  await checkout.getByLabel("Full name").fill("Dana Browser Ski");
+  await checkout.getByLabel("First name").fill("Dana");
+  await checkout.getByLabel("Surname").fill("Browser Ski");
+  await checkout.getByLabel("Sex").selectOption("Female");
   await checkout.getByRole("button", { name: "Continue" }).click();
-  await checkout.getByLabel("Full name").fill("Dana Booking");
+  await checkout.getByLabel("First name").fill("Dana");
+  await checkout.getByLabel("Surname").fill("Booking");
   await checkout.getByLabel("Email address").fill("dana-browser@example.com");
   await checkout.getByLabel("Phone number").fill("+39 340 555 0198");
   await checkout.getByLabel("Simulated payment outcome").selectOption("fail");
@@ -56,6 +59,11 @@ test("customer pays in full, admin assigns an instructor and checks the receipt"
   await page.getByPlaceholder("Search name, ID or email…").fill("Dana Booking");
   await page.getByRole("button", { name: /Dana Booking/ }).click();
   const booking = page.getByRole("dialog", { name: /Dana Booking/ });
+  await booking.getByRole("button", { name: "Details", exact: true }).click();
+  await expect(booking.getByLabel("Sex")).toHaveValue("Female");
+  await booking
+    .getByRole("button", { name: "Assignment", exact: true })
+    .click();
   await expect(
     booking.getByRole("heading", { name: "Smart assignment" }),
   ).toBeVisible();
@@ -115,9 +123,22 @@ test("planner opens a telephone reservation and customers are paginated", async 
   await expect(booking.getByLabel("Booking source")).toHaveValue("Telephone");
   await expect(booking.locator("select[name=instructor]")).not.toHaveValue("");
   await booking.getByLabel("Duration", { exact: true }).selectOption("60");
-  await booking.getByLabel("Customer name").fill("Telephone Guest");
+  await booking
+    .getByLabel("First name", { exact: true })
+    .first()
+    .fill("Telephone");
+  await booking.getByLabel("Surname", { exact: true }).first().fill("Guest");
+  await booking.getByLabel("Codice fiscale").fill("TSTGST80A01H501X");
   await booking.getByLabel("Email").fill("telephone-test@example.com");
-  await booking.getByLabel("Full name").fill("Telephone Participant");
+  await booking
+    .getByLabel("First name", { exact: true })
+    .last()
+    .fill("Telephone");
+  await booking
+    .getByLabel("Surname", { exact: true })
+    .last()
+    .fill("Participant");
+  await booking.getByLabel("Sex").selectOption("Male");
   await booking.getByLabel("Full payment collected").selectOption("Cash");
   await booking.getByRole("button", { name: "Create reservation" }).click();
   const details = page.getByRole("dialog", { name: /Telephone Guest/ });
@@ -370,6 +391,45 @@ test("Ski Pilot keeps chats and meet-up pins scoped to the current assignment", 
     expect(
       (await b.json()).lessons.some((l: { id: string }) => l.id === id),
     ).toBeFalsy();
+    const rosterLesson = (
+      await (await first.request.get("/api/pilot?date=" + date)).json()
+    ).lessons.find((lesson: { id: string }) => lesson.id === id);
+    const participant = rosterLesson.parties[0].people[0];
+    const attendance = {
+      reservationId: id,
+      sessionId: id,
+      participantId: participant.id,
+      date,
+      start: 600,
+      absent: true,
+    };
+    expect(
+      (await second.request.patch("/api/pilot", { data: attendance })).status(),
+    ).toBe(404);
+    await dock.getByRole("button", { name: "Timetable", exact: true }).click();
+    for (let day = 0; day < 8; day++) {
+      await instructorPage.getByRole("button", { name: "Next day" }).click();
+    }
+    const lessonCard = instructorPage.locator(".pilot-lesson").filter({
+      has: instructorPage.locator(".pilot-start strong", {
+        hasText: /^10:00$/,
+      }),
+    });
+    await lessonCard
+      .getByRole("button", { name: /Private ski lesson/ })
+      .click();
+    await lessonCard
+      .getByRole("button", { name: "Mark absent for " + participant.name })
+      .click();
+    await expect(
+      lessonCard.getByRole("button", {
+        name: "Clear absence for " + participant.name,
+      }),
+    ).toBeVisible();
+    const roster = (
+      await (await first.request.get("/api/pilot?date=" + date)).json()
+    ).lessons.find((lesson: { id: string }) => lesson.id === id);
+    expect(roster.parties[0].people[0].absent).toBe(true);
     expect((await second.request.get("/api/pilot?thread=" + id)).status()).toBe(
       404,
     );
@@ -532,6 +592,7 @@ test("owner stores an invoice record and exports its reconciliation details", as
   const drawer = page.getByRole("dialog");
   await drawer.getByLabel("Invoice number").fill("2027/42");
   await drawer.getByLabel("Customer or business").fill("Demo Accountant");
+  await drawer.getByLabel("Codice fiscale").fill("TSTGST80A01H501X");
   await drawer.getByLabel("Invoice total").fill("131.50");
   await drawer.getByLabel("VAT amount").fill("0");
   await drawer.getByLabel("SdI reference").fill("DEMO-SDI-42");

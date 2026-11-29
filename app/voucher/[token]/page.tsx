@@ -38,18 +38,16 @@ export default async function VoucherPage({
         .flatMap((n) => n.fields ?? []),
     ),
   ];
+  const voucher = customerVoucher(school, r);
   return (
     <main className="voucher-page">
-      <VoucherView
-        value={customerVoucher(school, r)}
-        name={school.settings.name}
-      />
+      <VoucherView value={voucher} name={school.settings.name} />
       {active(r) && (
         <GuestBooking
           token={token}
           instructor={instructor?.name}
           requested={requested}
-          people={r.participants}
+          people={voucher.reservation.participants}
         />
       )}
     </main>

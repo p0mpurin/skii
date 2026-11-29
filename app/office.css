@@ -410,17 +410,33 @@
   margin-bottom: 5px;
 }
 .pilot-roster {
+  display: grid;
+  gap: 5px;
+  font-size: 12px;
+  padding-block: 8px;
+  border-top: 1px solid #e7eef6;
+}
+.pilot-roster-contact,
+.pilot-attendance-row {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  gap: 8px;
-  padding: 7px 0;
-  border-top: 1px solid #e7eef6;
-  font-size: 12px;
+  gap: 9px;
+}
+.pilot-attendance-row {
+  padding: 8px;
+  border: 1px solid #e7eef6;
+  border-radius: 8px;
+  background: #fff;
 }
 .pilot-roster small {
   display: block;
   color: var(--muted);
+  font-size: 11px;
+}
+.pilot-absent-label {
+  display: inline-block;
+  color: #9a2632;
   font-size: 11px;
 }
 .pilot-inbox {

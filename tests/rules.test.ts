@@ -1,6 +1,8 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { seed } from "../lib/seed";
+import { pilotSchedule, setPilotAbsence } from "../lib/pilot-model";
+import { mutationSchema } from "../lib/validation";
 import { applyMutation } from "../lib/mutations";
 import {
   availability,
@@ -100,7 +102,7 @@ test("full checkout produces an unassigned booking, voucher and ledger atomicall
   );
   assert.equal(s.reservations.length, 201);
 });
-test("ranked suggestions enforce hard constraints and can be assigned and undone", () => {
+test("ranked suggestions enforce hard constraints and can be edited per reservation", () => {
   const s = seed();
   const input = privateInput(s);
   const { id } = applyMutation(s, {
@@ -135,8 +137,15 @@ test("ranked suggestions enforce hard constraints and can be assigned and undone
     duration: r.duration,
   });
   assert.equal(r.instructorId, choice);
-  applyMutation(s, { type: "undo" });
-  assert.equal(r.instructorId, null);
+  applyMutation(s, {
+    type: "schedule",
+    id: r.id,
+    instructorId: choice,
+    date: r.date,
+    start: r.start + 15,
+    duration: r.duration,
+  });
+  assert.equal(r.start, input.start + 15);
 });
 test("overlapping lessons, working hours and lunch breaks are rejected", () => {
   const s = seed();
@@ -323,4 +332,140 @@ test("recording a legacy balance requires its full amount and preserves booking 
   assert.equal(s.payments.length, count + 1);
   assert.equal(paymentInfo(s, r).status, "Fully paid");
   assert.equal(r.status, "Confirmed");
+});
+
+test("fiscal codes are normalized and distinguish people who share a name and email", () => {
+  const s = seed();
+  const input = privateInput(s);
+  let dayOffset = 40;
+  function book(taxCode: string) {
+    const mutation = mutationSchema.parse({
+      type: "booking",
+      input: {
+        ...input,
+        date: shiftDate(input.date, dayOffset++),
+        source: "Walk-in",
+        deskPaymentMethod: "Cash",
+        customer: {
+          ...input.customer,
+          firstName: "Demo",
+          lastName: "Booker",
+          taxCode,
+        },
+      },
+    });
+    const result = applyMutation(s, mutation);
+    return s.reservations.find((booking) => booking.id === result.id)!;
+  }
+  const first = book("tstgst80a01h501x");
+  const second = book("TSTGST80A01H501Y");
+  assert.notEqual(first.customerId, second.customerId);
+  const customer = s.customers.find(
+    (person) => person.id === first.customerId,
+  )!;
+  assert.equal(customer.taxCode, "TSTGST80A01H501X");
+  assert.equal(customer.lastName, "Booker");
+  assert.equal(book("TSTGST80A01H501X").customerId, first.customerId);
+  assert.equal(
+    mutationSchema.safeParse({
+      type: "customer",
+      customer: { ...customer, taxCode: "broken" },
+    }).success,
+    false,
+  );
+});
+
+test("mountaineering bookings enforce configured ages and only suggest instructors for that sport", () => {
+  const s = seed();
+  const product = s.products.find(
+    (p) => p.discipline === "Ski mountaineering",
+  )!;
+  const date = shiftDate(s.settings.demoDate, 40);
+  const locationId = s.settings.locations[0].id;
+  const slot = availability(s, {
+    productId: product.id,
+    date,
+    duration: 120,
+    locationId,
+    quantity: 1,
+  })[0];
+  assert.ok(slot);
+  const input = {
+    ...privateInput(s),
+    productId: product.id,
+    date,
+    start: slot.start,
+    locationId,
+  };
+  assert.throws(
+    () =>
+      applyMutation(s, {
+        type: "booking",
+        input: {
+          ...input,
+          participants: [{ ...input.participants[0], age: 12 }],
+        },
+      }),
+    /ages 13/,
+  );
+  const { id } = applyMutation(s, { type: "booking", input });
+  const r = s.reservations.find((r) => r.id === id)!;
+  const matches = recommendations(s, r);
+  assert.ok(matches.length);
+  assert.ok(
+    matches.every(({ instructor }) =>
+      instructor.disciplines.includes(product.discipline),
+    ),
+  );
+});
+
+test("an absence applies to one participant and session, and follows the current instructor assignment", () => {
+  const s = seed();
+  const course = s.courses.find(
+    (c) =>
+      c.published &&
+      c.instructorId &&
+      c.sessions.length > 1 &&
+      s.reservations.some(
+        (r) => r.courseId === c.id && r.status === "Confirmed",
+      ),
+  )!;
+  assert.ok(course);
+  const r = s.reservations.find(
+    (r) => r.courseId === course.id && r.status === "Confirmed",
+  )!;
+  const [first, second] = course.sessions;
+  const instructorId = course.instructorId!;
+  const findParticipant = (day: string, sessionId: string) =>
+    pilotSchedule(s, instructorId, day)
+      ?.lessons.find((lesson) => lesson.id === sessionId)
+      ?.parties.find((party) => party.id === r.id)?.people[0];
+  const participant = findParticipant(first.date, first.id)!;
+  const input = {
+    reservationId: r.id,
+    sessionId: first.id,
+    participantId: participant.id,
+    date: first.date,
+    start: first.start,
+    absent: true,
+  };
+  const stranger = s.instructors.find(
+    (i) => i.id !== instructorId && i.active,
+  )!;
+  assert.equal(setPilotAbsence(s, stranger.id, input), null);
+  assert.equal(
+    setPilotAbsence(s, instructorId, { ...input, start: input.start + 15 }),
+    null,
+  );
+  assert.deepEqual(setPilotAbsence(s, instructorId, input), { absent: true });
+  assert.equal(findParticipant(first.date, first.id)?.absent, true);
+  assert.equal(findParticipant(second.date, second.id)?.absent, false);
+  assert.equal(r.status, "Confirmed");
+  assert.deepEqual(
+    setPilotAbsence(s, instructorId, { ...input, absent: false }),
+    { absent: false },
+  );
+  assert.equal(findParticipant(first.date, first.id)?.absent, false);
+  course.instructorId = stranger.id;
+  assert.equal(setPilotAbsence(s, instructorId, input), null);
 });

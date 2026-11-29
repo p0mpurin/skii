@@ -21,12 +21,12 @@ import {
   SlidersHorizontal,
   Sparkles,
   TriangleAlert,
-  Undo2,
   PanelRightClose,
   PanelRightOpen,
 } from "lucide-react";
 import {
   active,
+  disciplines,
   clock,
   formatDay,
   languageNames,
@@ -409,13 +409,6 @@ export function Planner({
           <p>Manage the instructor calendar and assign reservations.</p>
         </div>
         <div className="heading-actions">
-          <Button
-            variant="outline"
-            onClick={() => void run({ type: "undo" })}
-            disabled={busy || !school.scheduleUndo.length}
-          >
-            <Undo2 size={16} /> Undo
-          </Button>
           <Button onClick={() => onNew({ date: day })}>
             <Plus size={17} /> New booking
           </Button>
@@ -536,8 +529,9 @@ export function Planner({
               onChange={(e) => setDiscipline(e.target.value)}
             >
               <option value="">All disciplines</option>
-              <option>Ski</option>
-              <option>Snowboard</option>
+              {disciplines.map((sport) => (
+                <option key={sport}>{sport}</option>
+              ))}
             </select>
             <select
               aria-label="Language"

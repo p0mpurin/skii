@@ -199,6 +199,12 @@
   min-width: 0;
   box-shadow: 0 2px 5px #132f4a06;
 }
+.catalog-photo {
+  aspect-ratio: 2;
+  margin: -15px -15px 12px;
+  border-radius: 9px 9px 0 0;
+  background: #e6edf6 center / cover no-repeat;
+}
 .catalog-card .tile-icon {
   width: 39px;
   height: 39px;

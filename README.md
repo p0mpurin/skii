@@ -20,9 +20,9 @@ The demo uses persistent local JSON, simulated payments, and an email outbox. Ch
 ## Booking and operations
 
 1. Filter by lesson type, age, level and preferred language. Pick an available slot or group, enter participants and pay the full total. The checkout shows the lesson price and the online booking fee separately.
-2. Assign an instructor in the office. The same availability rules protect manual scheduling, online checkout holds and group capacity. An administrator can record an absence and reassign affected reservations.
-3. Open Ski Pilot as that instructor. Browse your own timetable, meeting points, group rosters and student conversations. Students use their private voucher link to start a chat or answer a school information request.
-4. In Finance, check gross customer payments, fees, school allocation and Stripe payouts. Open or print payment receipts, log externally issued invoices with their official reference, and export filtered records as CSV.
+2. Configure private lessons and group courses by sport, age range, qualification and optional cover photo. Assign an instructor in the office. The same availability rules protect manual scheduling, online checkout holds and group capacity. An administrator can record an absence and reassign affected reservations.
+3. Open Ski Pilot as that instructor. Browse your own timetable, meeting points, group rosters and student conversations. Use the roster on an assigned lesson to mark an individual participant absent for that session. Students use their private voucher link to start a chat or answer a school information request.
+4. In Finance, check gross customer payments, fees, school allocation and Stripe payouts. Open or print payment receipts, log externally issued invoices with their official reference, and export filtered records as CSV. Customer and instructor profiles can store an optional codice fiscale for the invoice register.
 5. Open **Email activity** to see confirmation, reminder, schedule-change and information-request records. The demo worker simulates mail delivery when you select **Run demo emails**.
 
 ## Lesson meet-ups

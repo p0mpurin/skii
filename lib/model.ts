@@ -11,7 +11,28 @@ export const levels = ["Beginner", "Intermediate", "Advanced"] as const;
 export type Level = (typeof levels)[number];
 export const ageGroups = ["Children", "Teens", "Adults"] as const;
 export type AgeGroup = (typeof ageGroups)[number];
-export type Discipline = "Ski" | "Snowboard";
+export const disciplines = ["Ski", "Ski mountaineering", "Snowboard"] as const;
+export type Discipline = (typeof disciplines)[number];
+export const sexes = ["Female", "Male", "Not specified"] as const;
+export type Sex = (typeof sexes)[number];
+export type Name = { name: string; firstName?: string; lastName?: string };
+export function nameParts(person: Name) {
+  if (person.firstName !== undefined || person.lastName !== undefined)
+    return {
+      firstName: person.firstName ?? "",
+      lastName: person.lastName ?? "",
+    };
+  const parts = person.name.trim().split(/\s+/);
+  const lastName = parts.length > 1 ? parts.pop()! : "";
+  return { firstName: parts.join(" "), lastName };
+}
+export function fullName(firstName: string, lastName: string): Name {
+  return {
+    firstName,
+    lastName,
+    name: [firstName.trim(), lastName.trim()].filter(Boolean).join(" "),
+  };
+}
 export const sources = [
   "Online storefront",
   "Telephone",
@@ -46,9 +67,9 @@ export const qualifications = [
 export type Window = { start: number; end: number };
 export type Shift = Window & { weekday: number; breaks: Window[] };
 export type Block = Window & { id: string; date: string; reason: string };
-export type Instructor = {
+export type Instructor = Name & {
   id: string;
-  name: string;
+  taxCode?: string;
   email: string;
   phone: string;
   color: number;
@@ -63,15 +84,16 @@ export type Instructor = {
   shifts: Shift[];
   blocks: Block[];
 };
-export type Person = {
-  name: string;
+export type Person = Name & {
+  id?: string;
+  sex?: Sex;
   age: number;
   level: Level;
   language: Language;
 };
-export type Customer = {
+export type Customer = Name & {
   id: string;
-  name: string;
+  taxCode?: string;
   email: string;
   phone: string;
   language: Language;
@@ -83,6 +105,9 @@ export type Product = {
   id: string;
   name: string;
   discipline: Discipline;
+  imageUrl?: string;
+  minAge?: number;
+  maxAge?: number;
   durations: number[];
   base: number;
   additional: number;
@@ -101,6 +126,7 @@ export type Course = {
   id: string;
   name: string;
   discipline: Discipline;
+  imageUrl?: string;
   locationId: string;
   sessions: Session[];
   min: number;
@@ -127,6 +153,7 @@ export type Reservation = {
   duration: number;
   locationId: string;
   participants: Person[];
+  absences?: { sessionId: string; participantId: string }[];
   source: Source;
   status: Status;
   instructorId: string | null;
@@ -193,11 +220,6 @@ export type Snapshot = {
   payments: Payment[];
   activity: Activity[];
   nextNumber: number;
-  scheduleUndo: {
-    id: string;
-    before: Pick<Reservation, "instructorId" | "date" | "start" | "duration">;
-    after: Pick<Reservation, "instructorId" | "date" | "start" | "duration">;
-  }[];
   demo: boolean;
 };
 export type BookingInput = {
@@ -208,9 +230,9 @@ export type BookingInput = {
   duration: number;
   locationId: string;
   participants: Person[];
-  customer: {
+  customer: Name & {
     id?: string;
-    name: string;
+    taxCode?: string;
     email: string;
     phone: string;
     language: Language;
@@ -265,7 +287,6 @@ export type Mutation =
       duration: number;
       instructorId: string | null;
     }
-  | { type: "undo" }
   | { type: "bulk"; ids: string[] }
   | { type: "status"; id: string; status: Status }
   | { type: "notes"; id: string; notes: string }
@@ -289,6 +310,12 @@ export type Mutation =
   | { type: "request-info"; id: string; fields: ("phone" | "participants")[] }
   | { type: "reset" };
 
+export function participantId(
+  r: Pick<Reservation, "id" | "participants">,
+  index: number,
+) {
+  return r.participants[index]?.id ?? r.id + ":" + index;
+}
 export function shiftDate(day: string, offset: number) {
   const value = new Date(day + "T12:00:00Z");
   value.setUTCDate(value.getUTCDate() + offset);

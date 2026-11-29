@@ -1,5 +1,5 @@
 "use client";
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import {
   ArrowDownRight,
   ArrowLeft,
@@ -40,6 +40,7 @@ export function SkiPilot({ initial }: { initial: PilotData }) {
   const [error, setError] = useState("");
   const [expanded, setExpanded] = useState<string | null>(null);
   const [loaded, setLoaded] = useState(initial.today);
+  const attendanceRevision = useRef(0);
   const person = data.instructor;
   const current = data.threads.find((t) => t.id === thread);
   const scheduleDate = view === "home" ? (homeDate ?? data.today) : date;
@@ -58,6 +59,7 @@ export function SkiPilot({ initial }: { initial: PilotData }) {
     const controller = new AbortController();
     async function refresh() {
       if (document.hidden) return;
+      const revision = attendanceRevision.current;
       try {
         const response = await fetch(
           "/api/pilot?date=" + encodeURIComponent(scheduleDate),
@@ -72,7 +74,10 @@ export function SkiPilot({ initial }: { initial: PilotData }) {
         }
         const next = await response.json();
         if (!response.ok) throw new Error(next.error);
-        if (!controller.signal.aborted) {
+        if (
+          !controller.signal.aborted &&
+          attendanceRevision.current === revision
+        ) {
           setData(next);
           setLoaded(scheduleDate);
           setError("");
@@ -110,6 +115,53 @@ export function SkiPilot({ initial }: { initial: PilotData }) {
     if (window.matchMedia("(max-width: 760px)").matches) window.scrollTo(0, 0);
   }
 
+  async function markAbsence(
+    lesson: PilotLesson,
+    reservationId: string,
+    participantId: string,
+    absent: boolean,
+  ) {
+    const response = await fetch("/api/pilot", {
+      method: "PATCH",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        reservationId,
+        sessionId: lesson.id,
+        participantId,
+        date: lesson.date,
+        start: lesson.start,
+        absent,
+      }),
+    });
+    const result = await response.json();
+    if (!response.ok) throw new Error(result.error);
+    attendanceRevision.current++;
+    setData((current) => ({
+      ...current,
+      lessons: current.lessons.map((item) =>
+        item.id === lesson.id &&
+        item.date === lesson.date &&
+        item.start === lesson.start
+          ? {
+              ...item,
+              parties: item.parties.map((party) =>
+                party.id === reservationId
+                  ? {
+                      ...party,
+                      people: party.people.map((person) =>
+                        person.id === participantId
+                          ? { ...person, absent }
+                          : person,
+                      ),
+                    }
+                  : party,
+              ),
+            }
+          : item,
+      ),
+    }));
+  }
+
   const lessons = loading ? (
     <div className="loading" role="status">
       Loading timetable…
@@ -123,6 +175,7 @@ export function SkiPilot({ initial }: { initial: PilotData }) {
           open={expanded === lesson.id}
           toggle={() => setExpanded(expanded === lesson.id ? null : lesson.id)}
           message={openConversation}
+          markAbsence={markAbsence}
         />
       ))}
     </div>
@@ -471,12 +524,40 @@ function LessonCard({
   open,
   toggle,
   message,
+  markAbsence,
 }: {
   lesson: PilotLesson;
   open: boolean;
   toggle: () => void;
   message: (id: string) => void;
+  markAbsence: (
+    lesson: PilotLesson,
+    reservationId: string,
+    participantId: string,
+    absent: boolean,
+  ) => Promise<void>;
 }) {
+  const [pending, setPending] = useState<string | null>(null);
+  const [attendanceError, setAttendanceError] = useState("");
+  async function record(
+    reservationId: string,
+    participantId: string,
+    absent: boolean,
+  ) {
+    setPending(participantId);
+    setAttendanceError("");
+    try {
+      await markAbsence(lesson, reservationId, participantId, absent);
+    } catch (error) {
+      setAttendanceError(
+        error instanceof Error
+          ? error.message
+          : "Attendance could not be updated.",
+      );
+    } finally {
+      setPending(null);
+    }
+  }
   const total = lesson.parties.reduce((n, p) => n + p.people.length, 0);
   return (
     <article className="pilot-lesson">
@@ -510,32 +591,52 @@ function LessonCard({
             </p>
             {lesson.parties.map((p) => (
               <div className="pilot-roster" key={p.id}>
-                <div>
+                <div className="pilot-roster-contact">
                   <strong>{p.customer}</strong>
-                  <small>
-                    {p.people
-                      .map(
-                        (x) =>
-                          x.name +
-                          " · " +
-                          x.age +
-                          " · " +
-                          x.level +
-                          " · " +
-                          languageNames[x.language],
-                      )
-                      .join(" / ")}
-                  </small>
+                  <Button
+                    size="small"
+                    variant="outline"
+                    onClick={() => message(p.id)}
+                  >
+                    <MessageCircle size={14} /> Message
+                  </Button>
                 </div>
-                <Button
-                  size="small"
-                  variant="outline"
-                  onClick={() => message(p.id)}
-                >
-                  <MessageCircle size={14} /> Message
-                </Button>
+                {p.people.map((person) => (
+                  <div key={person.id} className="pilot-attendance-row">
+                    <span>
+                      {person.name}
+                      <small>
+                        {person.age} · {person.level} ·{" "}
+                        {languageNames[person.language]}
+                      </small>
+                      {person.absent && (
+                        <strong className="pilot-absent-label">Absent</strong>
+                      )}
+                    </span>
+                    <Button
+                      size="small"
+                      variant="outline"
+                      aria-label={
+                        (person.absent
+                          ? "Clear absence for "
+                          : "Mark absent for ") + person.name
+                      }
+                      disabled={pending !== null}
+                      onClick={() =>
+                        void record(p.id, person.id, !person.absent)
+                      }
+                    >
+                      {pending === person.id
+                        ? "Saving…"
+                        : person.absent
+                          ? "Clear absence"
+                          : "Mark absent"}
+                    </Button>
+                  </div>
+                ))}
               </div>
             ))}
+            <ErrorText error={attendanceError} />
           </div>
         )}
       </div>

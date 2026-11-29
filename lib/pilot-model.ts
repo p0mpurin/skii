@@ -4,6 +4,8 @@ import {
   allocation,
   lessonName,
   paymentInfo,
+  participantId,
+  type Reservation,
   romeDate,
   shiftDate,
   type Person,
@@ -29,8 +31,67 @@ export type PilotLesson = {
   status: string;
   discipline: string;
   group: boolean;
-  parties: { id: string; customer: string; people: Person[] }[];
+  parties: { id: string; customer: string; people: PilotParticipant[] }[];
 };
+type PilotParticipant = Pick<Person, "name" | "age" | "level" | "language"> & {
+  id: string;
+  absent: boolean;
+};
+
+function assigned(s: Snapshot, r: Reservation, instructorId: string) {
+  return (
+    active(r) &&
+    !isAwaitingCheckout(s, r.id) &&
+    allocation(s, r) === instructorId &&
+    (r.status !== "Pending" || paymentInfo(s, r).paid > 0)
+  );
+}
+
+export function setPilotAbsence(
+  s: Snapshot,
+  instructorId: string,
+  input: {
+    reservationId: string;
+    sessionId: string;
+    participantId: string;
+    date: string;
+    start: number;
+    absent: boolean;
+  },
+) {
+  if (!s.instructors.some((i) => i.id === instructorId && i.active))
+    return null;
+  const r = s.reservations.find((r) => r.id === input.reservationId);
+  if (!r || !assigned(s, r, instructorId)) return null;
+  const session = r.courseId
+    ? s.courses
+        .find((c) => c.id === r.courseId && c.published)
+        ?.sessions.find((slot) => slot.id === input.sessionId)
+    : r.id === input.sessionId
+      ? r
+      : undefined;
+  if (
+    !session ||
+    session.date !== input.date ||
+    session.start !== input.start ||
+    !r.participants.some(
+      (_, index) => participantId(r, index) === input.participantId,
+    )
+  )
+    return null;
+  r.absences = (r.absences ?? []).filter(
+    (entry) =>
+      entry.sessionId !== input.sessionId ||
+      entry.participantId !== input.participantId,
+  );
+  if (input.absent)
+    r.absences.push({
+      sessionId: input.sessionId,
+      participantId: input.participantId,
+    });
+  return { absent: input.absent };
+}
+
 export type PilotData = {
   instructor: { name: string; color: number; specializations: string };
   school: string;
@@ -51,23 +112,28 @@ export function pilotSchedule(
   );
   if (!instructor) return null;
   const today = s.demo ? s.settings.demoDate : romeDate();
-  const reservations = s.reservations.filter(
-    (r) =>
-      active(r) &&
-      !isAwaitingCheckout(s, r.id) &&
-      allocation(s, r) === instructorId &&
-      (r.status !== "Pending" || paymentInfo(s, r).paid > 0),
+  const reservations = s.reservations.filter((r) =>
+    assigned(s, r, instructorId),
   );
-  const parties = (rows: typeof reservations) =>
+  const parties = (rows: typeof reservations, sessionId: string) =>
     rows.map((r) => ({
       id: r.id,
       customer: bookingContact(s, r)?.name ?? "Guest",
-      people: r.participants.map(({ name, age, level, language }) => ({
-        name,
-        age,
-        level,
-        language,
-      })),
+      people: r.participants.map(({ name, age, level, language }, index) => {
+        const id = participantId(r, index);
+        return {
+          id,
+          name,
+          age,
+          level,
+          language,
+          absent:
+            r.absences?.some(
+              (entry) =>
+                entry.sessionId === sessionId && entry.participantId === id,
+            ) ?? false,
+        };
+      }),
     }));
   const location = (id: string) => {
     const l = s.settings.locations.find((l) => l.id === id);
@@ -89,7 +155,7 @@ export function pilotSchedule(
         discipline: r.discipline,
         ...location(r.locationId),
         group: false,
-        parties: parties([r]),
+        parties: parties([r], r.id),
       })),
     ...s.courses
       .filter((c) => c.instructorId === instructorId && c.published)
@@ -106,7 +172,10 @@ export function pilotSchedule(
             discipline: c.discipline,
             ...location(c.locationId),
             group: true,
-            parties: parties(reservations.filter((r) => r.courseId === c.id)),
+            parties: parties(
+              reservations.filter((r) => r.courseId === c.id),
+              slot.id,
+            ),
           })),
       ),
   ];

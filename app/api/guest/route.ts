@@ -1,9 +1,10 @@
 import { z } from "zod";
 import { repository } from "@/lib/repository";
-import { allocation, active, languages, levels } from "@/lib/model";
+import { allocation, active, participantId } from "@/lib/model";
 import { isAwaitingCheckout } from "@/lib/office-model";
-import { groupEligibility, requireRule } from "@/lib/rules";
+import { groupEligibility, productAgeIssue, requireRule } from "@/lib/rules";
 import { canMessage, sendMessage, thread } from "@/lib/communications";
+import { personSchema } from "@/lib/validation";
 import { failure, json, sameOrigin } from "@/lib/http";
 const token = z.string().min(8).max(90);
 const input = z.discriminatedUnion("type", [
@@ -17,18 +18,7 @@ const input = z.discriminatedUnion("type", [
     type: z.literal("details"),
     token,
     phone: z.string().trim().min(6).max(50).optional(),
-    people: z
-      .array(
-        z.object({
-          name: z.string().trim().min(1).max(160),
-          age: z.number().int().min(3).max(110),
-          level: z.enum(levels),
-          language: z.enum(languages),
-        }),
-      )
-      .min(1)
-      .max(20)
-      .optional(),
+    people: z.array(personSchema).min(1).max(20).optional(),
   }),
 ]);
 export async function GET(req: Request) {
@@ -92,9 +82,16 @@ export async function POST(req: Request) {
             "Keep the same number of participants.",
           );
           const course = s.courses.find((x) => x.id === r.courseId);
-          const error = course && groupEligibility(course, data.people);
+          const product = s.products.find((x) => x.id === r.productId);
+          const error = course
+            ? groupEligibility(course, data.people)
+            : product && productAgeIssue(product, data.people);
           requireRule(!error, error || "Check participant details.");
-          r.participants = data.people;
+          r.participants = data.people.map((person, index) => ({
+            ...person,
+            sex: person.sex ?? r.participants[index]?.sex,
+            id: participantId(r, index),
+          }));
         }
         if (data.phone) {
           if (r.contact) r.contact.phone = data.phone;

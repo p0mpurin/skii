@@ -1,7 +1,7 @@
 import { z } from "zod";
 import { getIdentity } from "@/lib/auth";
 import { repository } from "@/lib/repository";
-import { pilotSchedule } from "@/lib/pilot-model";
+import { pilotSchedule, setPilotAbsence } from "@/lib/pilot-model";
 import { validDate } from "@/lib/rules";
 import { romeDate } from "@/lib/model";
 import { canMessage, sendMessage, thread } from "@/lib/communications";
@@ -57,6 +57,40 @@ export async function POST(req: Request) {
     return result
       ? json({ items: result })
       : json({ error: "This conversation is unavailable." }, 404);
+  } catch (e) {
+    return failure(e);
+  }
+}
+
+const attendanceSchema = z.object({
+  reservationId: z.string().min(1).max(90),
+  sessionId: z.string().min(1).max(90),
+  participantId: z.string().min(1).max(130),
+  date: z.string().refine(validDate),
+  start: z.number().int().min(0).max(1440),
+  absent: z.boolean(),
+});
+
+export async function PATCH(req: Request) {
+  if (!sameOrigin(req))
+    return json({ error: "Request origin is not allowed." }, 403);
+  try {
+    const actor = await getIdentity();
+    if (actor?.role !== "instructor" || !actor.instructorId)
+      return json({ error: "Sign in to Ski Pilot first." }, 401);
+    const instructorId = actor.instructorId;
+    const parsed = attendanceSchema.safeParse(await req.json());
+    if (!parsed.success)
+      return json({ error: "Choose a participant and lesson session." }, 400);
+    const result = await repository.transact((s) =>
+      setPilotAbsence(s, instructorId, parsed.data),
+    );
+    return result
+      ? json(result)
+      : json(
+          { error: "This participant is no longer on your lesson roster." },
+          404,
+        );
   } catch (e) {
     return failure(e);
   }

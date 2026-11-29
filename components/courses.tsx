@@ -10,6 +10,7 @@ import {
 } from "lucide-react";
 import {
   active,
+  disciplines,
   clock,
   euro,
   formatDay,
@@ -159,6 +160,9 @@ export function CourseEditor({
   onBooking: (id: string) => void;
 }) {
   const [tab, setTab] = useState("Course details");
+  const [sport, setSport] = useState<Course["discipline"]>(
+    course?.discipline ?? "Ski",
+  );
   const [sessions, setSessions] = useState<Session[]>(
     course?.sessions ?? [
       {
@@ -187,6 +191,7 @@ export function CourseEditor({
           id: course?.id ?? crypto.randomUUID(),
           name: read("name"),
           discipline: read("discipline") as Course["discipline"],
+          imageUrl: read("imageUrl"),
           locationId: read("location"),
           sessions,
           min: Number(read("min")),
@@ -255,9 +260,23 @@ export function CourseEditor({
             <Field label="Course name" wide>
               <input name="name" required defaultValue={course?.name} />
             </Field>
-            <Field label="Discipline">
-              <select name="discipline" defaultValue={course?.discipline}>
-                {["Ski", "Snowboard"].map(labelOption)}
+            <Field label="Photo URL (optional)" wide>
+              <input
+                name="imageUrl"
+                type="url"
+                placeholder="https://…"
+                defaultValue={course?.imageUrl}
+              />
+            </Field>
+            <Field label="Sport">
+              <select
+                name="discipline"
+                value={sport}
+                onChange={(event) =>
+                  setSport(event.target.value as Course["discipline"])
+                }
+              >
+                {disciplines.map(labelOption)}
               </select>
             </Field>
             <Field label="Location & meeting point">
@@ -330,7 +349,11 @@ export function CourseEditor({
               >
                 <option value="">Assign later</option>
                 {school.instructors
-                  .filter((i) => i.active || i.id === course?.instructorId)
+                  .filter(
+                    (i) =>
+                      (i.active && i.disciplines.includes(sport)) ||
+                      i.id === course?.instructorId,
+                  )
                   .map((i) => (
                     <option key={i.id} value={i.id}>
                       {i.name}
@@ -489,6 +512,9 @@ export function ProductEditor({
           id: product?.id ?? crypto.randomUUID(),
           name: read("name"),
           discipline: read("discipline") as Product["discipline"],
+          imageUrl: read("imageUrl"),
+          minAge: Number(read("minAge")),
+          maxAge: Number(read("maxAge")),
           durations: read("durations").split(",").map(Number),
           base: Math.round(Number(read("base")) * 100),
           additional: Math.round(Number(read("additional")) * 100),
@@ -517,9 +543,37 @@ export function ProductEditor({
           <Field label="Lesson name" wide>
             <input name="name" required defaultValue={product?.name} />
           </Field>
-          <Field label="Discipline">
+          <Field label="Photo URL (optional)" wide>
+            <input
+              name="imageUrl"
+              type="url"
+              placeholder="https://…"
+              defaultValue={product?.imageUrl}
+            />
+          </Field>
+          <Field label="Minimum age">
+            <input
+              name="minAge"
+              type="number"
+              min={3}
+              max={110}
+              defaultValue={product?.minAge ?? 3}
+              required
+            />
+          </Field>
+          <Field label="Maximum age">
+            <input
+              name="maxAge"
+              type="number"
+              min={3}
+              max={110}
+              defaultValue={product?.maxAge ?? 110}
+              required
+            />
+          </Field>
+          <Field label="Sport">
             <select name="discipline" defaultValue={product?.discipline}>
-              {["Ski", "Snowboard"].map(labelOption)}
+              {disciplines.map(labelOption)}
             </select>
           </Field>
           <Field label="Required qualification">

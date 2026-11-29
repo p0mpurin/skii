@@ -348,7 +348,6 @@ export function seed(demo = true): Snapshot {
     payments: [],
     activity: [],
     nextNumber: 1201,
-    scheduleUndo: [],
   };
   if (!demo) return data;
   for (let i = 0; i < 200; i++) {
@@ -497,5 +496,20 @@ export function seed(demo = true): Snapshot {
       detail: customers.find((c) => c.id === r.customerId)?.name + " · " + r.id,
       at: date + "T08:" + String(55 - i * 6).padStart(2, "0") + ":00Z",
     }));
+  for (const instructor of instructors.slice(0, 3))
+    instructor.disciplines.push("Ski mountaineering");
+  data.products.push({
+    id: "mountaineering-private",
+    name: "Private ski mountaineering",
+    discipline: "Ski mountaineering",
+    durations: [120, 180, 240],
+    base: 8500,
+    additional: 1800,
+    earliest: 540,
+    latest: 990,
+    qualification: "Level 1",
+    maxParticipants: 5,
+    minAge: 13,
+  });
   return data;
 }

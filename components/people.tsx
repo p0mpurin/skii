@@ -12,6 +12,8 @@ import {
   active,
   allocation,
   ageGroups,
+  disciplines,
+  fullName,
   clock,
   euro,
   formatDay,
@@ -39,9 +41,16 @@ import {
   ErrorText,
   Field,
   Pager,
+  labelOption,
   Searchbox,
 } from "./ui";
-import { emptyPerson, LanguageSelect, PersonFields } from "./booking";
+import {
+  emptyPerson,
+  LanguageSelect,
+  PersonFields,
+  NameFields,
+  TaxCodeField,
+} from "./booking";
 
 export function Customers({
   school,
@@ -59,7 +68,13 @@ export function Customers({
     .filter(
       (c) =>
         (!language || c.language === language) &&
-        [c.name, c.email, c.phone, ...c.family.map((p) => p.name)]
+        [
+          c.name,
+          c.email,
+          c.phone,
+          c.taxCode ?? "",
+          ...c.family.map((p) => p.name),
+        ]
           .join(" ")
           .toLowerCase()
           .includes(query.toLowerCase()),
@@ -216,7 +231,11 @@ export function CustomerEditor({
         type: "customer",
         customer: {
           id: customer?.id ?? crypto.randomUUID(),
-          name: String(data.get("name")),
+          ...fullName(
+            String(data.get("firstName")),
+            String(data.get("lastName")),
+          ),
+          taxCode: String(data.get("taxCode") ?? ""),
           email: String(data.get("email")),
           phone: String(data.get("phone")),
           notes: String(data.get("notes")),
@@ -256,9 +275,8 @@ export function CustomerEditor({
       {tab === "Profile" && (
         <form className="dialog-form" onSubmit={save}>
           <div className="form-grid">
-            <Field label="Full name">
-              <input name="name" defaultValue={customer?.name} required />
-            </Field>
+            <NameFields person={customer} />
+            <TaxCodeField value={customer?.taxCode} />
             <Field label="Email">
               <input
                 type="email"
@@ -377,7 +395,9 @@ export function Instructors({
     (i) =>
       (!activeOnly || i.active) &&
       (!discipline || i.disciplines.some((d) => d === discipline)) &&
-      i.name.toLowerCase().includes(search.toLowerCase()),
+      (i.name + " " + (i.taxCode ?? ""))
+        .toLowerCase()
+        .includes(search.toLowerCase()),
   );
   return (
     <>
@@ -402,8 +422,7 @@ export function Instructors({
           onChange={(e) => setDiscipline(e.target.value)}
         >
           <option value="">All disciplines</option>
-          <option>Ski</option>
-          <option>Snowboard</option>
+          {disciplines.map(labelOption)}
         </select>
         <label className="check">
           <input
@@ -522,7 +541,8 @@ export function InstructorEditor({
         type: "instructor",
         instructor: {
           id: person?.id ?? crypto.randomUUID(),
-          name: read("name"),
+          ...fullName(read("firstName"), read("lastName")),
+          taxCode: read("taxCode"),
           email: read("email"),
           phone: read("phone"),
           specializations: read("specializations"),
@@ -569,9 +589,8 @@ export function InstructorEditor({
       {tab === "Profile" && (
         <form className="dialog-form" onSubmit={save}>
           <div className="form-grid">
-            <Field label="Name">
-              <input name="name" defaultValue={person?.name} required />
-            </Field>
+            <NameFields person={person} />
+            <TaxCodeField value={person?.taxCode} />
             <Field label="Email">
               <input
                 name="email"
@@ -593,7 +612,7 @@ export function InstructorEditor({
           <Checks
             title="Disciplines"
             name="discipline"
-            options={["Ski", "Snowboard"]}
+            options={[...disciplines]}
             checked={person?.disciplines ?? ["Ski"]}
           />
           <Checks

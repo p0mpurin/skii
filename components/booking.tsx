@@ -29,6 +29,11 @@ import {
   minutes,
   paymentInfo,
   sources,
+  nameParts,
+  fullName,
+  sexes,
+  participantId,
+  type Name,
   statuses,
   type BookingInput,
   type Language,
@@ -90,6 +95,81 @@ export function LanguageSelect({
     </select>
   );
 }
+export function NameFields({
+  person,
+  onChange,
+  firstLabel = "First name",
+  lastLabel = "Surname",
+}: {
+  person?: Name;
+  onChange?: (person: Name) => void;
+  firstLabel?: string;
+  lastLabel?: string;
+}) {
+  const { firstName, lastName } = nameParts(person ?? { name: "" });
+  return (
+    <>
+      <Field label={firstLabel}>
+        <input
+          name="firstName"
+          required
+          maxLength={80}
+          autoComplete="given-name"
+          {...(onChange
+            ? {
+                value: firstName,
+                onChange: (event) =>
+                  onChange(fullName(event.target.value, lastName)),
+              }
+            : { defaultValue: firstName })}
+        />
+      </Field>
+      <Field label={lastLabel}>
+        <input
+          name="lastName"
+          required
+          maxLength={79}
+          autoComplete="family-name"
+          {...(onChange
+            ? {
+                value: lastName,
+                onChange: (event) =>
+                  onChange(fullName(firstName, event.target.value)),
+              }
+            : { defaultValue: lastName })}
+        />
+      </Field>
+    </>
+  );
+}
+
+export function TaxCodeField({
+  value,
+  onChange,
+}: {
+  value?: string;
+  onChange?: (value: string) => void;
+}) {
+  return (
+    <Field label="Codice fiscale">
+      <input
+        name="taxCode"
+        maxLength={16}
+        autoCapitalize="characters"
+        spellCheck={false}
+        pattern="[A-Za-z0-9]{16}|[0-9]{11}"
+        placeholder="Optional"
+        {...(onChange
+          ? {
+              value: value ?? "",
+              onChange: (event) => onChange(event.target.value.toUpperCase()),
+            }
+          : { defaultValue: value })}
+      />
+    </Field>
+  );
+}
+
 export function PersonFields({
   person,
   onChange,
@@ -116,12 +196,19 @@ export function PersonFields({
         </Button>
       )}
       <div className="form-grid">
-        <Field label="Full name">
-          <input
-            required
-            value={person.name}
-            onChange={(e) => onChange({ ...person, name: e.target.value })}
-          />
+        <NameFields
+          person={person}
+          onChange={(name) => onChange({ ...person, ...name })}
+        />
+        <Field label="Sex">
+          <select
+            value={person.sex ?? "Not specified"}
+            onChange={(event) =>
+              onChange({ ...person, sex: event.target.value as Person["sex"] })
+            }
+          >
+            {sexes.map(labelOption)}
+          </select>
         </Field>
         <Field label="Age">
           <input
@@ -198,7 +285,7 @@ export function BookingForm({
   const matches = query.trim()
     ? school.customers
         .filter((x) =>
-          (x.name + " " + x.email + " " + x.phone)
+          (x.name + " " + x.email + " " + x.phone + " " + (x.taxCode ?? ""))
             .toLowerCase()
             .includes(query.toLowerCase()),
         )
@@ -344,7 +431,9 @@ export function BookingForm({
                 >
                   <option value="">Assign later</option>
                   {school.instructors
-                    .filter((i) => i.active)
+                    .filter(
+                      (i) => i.active && i.disciplines.includes(p.discipline),
+                    )
                     .map((i) => (
                       <option value={i.id} key={i.id}>
                         {i.name}
@@ -376,7 +465,7 @@ export function BookingForm({
         <div className="lookup">
           <Field label="Find an existing customer">
             <input
-              placeholder="Name, email or phone"
+              placeholder="Name, email, phone or codice fiscale"
               value={query}
               onChange={(e) => setQuery(e.target.value)}
             />
@@ -392,12 +481,20 @@ export function BookingForm({
                     setQuery("");
                     if (!people[0].name && !c)
                       setPeople([
-                        { ...people[0], name: x.name, language: x.language },
+                        {
+                          ...people[0],
+                          name: x.name,
+                          ...nameParts(x),
+                          language: x.language,
+                        },
                       ]);
                   }}
                 >
                   <strong>{x.name}</strong>
-                  <small>{x.email}</small>
+                  <small>
+                    {x.email}
+                    {x.taxCode ? " · " + x.taxCode : ""}
+                  </small>
                 </button>
               ))}
             </div>
@@ -423,15 +520,14 @@ export function BookingForm({
           </div>
         ) : (
           <div className="form-grid">
-            <Field label="Customer name">
-              <input
-                required
-                value={contact.name}
-                onChange={(e) =>
-                  setContact({ ...contact, name: e.target.value })
-                }
-              />
-            </Field>
+            <NameFields
+              person={contact}
+              onChange={(name) => setContact({ ...contact, ...name })}
+            />
+            <TaxCodeField
+              value={contact.taxCode}
+              onChange={(taxCode) => setContact({ ...contact, taxCode })}
+            />
             <Field label="Email">
               <input
                 required
@@ -768,14 +864,29 @@ export function ReservationDrawer({
             >
               <h3>Participants</h3>
               {people.map((person, index) => (
-                <PersonFields
-                  key={index}
-                  person={person}
-                  index={index}
-                  onChange={(p) =>
-                    setPeople(people.map((x, i) => (i === index ? p : x)))
-                  }
-                />
+                <div key={index}>
+                  <PersonFields
+                    person={person}
+                    index={index}
+                    onChange={(p) =>
+                      setPeople(people.map((x, i) => (i === index ? p : x)))
+                    }
+                  />
+                  {r.absences?.some(
+                    (entry) => entry.participantId === participantId(r, index),
+                  ) && (
+                    <p className="notice warning">
+                      {person.name} · Absent in{" "}
+                      {
+                        r.absences.filter(
+                          (entry) =>
+                            entry.participantId === participantId(r, index),
+                        ).length
+                      }{" "}
+                      session(s)
+                    </p>
+                  )}
+                </div>
               ))}
               <Button
                 variant="outline"
