@@ -1,4 +1,5 @@
 "use client";
+import { useUi } from "@/components/app-language";
 import { useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
 import { Button, ErrorText } from "./ui";
@@ -9,6 +10,7 @@ export function CheckoutPending({
   token: string;
   canCancel: boolean;
 }) {
+  const { tr } = useUi();
   const router = useRouter();
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
@@ -25,7 +27,7 @@ export function CheckoutPending({
           location.replace("/checkout-return/" + encodeURIComponent(token))
         }
       >
-        Check payment status
+        {tr("Check payment status")}
       </Button>
       {canCancel && (
         <Button
@@ -49,7 +51,7 @@ export function CheckoutPending({
             }
           }}
         >
-          Release held lesson
+          {tr("Release held lesson")}
         </Button>
       )}
       <ErrorText error={error} />

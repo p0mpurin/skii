@@ -1,4 +1,5 @@
 "use client";
+import { useUi } from "@/components/app-language";
 import { useEffect, useId, useRef, useState, type FormEvent } from "react";
 import { MapPin, Send } from "lucide-react";
 import type { ChatItem } from "@/lib/pilot-model";
@@ -19,6 +20,7 @@ export function ChatThread({
   name: string;
   side: "instructor" | "student";
 }) {
+  const { tr, language } = useUi();
   const mapId = useId();
   const [mapOpen, setMapOpen] = useState(false);
   const [instructorName, setInstructorName] = useState(name);
@@ -99,7 +101,7 @@ export function ChatThread({
       <header className="panel-header">
         <div>
           <h2>{side === "student" ? instructorName : name}</h2>
-          <p>Messages about this reservation</p>
+          <p>{tr("Messages about this reservation")}</p>
         </div>
         {!closed && (
           <Button
@@ -109,7 +111,7 @@ export function ChatThread({
             aria-controls={mapOpen ? mapId : undefined}
             onClick={() => setMapOpen(!mapOpen)}
           >
-            <MapPin size={15} /> Meet-up map
+            <MapPin size={15} /> {tr("Meet-up map")}
           </Button>
         )}
       </header>
@@ -124,7 +126,7 @@ export function ChatThread({
       <div className="thread-items" aria-live="polite">
         {closed ? (
           <p className="thread-empty">
-            This conversation is currently unavailable.
+            {tr("This conversation is currently unavailable.")}
           </p>
         ) : items.length ? (
           items.map((m) => (
@@ -134,28 +136,33 @@ export function ChatThread({
             >
               <p>{m.text}</p>
               <time dateTime={m.at}>
-                {new Intl.DateTimeFormat("en-GB", {
-                  timeZone: "Europe/Rome",
-                  month: "short",
-                  day: "numeric",
-                  hour: "2-digit",
-                  minute: "2-digit",
-                }).format(new Date(m.at))}
+                {new Intl.DateTimeFormat(
+                  language === "en" ? "en-GB" : language,
+                  {
+                    timeZone: "Europe/Rome",
+                    month: "short",
+                    day: "numeric",
+                    hour: "2-digit",
+                    minute: "2-digit",
+                  },
+                ).format(new Date(m.at))}
               </time>
             </div>
           ))
         ) : (
-          <p className="thread-empty">Start the conversation with a message.</p>
+          <p className="thread-empty">
+            {tr("Start the conversation with a message.")}
+          </p>
         )}
       </div>
       {!closed && (
         <form className="thread-compose" onSubmit={send}>
           <label className="sr-only" htmlFor="message-composer">
-            Message
+            {tr("Message")}
           </label>
           <textarea
             id="message-composer"
-            placeholder="Write a message…"
+            placeholder={tr("Write a message…")}
             rows={2}
             maxLength={1600}
             value={text}
@@ -167,7 +174,7 @@ export function ChatThread({
           <Button
             type="submit"
             disabled={busy || !text.trim()}
-            aria-label="Send message"
+            aria-label={tr("Send message")}
           >
             <Send size={16} />
           </Button>

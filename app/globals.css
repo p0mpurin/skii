@@ -415,3 +415,44 @@ kbd {
     animation-duration: 0.01ms !important;
   }
 }
+
+.app-language {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+  color: var(--muted);
+}
+.app-language svg {
+  flex: none;
+}
+.app-language select {
+  width: auto;
+  min-width: 91px;
+  max-width: 120px;
+  height: 34px;
+  padding: 0 5px;
+  background: white;
+  color: var(--ink);
+}
+.auth-language,
+.app-language-page {
+  display: flex;
+  justify-content: flex-end;
+  margin-bottom: 14px;
+}
+.pilot-profile-language {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  align-items: center;
+  gap: 12px;
+}
+@media (max-width: 560px) {
+  .topbar-actions .app-language svg {
+    display: none;
+  }
+  .topbar-actions .app-language select {
+    min-width: 72px;
+  }
+}

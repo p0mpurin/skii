@@ -1,3 +1,5 @@
+import { serverUi } from "@/lib/app-language-server";
+import { LanguagePicker } from "@/components/app-language";
 import { notFound } from "next/navigation";
 import { repository } from "@/lib/repository";
 import { active, allocation } from "@/lib/model";
@@ -7,11 +9,14 @@ import { VoucherView } from "@/components/booking";
 import { GuestBooking } from "@/components/guest-booking";
 
 export const dynamic = "force-dynamic";
-export const metadata = {
-  title: "Booking voucher · SkiOffice",
-  robots: { index: false, follow: false },
-  referrer: "no-referrer" as const,
-};
+export async function generateMetadata() {
+  const { tr } = await serverUi();
+  return {
+    title: tr("Booking voucher · SkiOffice"),
+    robots: { index: false, follow: false },
+    referrer: "no-referrer" as const,
+  };
+}
 
 export default async function VoucherPage({
   params,
@@ -41,6 +46,9 @@ export default async function VoucherPage({
   const voucher = customerVoucher(school, r);
   return (
     <main className="voucher-page">
+      <div className="app-language-page no-print">
+        <LanguagePicker />
+      </div>
       <VoucherView value={voucher} name={school.settings.name} />
       {active(r) && (
         <GuestBooking

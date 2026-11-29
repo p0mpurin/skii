@@ -1,11 +1,15 @@
+import { serverUi } from "@/lib/app-language-server";
 import { redirect } from "next/navigation";
 import { getIdentity } from "@/lib/auth";
 import { demoMode, repository } from "@/lib/repository";
 import { Login } from "@/components/login";
-export const metadata = {
-  title: "Sign in · SkiOffice",
-  robots: { index: false },
-};
+export async function generateMetadata() {
+  const { tr } = await serverUi();
+  return {
+    title: tr("Sign in · SkiOffice"),
+    robots: { index: false },
+  };
+}
 
 export default async function LoginPage({
   searchParams,

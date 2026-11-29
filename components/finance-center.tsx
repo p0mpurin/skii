@@ -1,4 +1,5 @@
 "use client";
+import { useUi } from "@/components/app-language";
 import { useMemo, useState, type FormEvent } from "react";
 import Link from "next/link";
 import {
@@ -55,6 +56,7 @@ export function FinanceCenter({
   mutate: Mutate;
   onOpen: (id: string) => void;
 }) {
+  const { tr, language } = useUi();
   const [tab, setTab] = useState("Payments");
   const [period, setPeriod] = useState("");
   const [search, setSearch] = useState("");
@@ -216,17 +218,21 @@ export function FinanceCenter({
     <>
       <header className="page-heading">
         <div>
-          <h1>Finance</h1>
-          <p>Payments, school allocations and documents for your accountant.</p>
+          <h1>{tr("Finance")}</h1>
+          <p>
+            {tr(
+              "Payments, school allocations and documents for your accountant.",
+            )}
+          </p>
         </div>
         <div className="heading-actions">
           {tab === "Invoices" && (
             <Button onClick={() => setEditing("new")}>
-              <Plus size={17} /> Add invoice record
+              <Plus size={17} /> {tr("Add invoice record")}
             </Button>
           )}
           <Button variant="outline" onClick={exportTable}>
-            <Download size={16} /> Export {tab.toLowerCase()}
+            <Download size={16} /> {tr("Export")} {tab.toLowerCase()}
           </Button>
         </div>
       </header>
@@ -263,24 +269,24 @@ export function FinanceCenter({
               : "Paid by Stripe in this period",
           },
         ].map((m) => (
-          <article key={m.name} className="metric-card">
+          <article key={tr(m.name)} className="metric-card">
             <span className={"tile-icon " + m.color}>
               <m.icon size={17} />
             </span>
-            <p>{m.name}</p>
-            <strong>{euro(m.value)}</strong>
-            <small>{m.detail}</small>
+            <p>{tr(m.name)}</p>
+            <strong>{euro(m.value, language)}</strong>
+            <small>{tr(m.detail)}</small>
           </article>
         ))}
       </div>
       <section className="panel table-panel">
         <header className="panel-header">
           <div>
-            <h2>Finance register</h2>
-            <p>EUR · Europe/Rome</p>
+            <h2>{tr("Finance register")}</h2>
+            <p>{tr("EUR · Europe/Rome")}</p>
           </div>
         </header>
-        <nav className="tabs" aria-label="Finance sections">
+        <nav className="tabs" aria-label={tr("Finance sections")}>
           {["Payments", "Invoices", "Payouts"].map((t) => (
             <button
               className={t === tab ? "selected" : ""}
@@ -291,7 +297,7 @@ export function FinanceCenter({
                 setSearch("");
               }}
             >
-              {t}
+              {tr(t)}
             </button>
           ))}
         </nav>
@@ -299,10 +305,10 @@ export function FinanceCenter({
           <Searchbox
             placeholder={
               tab === "Invoices"
-                ? "Search invoices…"
+                ? tr("Search invoices…")
                 : tab === "Payouts"
-                  ? "Search payouts…"
-                  : "Search payments…"
+                  ? tr("Search payouts…")
+                  : tr("Search payments…")
             }
             value={search}
             onChange={(v) => {
@@ -314,7 +320,7 @@ export function FinanceCenter({
             <CalendarDays size={15} />
             <input
               type="month"
-              aria-label="Reporting month"
+              aria-label={tr("Reporting month")}
               value={period}
               onChange={(e) => {
                 setPeriod(e.target.value);
@@ -324,7 +330,7 @@ export function FinanceCenter({
           </label>
           {period && (
             <Button variant="ghost" size="small" onClick={() => setPeriod("")}>
-              All dates
+              {tr("All dates")}
             </Button>
           )}
         </div>
@@ -334,13 +340,13 @@ export function FinanceCenter({
               <table>
                 <thead>
                   <tr>
-                    <th>Date</th>
-                    <th>Booking</th>
-                    <th>Payment</th>
-                    <th className="align-right">Customer paid</th>
-                    <th className="align-right">Platform fee</th>
-                    <th className="align-right">School share</th>
-                    <th>Document</th>
+                    <th>{tr("Date")}</th>
+                    <th>{tr("Booking")}</th>
+                    <th>{tr("Payment")}</th>
+                    <th className="align-right">{tr("Customer paid")}</th>
+                    <th className="align-right">{tr("Platform fee")}</th>
+                    <th className="align-right">{tr("School share")}</th>
+                    <th>{tr("Document")}</th>
                   </tr>
                 </thead>
                 <tbody>
@@ -348,7 +354,9 @@ export function FinanceCenter({
                     const r = reservations.get(p.reservationId);
                     return (
                       <tr key={p.id}>
-                        <td>{formatDay(p.businessDate)}</td>
+                        <td>
+                          {formatDay(p.businessDate, undefined, language)}
+                        </td>
                         <td>
                           <button
                             className="text-link"
@@ -359,18 +367,18 @@ export function FinanceCenter({
                           <small>{readCustomer(p.reservationId)}</small>
                         </td>
                         <td>
-                          {p.kind}
-                          <small>{p.method}</small>
+                          {tr(p.kind)}
+                          <small>{tr(p.method)}</small>
                         </td>
                         <td className="align-right">
-                          {euro(p.allocation?.gross ?? p.cents)}
+                          {euro(p.allocation?.gross ?? p.cents, language)}
                         </td>
                         <td className="align-right">
-                          {euro(p.allocation?.fee ?? 0)}
+                          {euro(p.allocation?.fee ?? 0, language)}
                         </td>
                         <td className="align-right">
                           <strong>
-                            {euro(p.allocation?.school ?? p.cents)}
+                            {euro(p.allocation?.school ?? p.cents, language)}
                           </strong>
                         </td>
                         <td>
@@ -379,7 +387,7 @@ export function FinanceCenter({
                               className="finance-document"
                               href={"/receipt/" + encodeURIComponent(r.voucher)}
                             >
-                              <FileText size={14} /> Receipt{" "}
+                              <FileText size={14} /> {tr("Receipt")}{" "}
                               <ArrowUpRight size={12} />
                             </Link>
                           )}
@@ -391,28 +399,29 @@ export function FinanceCenter({
               </table>
             </div>
           ) : (
-            <Empty title="No payments match these filters" />
+            <Empty title={tr("No payments match these filters")} />
           ))}
         {tab === "Invoices" && (
           <>
             <div className="finance-note">
-              <FileText size={16} /> Track invoices issued through your fiscal
-              provider. Attach the official document link and SdI reference for
-              reconciliation.
+              <FileText size={16} />{" "}
+              {tr(
+                "Track invoices issued through your fiscal provider. Attach the official document link and SdI reference for reconciliation.",
+              )}
             </div>
             {length ? (
               <div className="table-scroll">
                 <table>
                   <thead>
                     <tr>
-                      <th>Invoice</th>
-                      <th>Issued</th>
-                      <th>Customer</th>
-                      <th>SdI reference</th>
-                      <th>Status</th>
-                      <th className="align-right">VAT</th>
-                      <th className="align-right">Total</th>
-                      <th>Document</th>
+                      <th>{tr("Invoice")}</th>
+                      <th>{tr("Issued")}</th>
+                      <th>{tr("Customer")}</th>
+                      <th>{tr("SdI reference")}</th>
+                      <th>{tr("Status")}</th>
+                      <th className="align-right">{tr("VAT")}</th>
+                      <th className="align-right">{tr("Total")}</th>
+                      <th>{tr("Document")}</th>
                     </tr>
                   </thead>
                   <tbody>
@@ -427,15 +436,15 @@ export function FinanceCenter({
                           </button>
                           <small>{i.reservationId}</small>
                         </td>
-                        <td>{formatDay(i.date)}</td>
+                        <td>{formatDay(i.date, undefined, language)}</td>
                         <td>{i.customer}</td>
                         <td>{i.sdi || "—"}</td>
                         <td>
                           <Badge value={i.status} />
                         </td>
-                        <td className="align-right">{euro(i.tax)}</td>
+                        <td className="align-right">{euro(i.tax, language)}</td>
                         <td className="align-right">
-                          <strong>{euro(i.total)}</strong>
+                          <strong>{euro(i.total, language)}</strong>
                         </td>
                         <td>
                           {i.documentUrl ? (
@@ -445,7 +454,7 @@ export function FinanceCenter({
                               target="_blank"
                               rel="noreferrer"
                             >
-                              Open <ArrowUpRight size={13} />
+                              {tr("Open")} <ArrowUpRight size={13} />
                             </a>
                           ) : (
                             "—"
@@ -457,9 +466,10 @@ export function FinanceCenter({
                 </table>
               </div>
             ) : (
-              <Empty title="No invoices in this view">
-                Add an invoice record to keep its document, tax amount and
-                status together.
+              <Empty title={tr("No invoices in this view")}>
+                {tr(
+                  "Add an invoice record to keep its document, tax amount and status together.",
+                )}
               </Empty>
             )}
           </>
@@ -470,16 +480,16 @@ export function FinanceCenter({
               <table>
                 <thead>
                   <tr>
-                    <th>Expected arrival</th>
-                    <th>Stripe payout</th>
-                    <th>Status</th>
-                    <th className="align-right">Amount</th>
+                    <th>{tr("Expected arrival")}</th>
+                    <th>{tr("Stripe payout")}</th>
+                    <th>{tr("Status")}</th>
+                    <th className="align-right">{tr("Amount")}</th>
                   </tr>
                 </thead>
                 <tbody>
                   {payouts.slice(start, end).map((p) => (
                     <tr key={p.id}>
-                      <td>{formatDay(p.arrival)}</td>
+                      <td>{formatDay(p.arrival, undefined, language)}</td>
                       <td>{p.id}</td>
                       <td>
                         <Badge
@@ -488,10 +498,13 @@ export function FinanceCenter({
                       </td>
                       <td className="align-right">
                         <strong>
-                          {new Intl.NumberFormat("en-IE", {
-                            style: "currency",
-                            currency: p.currency,
-                          }).format(p.amount / 100)}
+                          {new Intl.NumberFormat(
+                            language === "en" ? "en-IE" : language,
+                            {
+                              style: "currency",
+                              currency: p.currency,
+                            },
+                          ).format(p.amount / 100)}
                         </strong>
                       </td>
                     </tr>
@@ -500,9 +513,10 @@ export function FinanceCenter({
               </table>
             </div>
           ) : (
-            <Empty title="No bank payouts recorded">
-              Payouts appear here when Stripe sends updates for the school’s
-              connected account.
+            <Empty title={tr("No bank payouts recorded")}>
+              {tr(
+                "Payouts appear here when Stripe sends updates for the school’s connected account.",
+              )}
             </Empty>
           ))}
         {length > 0 && (
@@ -535,6 +549,7 @@ function InvoiceEditor({
   mutate: Mutate;
   onClose: () => void;
 }) {
+  const { tr } = useUi();
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
   const [recipient, setRecipient] = useState(value?.customer ?? "");
@@ -583,16 +598,20 @@ function InvoiceEditor({
   return (
     <Dialog
       onClose={onClose}
-      title={value ? "Invoice " + value.number : "Add invoice record"}
-      subtitle="Record an invoice issued through your fiscal provider."
+      title={
+        value
+          ? tr("Invoice {number}", { number: value.number })
+          : tr("Add invoice record")
+      }
+      subtitle={tr("Record an invoice issued through your fiscal provider.")}
       drawer
     >
       <form className="dialog-form" onSubmit={save}>
         <div className="form-grid">
-          <Field label="Invoice number">
+          <Field label={tr("Invoice number")}>
             <input name="number" required defaultValue={value?.number} />
           </Field>
-          <Field label="Issue date">
+          <Field label={tr("Issue date")}>
             <input
               type="date"
               name="date"
@@ -601,7 +620,7 @@ function InvoiceEditor({
             />
           </Field>
           {recipients.length > 0 && (
-            <Field label="Use saved billing details" wide>
+            <Field label={tr("Use saved billing details")} wide>
               <select
                 defaultValue=""
                 onChange={(event) => {
@@ -614,7 +633,9 @@ function InvoiceEditor({
                   }
                 }}
               >
-                <option value="">Select a customer or instructor</option>
+                <option value="">
+                  {tr("Select a customer or instructor")}
+                </option>
                 {recipients.map((person) => (
                   <option key={person.key} value={person.key}>
                     {person.name} · {person.taxCode}
@@ -623,7 +644,7 @@ function InvoiceEditor({
               </select>
             </Field>
           )}
-          <Field label="Customer or business">
+          <Field label={tr("Customer or business")}>
             <input
               name="customer"
               required
@@ -632,10 +653,10 @@ function InvoiceEditor({
             />
           </Field>
           <TaxCodeField value={taxCode} onChange={setTaxCode} />
-          <Field label="Booking reference (optional)">
+          <Field label={tr("Booking reference (optional)")}>
             <input name="booking" defaultValue={value?.reservationId} />
           </Field>
-          <Field label="Invoice total (€)">
+          <Field label={tr("Invoice total (€)")}>
             <input
               name="total"
               type="number"
@@ -645,7 +666,7 @@ function InvoiceEditor({
               defaultValue={value ? value.total / 100 : ""}
             />
           </Field>
-          <Field label="VAT amount (€)">
+          <Field label={tr("VAT amount (€)")}>
             <input
               name="tax"
               type="number"
@@ -655,22 +676,22 @@ function InvoiceEditor({
               defaultValue={value ? value.tax / 100 : 0}
             />
           </Field>
-          <Field label="SdI reference">
+          <Field label={tr("SdI reference")}>
             <input name="sdi" defaultValue={value?.sdi} />
           </Field>
-          <Field label="Invoice status">
+          <Field label={tr("Invoice status")}>
             <select name="status" defaultValue={value?.status ?? "Draft"}>
               {["Draft", "Sent", "Accepted", "Rejected"].map(labelOption)}
             </select>
           </Field>
-          <Field label="Official document URL (HTTPS)" wide>
+          <Field label={tr("Official document URL (HTTPS)")} wide>
             <input name="url" type="url" defaultValue={value?.documentUrl} />
           </Field>
         </div>
         <ErrorText error={error} />
         <footer className="dialog-actions">
           <Button type="submit" disabled={busy}>
-            {busy ? "Saving…" : "Save invoice record"}
+            {busy ? tr("Saving…") : tr("Save invoice record")}
           </Button>
         </footer>
       </form>

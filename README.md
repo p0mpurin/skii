@@ -17,6 +17,10 @@ npm run dev
 
 The demo uses persistent local JSON, simulated payments, and an email outbox. Choose a demo profile on the sign-in screen. Demo access is for fictional data. Legacy reservations and partial payments are preserved. New online bookings charge the full total, and front-desk bookings document the full amount collected by the school.
 
+## Interface language
+
+Choose English, Italiano, or Deutsch on sign-in, in the office header or Settings, in the Ski Pilot profile, or on a guest page. The choice is saved in that browser and follows you between the apps. School-authored lesson names, notes, and messages keep their original wording.
+
 ## Booking and operations
 
 1. Filter by lesson type, age, level and preferred language. Pick an available slot or group, enter participants and pay the full total. The checkout shows the lesson price and the online booking fee separately.

@@ -1,4 +1,5 @@
 "use client";
+import { useUi } from "@/components/app-language";
 import { useState, type FormEvent } from "react";
 import {
   CalendarDays,
@@ -81,6 +82,7 @@ export function LanguageSelect({
   onChange: (v: Language) => void;
   "aria-labelledby"?: string;
 }) {
+  const { tr } = useUi();
   return (
     <select
       aria-labelledby={labelledBy}
@@ -89,7 +91,7 @@ export function LanguageSelect({
     >
       {languages.map((l) => (
         <option key={l} value={l}>
-          {languageNames[l]}
+          {tr(languageNames[l])}
         </option>
       ))}
     </select>
@@ -150,15 +152,16 @@ export function TaxCodeField({
   value?: string;
   onChange?: (value: string) => void;
 }) {
+  const { tr } = useUi();
   return (
-    <Field label="Codice fiscale">
+    <Field label={tr("Codice fiscale")}>
       <input
         name="taxCode"
         maxLength={16}
         autoCapitalize="characters"
         spellCheck={false}
         pattern="[A-Za-z0-9]{16}|[0-9]{11}"
-        placeholder="Optional"
+        placeholder={tr("Optional")}
         {...(onChange
           ? {
               value: value ?? "",
@@ -181,15 +184,18 @@ export function PersonFields({
   onRemove?: () => void;
   index: number;
 }) {
+  const { tr } = useUi();
   return (
     <fieldset className="person-fields">
-      <legend>Participant {index + 1}</legend>
+      <legend>
+        {tr("Participant")} {index + 1}
+      </legend>
       {onRemove && (
         <Button
           className="person-remove"
           variant="ghost"
           size="icon"
-          aria-label="Remove participant"
+          aria-label={tr("Remove participant")}
           onClick={onRemove}
         >
           <X size={15} />
@@ -200,7 +206,7 @@ export function PersonFields({
           person={person}
           onChange={(name) => onChange({ ...person, ...name })}
         />
-        <Field label="Sex">
+        <Field label={tr("Sex")}>
           <select
             value={person.sex ?? "Not specified"}
             onChange={(event) =>
@@ -210,7 +216,7 @@ export function PersonFields({
             {sexes.map(labelOption)}
           </select>
         </Field>
-        <Field label="Age">
+        <Field label={tr("Age")}>
           <input
             required
             type="number"
@@ -222,7 +228,7 @@ export function PersonFields({
             }
           />
         </Field>
-        <Field label="Skill level">
+        <Field label={tr("Skill level")}>
           <select
             value={person.level}
             onChange={(e) =>
@@ -232,7 +238,7 @@ export function PersonFields({
             {levels.map(labelOption)}
           </select>
         </Field>
-        <Field label="Preferred language">
+        <Field label={tr("Preferred language")}>
           <LanguageSelect
             value={person.language}
             onChange={(language) => onChange({ ...person, language })}
@@ -255,6 +261,7 @@ export function BookingForm({
   mutate: Mutate;
   onSaved: (id: string) => void;
 }) {
+  const { tr, language } = useUi();
   const instructor = school.instructors.find(
     (i) => i.id === draft.instructorId,
   );
@@ -328,15 +335,15 @@ export function BookingForm({
   }
   return (
     <Dialog
-      title="New reservation"
-      subtitle="Add a lesson or group booking to the school calendar."
+      title={tr("New reservation")}
+      subtitle={tr("Add a lesson or group booking to the school calendar.")}
       onClose={onClose}
       drawer
     >
       <form className="dialog-form" onSubmit={save}>
-        <h3>Lesson details</h3>
+        <h3>{tr("Lesson details")}</h3>
         <div className="form-grid">
-          <Field label="Lesson or course" wide>
+          <Field label={tr("Lesson or course")} wide>
             <select
               value={option}
               onChange={(e) => {
@@ -354,14 +361,14 @@ export function BookingForm({
                 }
               }}
             >
-              <optgroup label="Private lessons">
+              <optgroup label={tr("Private lessons")}>
                 {school.products.map((p) => (
                   <option key={p.id} value={p.id}>
                     {p.name}
                   </option>
                 ))}
               </optgroup>
-              <optgroup label="Group courses">
+              <optgroup label={tr("Group courses")}>
                 {school.courses
                   .filter((c) => c.published)
                   .map((c) => (
@@ -370,7 +377,7 @@ export function BookingForm({
                       value={c.id}
                       disabled={groupSeats(school, c) === 0}
                     >
-                      {c.name} · {groupSeats(school, c)} seats
+                      {c.name} · {groupSeats(school, c)} {tr("seats")}
                     </option>
                   ))}
               </optgroup>
@@ -378,12 +385,13 @@ export function BookingForm({
           </Field>
           {c ? (
             <p className="field-wide muted">
-              {formatDay(c.sessions[0].date)} · {clock(c.sessions[0].start)} ·{" "}
-              {c.sessions.length} sessions
+              {formatDay(c.sessions[0].date, undefined, language)} ·{" "}
+              {clock(c.sessions[0].start)} · {c.sessions.length}{" "}
+              {tr("sessions")}
             </p>
           ) : (
             <>
-              <Field label="Date">
+              <Field label={tr("Date")}>
                 <input
                   required
                   type="date"
@@ -391,7 +399,7 @@ export function BookingForm({
                   onChange={(e) => setDate(e.target.value)}
                 />
               </Field>
-              <Field label="Start time">
+              <Field label={tr("Start time")}>
                 <input
                   name="start"
                   required
@@ -400,19 +408,19 @@ export function BookingForm({
                   defaultValue={clock(draft.start ?? 540)}
                 />
               </Field>
-              <Field label="Duration">
+              <Field label={tr("Duration")}>
                 <select
                   value={duration}
                   onChange={(e) => setDuration(Number(e.target.value))}
                 >
                   {p.durations.map((d) => (
                     <option value={d} key={d}>
-                      {d} min
+                      {d} {tr("min")}
                     </option>
                   ))}
                 </select>
               </Field>
-              <Field label="Location">
+              <Field label={tr("Location")}>
                 <select
                   name="location"
                   defaultValue={draft.locationId ?? instructor?.locations[0]}
@@ -424,12 +432,12 @@ export function BookingForm({
                   ))}
                 </select>
               </Field>
-              <Field label="Instructor">
+              <Field label={tr("Instructor")}>
                 <select
                   name="instructor"
                   defaultValue={draft.instructorId ?? ""}
                 >
-                  <option value="">Assign later</option>
+                  <option value="">{tr("Assign later")}</option>
                   {school.instructors
                     .filter(
                       (i) => i.active && i.disciplines.includes(p.discipline),
@@ -441,19 +449,19 @@ export function BookingForm({
                     ))}
                 </select>
               </Field>
-              <Field label="Required language">
+              <Field label={tr("Required language")}>
                 <select name="requiredLanguage">
-                  <option value="">Any language</option>
+                  <option value="">{tr("Any language")}</option>
                   {languages.map((l) => (
                     <option key={l} value={l}>
-                      {languageNames[l]}
+                      {tr(languageNames[l])}
                     </option>
                   ))}
                 </select>
               </Field>
             </>
           )}
-          <Field label="Booking source" wide>
+          <Field label={tr("Booking source")} wide>
             <select name="source" defaultValue="Telephone">
               {sources
                 .filter((x) => x !== "Online storefront")
@@ -461,11 +469,11 @@ export function BookingForm({
             </select>
           </Field>
         </div>
-        <h3>Paying customer</h3>
+        <h3>{tr("Paying customer")}</h3>
         <div className="lookup">
-          <Field label="Find an existing customer">
+          <Field label={tr("Find an existing customer")}>
             <input
-              placeholder="Name, email, phone or codice fiscale"
+              placeholder={tr("Name, email, phone or codice fiscale")}
               value={query}
               onChange={(e) => setQuery(e.target.value)}
             />
@@ -510,7 +518,7 @@ export function BookingForm({
             <Button
               variant="ghost"
               size="icon"
-              aria-label="Change customer"
+              aria-label={tr("Change customer")}
               onClick={() =>
                 setContact({ name: "", email: "", phone: "", language: "en" })
               }
@@ -528,7 +536,7 @@ export function BookingForm({
               value={contact.taxCode}
               onChange={(taxCode) => setContact({ ...contact, taxCode })}
             />
-            <Field label="Email">
+            <Field label={tr("Email")}>
               <input
                 required
                 type="email"
@@ -538,7 +546,7 @@ export function BookingForm({
                 }
               />
             </Field>
-            <Field label="Phone">
+            <Field label={tr("Phone")}>
               <input
                 value={contact.phone}
                 onChange={(e) =>
@@ -546,7 +554,7 @@ export function BookingForm({
                 }
               />
             </Field>
-            <Field label="Contact language">
+            <Field label={tr("Contact language")}>
               <LanguageSelect
                 value={contact.language}
                 onChange={(language) => setContact({ ...contact, language })}
@@ -555,7 +563,7 @@ export function BookingForm({
           </div>
         )}
         <div className="inline-heading">
-          <h3>Participants</h3>
+          <h3>{tr("Participants")}</h3>
           <Button
             variant="outline"
             size="small"
@@ -570,7 +578,7 @@ export function BookingForm({
               ])
             }
           >
-            <Plus size={14} /> Add participant
+            <Plus size={14} /> {tr("Add participant")}
           </Button>
         </div>
         {people.map((person, index) => (
@@ -588,23 +596,26 @@ export function BookingForm({
             }
           />
         ))}
-        <Field label="Full payment collected" wide>
+        <Field label={tr("Full payment collected")} wide>
           <select name="deskPayment" required defaultValue="">
-            <option value="">Choose how the customer paid</option>
+            <option value="">{tr("Choose how the customer paid")}</option>
             {["Card", "Cash", "Bank transfer"].map(labelOption)}
           </select>
         </Field>
-        <Field label="Internal notes">
+        <Field label={tr("Internal notes")}>
           <textarea name="notes" rows={2} />
         </Field>
         <ErrorText error={error} />
         <footer className="dialog-actions">
           <div>
-            <small>Booking total</small>
-            <strong>{euro(Number.isFinite(total) ? total : 0)}</strong>
+            <small>{tr("Booking total")}</small>
+            <strong>
+              {euro(Number.isFinite(total) ? total : 0, language)}
+            </strong>
           </div>
           <Button type="submit" disabled={busy}>
-            {busy ? "Saving…" : "Create reservation"} <ChevronRight size={16} />
+            {busy ? tr("Saving…") : tr("Create reservation")}{" "}
+            <ChevronRight size={16} />
           </Button>
         </footer>
       </form>
@@ -620,6 +631,7 @@ export function VoucherView({
   name: string;
   onBack?: () => void;
 }) {
+  const { tr, language } = useUi();
   return (
     <article className="voucher sheet-print">
       <div className="voucher-top">
@@ -629,8 +641,8 @@ export function VoucherView({
         <div>
           <h2>
             {value.reservation.status === "Pending"
-              ? "Reservation received"
-              : "Booking voucher"}
+              ? tr("Reservation received")
+              : tr("Booking voucher")}
           </h2>
           <p>
             {name} · {value.id}
@@ -652,7 +664,7 @@ export function VoucherView({
               {value.sessions
                 .map(
                   (s) =>
-                    formatDay(s.date) +
+                    formatDay(s.date, undefined, language) +
                     " · " +
                     clock(s.start) +
                     "–" +
@@ -660,18 +672,21 @@ export function VoucherView({
                 )
                 .join(" / ")}
             </strong>
-            <small>Europe/Rome</small>
+            <small>{tr("Europe/Rome")}</small>
           </div>
         </span>
         <span>
           <Wallet size={18} />
           <div>
             <strong>
-              {euro(value.grossPaid ?? value.paid)} paid
+              {euro(value.grossPaid ?? value.paid, language)} {tr("paid")}
               {value.reservation.total > value.paid &&
-                " · " + euro(value.reservation.total - value.paid) + " due"}
+                " · " +
+                  euro(value.reservation.total - value.paid, language) +
+                  " " +
+                  tr("due")}
             </strong>
-            <small>{value.paymentStatus}</small>
+            <small>{tr(value.paymentStatus)}</small>
           </div>
         </span>
         <span>
@@ -686,9 +701,9 @@ export function VoucherView({
                     " (" +
                     p.age +
                     ", " +
-                    p.level +
+                    tr(p.level) +
                     ", " +
-                    languageNames[p.language] +
+                    tr(languageNames[p.language]) +
                     ")",
                 )
                 .join(" · ")}
@@ -698,7 +713,7 @@ export function VoucherView({
       </div>
       <div className="voucher-actions no-print">
         <Button onClick={() => window.print()}>
-          <Printer size={16} /> Print / save PDF
+          <Printer size={16} /> {tr("Print / save PDF")}
         </Button>
         <Button asChild variant="outline">
           <a
@@ -706,7 +721,7 @@ export function VoucherView({
             target="_blank"
             rel="noreferrer"
           >
-            <ExternalLink size={15} /> Open voucher
+            <ExternalLink size={15} /> {tr("Open voucher")}
           </a>
         </Button>
         {value.receiptAvailable && (
@@ -716,13 +731,13 @@ export function VoucherView({
               target="_blank"
               rel="noreferrer"
             >
-              <ExternalLink size={15} /> Payment receipt
+              <ExternalLink size={15} /> {tr("Payment receipt")}
             </a>
           </Button>
         )}
         {onBack && (
           <Button variant="ghost" onClick={onBack}>
-            Back to lessons
+            {tr("Back to lessons")}
           </Button>
         )}
       </div>
@@ -742,6 +757,7 @@ export function ReservationDrawer({
   onClose: () => void;
   onCourse: (id: string) => void;
 }) {
+  const { tr, language } = useUi();
   const [tab, setTab] = useState(
     !allocation(school, r) && active(r) ? "Assignment" : "Details",
   );
@@ -789,8 +805,8 @@ export function ReservationDrawer({
   }
   return (
     <Dialog
-      title={r.id + " · " + (c?.name ?? "Guest")}
-      subtitle={lessonName(school, r) + " · " + r.source}
+      title={r.id + " · " + (c?.name ?? tr("Guest"))}
+      subtitle={tr(lessonName(school, r)) + " · " + tr(r.source)}
       onClose={onClose}
       drawer
     >
@@ -799,11 +815,12 @@ export function ReservationDrawer({
         <Badge value={pay.status} />
         <span>
           <CalendarDays size={14} />
-          {formatDay(r.date)} · {clock(r.start)}–{clock(r.start + r.duration)}
+          {formatDay(r.date, undefined, language)} · {clock(r.start)}–
+          {clock(r.start + r.duration)}
         </span>
-        <strong>{euro(r.total)}</strong>
+        <strong>{euro(r.total, language)}</strong>
       </div>
-      <nav className="tabs" aria-label="Reservation details">
+      <nav className="tabs" aria-label={tr("Reservation details")}>
         {["Details", "Assignment", "Payments", "Voucher", "Activity"].map(
           (t) => (
             <button
@@ -814,7 +831,7 @@ export function ReservationDrawer({
                 setError("");
               }}
             >
-              {t}
+              {tr(t)}
             </button>
           ),
         )}
@@ -826,18 +843,18 @@ export function ReservationDrawer({
             {issue && (
               <div className="notice warning">
                 <TriangleAlert size={16} />
-                <span>{issue}</span>
+                <span>{tr(issue)}</span>
                 <Button
                   size="small"
                   variant="outline"
                   onClick={() => setTab("Assignment")}
                 >
-                  Review assignment
+                  {tr("Review assignment")}
                 </Button>
               </div>
             )}
             <div className="form-grid">
-              <Field label="Reservation status">
+              <Field label={tr("Reservation status")}>
                 <select
                   value={r.status}
                   disabled={busy}
@@ -852,7 +869,7 @@ export function ReservationDrawer({
                   {statuses.map(labelOption)}
                 </select>
               </Field>
-              <Field label="Paying customer">
+              <Field label={tr("Paying customer")}>
                 <input readOnly value={c?.email ?? ""} />
               </Field>
             </div>
@@ -862,7 +879,7 @@ export function ReservationDrawer({
                 void run({ type: "participants", id: r.id, people });
               }}
             >
-              <h3>Participants</h3>
+              <h3>{tr("Participants")}</h3>
               {people.map((person, index) => (
                 <div key={index}>
                   <PersonFields
@@ -876,14 +893,14 @@ export function ReservationDrawer({
                     (entry) => entry.participantId === participantId(r, index),
                   ) && (
                     <p className="notice warning">
-                      {person.name} · Absent in{" "}
+                      {person.name} {tr("· Absent in")}{" "}
                       {
                         r.absences.filter(
                           (entry) =>
                             entry.participantId === participantId(r, index),
                         ).length
                       }{" "}
-                      session(s)
+                      {tr("session(s)")}
                     </p>
                   )}
                 </div>
@@ -894,7 +911,7 @@ export function ReservationDrawer({
                 type="submit"
                 disabled={busy}
               >
-                Save participants
+                {tr("Save participants")}
               </Button>
             </form>
             {course && (
@@ -912,11 +929,11 @@ export function ReservationDrawer({
                   }).then(() => setPeople(r.participants));
                 }}
               >
-                <h3>Move group enrollment</h3>
+                <h3>{tr("Move group enrollment")}</h3>
                 <div className="form-grid">
-                  <Field label="Destination course">
+                  <Field label={tr("Destination course")}>
                     <select name="destination" required>
-                      <option value="">Choose course</option>
+                      <option value="">{tr("Choose course")}</option>
                       {school.courses
                         .filter(
                           (c) =>
@@ -928,14 +945,14 @@ export function ReservationDrawer({
                         )
                         .map((c) => (
                           <option key={c.id} value={c.id}>
-                            {c.name} ({groupSeats(school, c)} seats)
+                            {c.name} ({groupSeats(school, c)} {tr("seats)")}
                           </option>
                         ))}
                     </select>
                   </Field>
-                  <Field label="Who to move">
+                  <Field label={tr("Who to move")}>
                     <select name="person">
-                      <option value="">Entire reservation</option>
+                      <option value="">{tr("Entire reservation")}</option>
                       {r.participants.map((p, i) => (
                         <option key={i} value={i}>
                           {p.name}
@@ -950,7 +967,7 @@ export function ReservationDrawer({
                   type="submit"
                   disabled={busy}
                 >
-                  Move participants
+                  {tr("Move participants")}
                 </Button>
               </form>
             )}
@@ -968,8 +985,10 @@ export function ReservationDrawer({
               {active(r) && (
                 <div className="notice booking-request">
                   <div>
-                    <strong>Missing booking details?</strong>
-                    <small>Send a secure link to the paying customer.</small>
+                    <strong>{tr("Missing booking details?")}</strong>
+                    <small>
+                      {tr("Send a secure link to the paying customer.")}
+                    </small>
                   </div>
                   <Button
                     variant="outline"
@@ -985,11 +1004,11 @@ export function ReservationDrawer({
                       })
                     }
                   >
-                    Request information
+                    {tr("Request information")}
                   </Button>
                 </div>
               )}
-              <Field label="Internal notes">
+              <Field label={tr("Internal notes")}>
                 <textarea name="notes" rows={3} defaultValue={r.notes} />
               </Field>
               <Button
@@ -998,7 +1017,7 @@ export function ReservationDrawer({
                 type="submit"
                 disabled={busy}
               >
-                Save notes
+                {tr("Save notes")}
               </Button>
             </form>
           </>
@@ -1008,12 +1027,12 @@ export function ReservationDrawer({
             {issue && (
               <div className="notice warning">
                 <TriangleAlert size={16} />
-                {issue}
+                {tr(issue)}
               </div>
             )}
             {course ? (
               <Button variant="outline" onClick={() => onCourse(course.id)}>
-                Open course sessions <ChevronRight size={15} />
+                {tr("Open course sessions")} <ChevronRight size={15} />
               </Button>
             ) : (
               <form
@@ -1024,7 +1043,7 @@ export function ReservationDrawer({
                 }}
               >
                 <div className="form-grid">
-                  <Field label="Date">
+                  <Field label={tr("Date")}>
                     <input
                       type="date"
                       required
@@ -1032,7 +1051,7 @@ export function ReservationDrawer({
                       onChange={(e) => setDate(e.target.value)}
                     />
                   </Field>
-                  <Field label="Start">
+                  <Field label={tr("Start")}>
                     <input
                       type="time"
                       step={900}
@@ -1041,7 +1060,7 @@ export function ReservationDrawer({
                       onChange={(e) => setStart(minutes(e.target.value))}
                     />
                   </Field>
-                  <Field label="Duration (minutes)">
+                  <Field label={tr("Duration (minutes)")}>
                     <input
                       required
                       type="number"
@@ -1052,12 +1071,12 @@ export function ReservationDrawer({
                       onChange={(e) => setDuration(Number(e.target.value))}
                     />
                   </Field>
-                  <Field label="Instructor">
+                  <Field label={tr("Instructor")}>
                     <select
                       value={instructor}
                       onChange={(e) => setInstructor(e.target.value)}
                     >
-                      <option value="">Unassigned</option>
+                      <option value="">{tr("Unassigned")}</option>
                       {school.instructors
                         .filter((i) => i.active || i.id === instructor)
                         .map((i) => (
@@ -1065,7 +1084,7 @@ export function ReservationDrawer({
                             {i.name}
                             {matching.some((m) => m.instructor.id === i.id)
                               ? ""
-                              : " · conflict"}
+                              : tr(" · conflict")}
                           </option>
                         ))}
                     </select>
@@ -1076,20 +1095,21 @@ export function ReservationDrawer({
                   variant="outline"
                   disabled={busy || !active(r) || r.status === "Completed"}
                 >
-                  Save schedule
+                  {tr("Save schedule")}
                 </Button>
               </form>
             )}
             <h3 className="sparkle-title">
-              <Sparkles size={17} /> Smart assignment
+              <Sparkles size={17} /> {tr("Smart assignment")}
             </h3>
             <p className="muted">
-              Top matches based on availability, qualifications and customer
-              preferences.
+              {tr(
+                "Top matches based on availability, qualifications and customer preferences.",
+              )}
             </p>
             {matching.length === 0 ? (
               <p className="notice warning">
-                No eligible instructor for this schedule.
+                {tr("No eligible instructor for this schedule.")}
               </p>
             ) : (
               matching
@@ -1100,14 +1120,17 @@ export function ReservationDrawer({
                     <div>
                       <strong>
                         {instructor.name}
-                        {n === 0 && <span className="rank">Top match</span>}
+                        {n === 0 && (
+                          <span className="rank">{tr("Top match")}</span>
+                        )}
                       </strong>
                       <small>
-                        {reasons.join(" · ") || "Meets all requirements"}
+                        {reasons.map((reason) => tr(reason)).join(" · ") ||
+                          tr("Meets all requirements")}
                       </small>
                       <small>
-                        <Clock3 size={12} /> {load / 60}h assigned · Score{" "}
-                        {score}
+                        <Clock3 size={12} /> {load / 60}
+                        {tr("h assigned · Score")} {score}
                       </small>
                     </div>
                     <Button
@@ -1116,7 +1139,7 @@ export function ReservationDrawer({
                       disabled={busy || !active(r) || r.status === "Completed"}
                       onClick={() => choose(instructor.id)}
                     >
-                      Assign
+                      {tr("Assign")}
                     </Button>
                   </div>
                 ))
@@ -1127,16 +1150,16 @@ export function ReservationDrawer({
           <>
             <div className="payment-totals">
               <div>
-                <small>Total</small>
-                <strong>{euro(r.total)}</strong>
+                <small>{tr("Total")}</small>
+                <strong>{euro(r.total, language)}</strong>
               </div>
               <div>
-                <small>Paid</small>
-                <strong>{euro(pay.paid)}</strong>
+                <small>{tr("Paid")}</small>
+                <strong>{euro(pay.paid, language)}</strong>
               </div>
               <div>
-                <small>Due</small>
-                <strong>{euro(pay.due)}</strong>
+                <small>{tr("Due")}</small>
+                <strong>{euro(pay.due, language)}</strong>
               </div>
             </div>
             <form
@@ -1158,12 +1181,12 @@ export function ReservationDrawer({
               }}
             >
               <div className="form-grid">
-                <Field label="Transaction">
+                <Field label={tr("Transaction")}>
                   <select name="kind">
                     {["Payment", "Refund"].map(labelOption)}
                   </select>
                 </Field>
-                <Field label="Amount (€)">
+                <Field label={tr("Amount (€)")}>
                   <input
                     name="amount"
                     key={pay.due}
@@ -1174,7 +1197,7 @@ export function ReservationDrawer({
                     defaultValue={pay.due ? pay.due / 100 : ""}
                   />
                 </Field>
-                <Field label="Payment method" wide>
+                <Field label={tr("Payment method")} wide>
                   <select name="method">
                     {["Card", "Cash", "Bank transfer", "Simulated card"].map(
                       labelOption,
@@ -1183,21 +1206,21 @@ export function ReservationDrawer({
                 </Field>
               </div>
               <Button type="submit" disabled={busy}>
-                Record transaction
+                {tr("Record transaction")}
               </Button>
             </form>
-            <h3>Transaction history</h3>
+            <h3>{tr("Transaction history")}</h3>
             {pay.entries.length ? (
               pay.entries.map((p) => (
                 <div className="mini-row" key={p.id}>
                   <span>
-                    {p.kind} · {p.method}
+                    {tr(p.kind)} · {tr(p.method)}
                   </span>
-                  <strong>{euro(p.cents)}</strong>
+                  <strong>{euro(p.cents, language)}</strong>
                 </div>
               ))
             ) : (
-              <p className="muted">No transactions yet.</p>
+              <p className="muted">{tr("No transactions yet.")}</p>
             )}
           </>
         )}
@@ -1211,15 +1234,18 @@ export function ReservationDrawer({
               .map((a) => (
                 <div className="mini-row" key={a.id}>
                   <span>
-                    <strong>{a.title}</strong>
+                    <strong>{tr(a.title)}</strong>
                     <small>{a.detail}</small>
                   </span>
-                  <time>{formatDay(a.at.slice(0, 10))}</time>
+                  <time>
+                    {formatDay(a.at.slice(0, 10), undefined, language)}
+                  </time>
                 </div>
               ))}
             {!school.activity.some((a) => a.reservationId === r.id) && (
               <p className="muted">
-                Reservation created {formatDay(r.createdAt.slice(0, 10))}.
+                {tr("Reservation created")}{" "}
+                {formatDay(r.createdAt.slice(0, 10), undefined, language)}.
               </p>
             )}
           </>

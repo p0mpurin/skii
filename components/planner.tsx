@@ -1,4 +1,5 @@
 "use client";
+import { useUi } from "@/components/app-language";
 import { useMemo, useRef, useState } from "react";
 import {
   DndContext,
@@ -60,11 +61,13 @@ function DropCell({
   onNew,
   blocked,
   covered,
+  ariaLabel,
 }: {
   slot: Slot;
   onNew: () => void;
   blocked: boolean;
   covered: boolean;
+  ariaLabel: string;
 }) {
   const { setNodeRef, isOver } = useDroppable({
     id: `${slot.instructorId}|${slot.date}|${slot.start}`,
@@ -78,9 +81,7 @@ function DropCell({
       data-start={slot.start}
       className={cn("plan-cell", isOver && "over", blocked && "blocked")}
       disabled={blocked || covered}
-      aria-label={
-        "New reservation at " + clock(slot.start) + " on " + slot.date
-      }
+      aria-label={ariaLabel}
       onClick={onNew}
     >
       {!blocked && !covered && <Plus size={14} />}
@@ -100,6 +101,7 @@ function Lesson({
   onOpen: () => void;
   onResize: (duration: number) => Promise<void>;
 }) {
+  const { tr } = useUi();
   const { attributes, listeners, setNodeRef, transform, isDragging } =
     useDraggable({ id: entry.id, disabled: !entry.draggable });
   const resizing = useRef<{ x: number; scale: number } | null>(null);
@@ -143,14 +145,14 @@ function Lesson({
             className="lesson-grip"
             {...attributes}
             {...listeners}
-            aria-label={"Move " + entry.label}
+            aria-label={tr("Move {name}", { name: entry.label })}
           >
             <GripVertical size={13} />
           </button>
           <button
             className="resize-grip"
-            aria-label={"Resize " + entry.label}
-            title="Drag to change duration, or use arrow keys"
+            aria-label={tr("Resize {name}", { name: entry.label })}
+            title={tr("Drag to change duration, or use arrow keys")}
             onPointerDown={(e) => {
               e.currentTarget.setPointerCapture(e.pointerId);
               resizing.current = {
@@ -219,6 +221,7 @@ export function Planner({
   onCourse: (id: string) => void;
   notify: (message: string, isError?: boolean) => void;
 }) {
+  const { tr, language: uiLocale } = useUi();
   const [day, setDay] = useState(school.settings.demoDate);
   const [mode, setMode] = useState<"Day" | "Week">("Day");
   const [queue, setQueue] = useState(true);
@@ -254,6 +257,15 @@ export function Planner({
       : Array.from({ length: 7 }, (_, n) =>
           shiftDate(day, n - ((weekday(day) + 6) % 7)),
         );
+  const dateLabels = new Map(
+    days.map((date) => [
+      date,
+      uiLocale === "en"
+        ? date
+        : formatDay(date, { day: "numeric", month: "long" }, uiLocale),
+    ]),
+  );
+
   const sensors = useSensors(
     useSensor(PointerSensor, { activationConstraint: { distance: 6 } }),
     useSensor(KeyboardSensor),
@@ -361,10 +373,14 @@ export function Planner({
               <div
                 key={start}
                 className={cn("plan-slot", start % 60 === 0 && "whole-hour")}
-                title={reason}
+                title={reason ? tr(reason) : undefined}
               >
                 <DropCell
                   slot={{ instructorId: i.id, start, date: d }}
+                  ariaLabel={tr("New reservation at {time} on {date}", {
+                    time: clock(start),
+                    date: dateLabels.get(d) ?? d,
+                  })}
                   blocked={blocked}
                   covered={covered}
                   onNew={() =>
@@ -405,12 +421,12 @@ export function Planner({
     <>
       <header className="page-heading">
         <div>
-          <h1>Planning</h1>
-          <p>Manage the instructor calendar and assign reservations.</p>
+          <h1>{tr("Planning")}</h1>
+          <p>{tr("Manage the instructor calendar and assign reservations.")}</p>
         </div>
         <div className="heading-actions">
           <Button onClick={() => onNew({ date: day })}>
-            <Plus size={17} /> New booking
+            <Plus size={17} /> {tr("New booking")}
           </Button>
         </div>
       </header>
@@ -420,7 +436,7 @@ export function Planner({
             <Button
               size="icon"
               variant="outline"
-              aria-label="Previous date"
+              aria-label={tr("Previous date")}
               onClick={() => setDay(shiftDate(day, mode === "Day" ? -1 : -7))}
             >
               <ChevronLeft size={17} />
@@ -428,16 +444,20 @@ export function Planner({
             <label className="date-picker">
               <CalendarDays size={15} />
               <span>
-                {formatDay(day, {
-                  weekday: "short",
-                  day: "numeric",
-                  month: "short",
-                  year: "numeric",
-                })}
+                {formatDay(
+                  day,
+                  {
+                    weekday: "short",
+                    day: "numeric",
+                    month: "short",
+                    year: "numeric",
+                  },
+                  uiLocale,
+                )}
               </span>
               <input
                 type="date"
-                aria-label="Planner date"
+                aria-label={tr("Planner date")}
                 value={day}
                 onChange={(e) => {
                   if (e.target.value) setDay(e.target.value);
@@ -447,7 +467,7 @@ export function Planner({
             <Button
               size="icon"
               variant="outline"
-              aria-label="Next date"
+              aria-label={tr("Next date")}
               onClick={() => setDay(shiftDate(day, mode === "Day" ? 1 : 7))}
             >
               <ChevronRight size={17} />
@@ -457,7 +477,7 @@ export function Planner({
               size="small"
               onClick={() => setDay(school.settings.demoDate)}
             >
-              {school.demo ? "Demo date" : "Today"}
+              {school.demo ? tr("Demo date") : tr("Today")}
             </Button>
           </div>
           <div className="heading-actions">
@@ -468,7 +488,7 @@ export function Planner({
                   className={mode === x ? "selected" : ""}
                   onClick={() => setMode(x)}
                 >
-                  {x}
+                  {tr(x)}
                 </button>
               ))}
             </div>
@@ -482,7 +502,7 @@ export function Planner({
               ) : (
                 <PanelRightOpen size={16} />
               )}{" "}
-              Queue
+              {tr("Queue")}
             </Button>
           </div>
         </div>
@@ -490,14 +510,14 @@ export function Planner({
           <Searchbox
             value={search}
             onChange={setSearch}
-            placeholder="Search instructors…"
+            placeholder={tr("Search instructors…")}
           />
           <Button
             size="small"
             variant={filters ? "default" : "outline"}
             onClick={() => setFilters(!filters)}
           >
-            <SlidersHorizontal size={15} /> Filters
+            <SlidersHorizontal size={15} /> {tr("Filters")}
             {[discipline, language, qualification, location].filter(Boolean)
               .length
               ? " (" +
@@ -508,59 +528,63 @@ export function Planner({
           </Button>
           <div className="planner-legend">
             <span>
-              <i className="private" /> Private
+              <i className="private" /> {tr("Private")}
             </span>
             <span>
-              <i className="group" /> Group
+              <i className="group" /> {tr("Group")}
             </span>
             <span>
-              <i className="pending" /> Pending
+              <i className="pending" /> {tr("Pending")}
             </span>
             <span>
-              <i className="blocked" /> Unavailable
+              <i className="blocked" /> {tr("Unavailable")}
             </span>
           </div>
         </div>
         {filters && (
           <div className="filter-grid">
             <select
-              aria-label="Discipline"
+              aria-label={tr("Discipline")}
               value={discipline}
               onChange={(e) => setDiscipline(e.target.value)}
             >
-              <option value="">All disciplines</option>
+              <option value="">{tr("All disciplines")}</option>
               {disciplines.map((sport) => (
-                <option key={sport}>{sport}</option>
-              ))}
-            </select>
-            <select
-              aria-label="Language"
-              value={language}
-              onChange={(e) => setLanguage(e.target.value)}
-            >
-              <option value="">All languages</option>
-              {languages.map((l) => (
-                <option key={l} value={l}>
-                  {languageNames[l]}
+                <option key={sport} value={sport}>
+                  {tr(sport)}
                 </option>
               ))}
             </select>
             <select
-              aria-label="Qualification"
-              value={qualification}
-              onChange={(e) => setQualification(e.target.value)}
+              aria-label={tr("Language")}
+              value={language}
+              onChange={(e) => setLanguage(e.target.value)}
             >
-              <option value="">All qualifications</option>
-              {qualifications.map((q) => (
-                <option key={q}>{q}</option>
+              <option value="">{tr("All languages")}</option>
+              {languages.map((l) => (
+                <option key={l} value={l}>
+                  {tr(languageNames[l])}
+                </option>
               ))}
             </select>
             <select
-              aria-label="Location"
+              aria-label={tr("Qualification")}
+              value={qualification}
+              onChange={(e) => setQualification(e.target.value)}
+            >
+              <option value="">{tr("All qualifications")}</option>
+              {qualifications.map((q) => (
+                <option key={q} value={q}>
+                  {tr(q)}
+                </option>
+              ))}
+            </select>
+            <select
+              aria-label={tr("Location")}
               value={location}
               onChange={(e) => setLocation(e.target.value)}
             >
-              <option value="">All locations</option>
+              <option value="">{tr("All locations")}</option>
               {school.settings.locations.map((l) => (
                 <option key={l.id} value={l.id}>
                   {l.name}
@@ -587,18 +611,24 @@ export function Planner({
               }}
             >
               <div className="plan-head instructor-sticky">
-                <strong>Instructor</strong>
-                <small>{instructors.length} resources</small>
+                <strong>{tr("Instructor")}</strong>
+                <small>
+                  {instructors.length} {tr("resources")}
+                </small>
               </div>
               {days.map((d) => (
                 <div className="plan-head day-head" key={d}>
                   {mode === "Week" && (
                     <strong>
-                      {formatDay(d, {
-                        weekday: "short",
-                        day: "numeric",
-                        month: "short",
-                      })}
+                      {formatDay(
+                        d,
+                        {
+                          weekday: "short",
+                          day: "numeric",
+                          month: "short",
+                        },
+                        uiLocale,
+                      )}
                     </strong>
                   )}
                   <div
@@ -624,7 +654,7 @@ export function Planner({
                     <div>
                       <strong>{i.name}</strong>
                       <small>
-                        {i.disciplines.join(" / ")} ·{" "}
+                        {i.disciplines.map((item) => tr(item)).join(" / ")} ·{" "}
                         {i.languages.map((l) => l.toUpperCase()).join(" ")}
                       </small>
                     </div>
@@ -633,15 +663,17 @@ export function Planner({
                 </div>
               ))}
             </div>
-            {!instructors.length && <Empty title="No matching instructors" />}
+            {!instructors.length && (
+              <Empty title={tr("No matching instructors")} />
+            )}
           </section>
           {queue && (
             <section className="panel queue">
               <header>
                 <h2>
-                  Unassigned <span>{pending.length}</span>
+                  {tr("Unassigned")} <span>{pending.length}</span>
                 </h2>
-                <p>Reservations awaiting an instructor</p>
+                <p>{tr("Reservations awaiting an instructor")}</p>
                 <Button
                   variant="outline"
                   size="small"
@@ -650,12 +682,12 @@ export function Planner({
                     void run({ type: "bulk", ids: pending.map((r) => r.id) })
                   }
                 >
-                  <Sparkles size={15} /> Auto-assign queue
+                  <Sparkles size={15} /> {tr("Auto-assign queue")}
                 </Button>
               </header>
               <div className="queue-list">
                 {!pending.length ? (
-                  <Empty title="Queue is clear" />
+                  <Empty title={tr("Queue is clear")} />
                 ) : (
                   pending.map((r) => (
                     <QueueCard
@@ -683,6 +715,7 @@ function QueueCard({
   r: Reservation;
   onOpen: () => void;
 }) {
+  const { tr, language: uiLocale } = useUi();
   const { attributes, listeners, setNodeRef, transform } = useDraggable({
     id: r.id,
   });
@@ -700,14 +733,15 @@ function QueueCard({
         <strong>
           {school.customers.find((c) => c.id === r.customerId)?.name ?? r.id}
         </strong>
-        <small>{lessonName(school, r)}</small>
+        <small>{tr(lessonName(school, r))}</small>
         <span>
-          {formatDay(r.date)} · {clock(r.start)} · {r.duration} min
+          {formatDay(r.date, undefined, uiLocale)} · {clock(r.start)} ·{" "}
+          {r.duration} {tr("min")}
         </span>
       </button>
       <button
         className="queue-grip"
-        aria-label={"Move " + r.id}
+        aria-label={tr("Move {name}", { name: r.id })}
         {...attributes}
         {...listeners}
       >

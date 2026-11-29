@@ -1,4 +1,5 @@
 "use client";
+import { useUi } from "@/components/app-language";
 import { useState, type FormEvent } from "react";
 import { FileText, MessageCircle, Phone } from "lucide-react";
 import { type Person } from "@/lib/model";
@@ -18,6 +19,7 @@ export function GuestBooking({
   requested: ("phone" | "participants")[];
   people: Person[];
 }) {
+  const { tr } = useUi();
   const [open, setOpen] = useState(false);
   const [details, setDetails] = useState(people);
   const [complete, setComplete] = useState(false);
@@ -56,8 +58,8 @@ export function GuestBooking({
         <section className="panel">
           <header className="panel-header">
             <div>
-              <h2>Complete your booking details</h2>
-              <p>The ski school requested the information below.</p>
+              <h2>{tr("Complete your booking details")}</h2>
+              <p>{tr("The ski school requested the information below.")}</p>
             </div>
             <span className="tile-icon blue">
               <Phone size={16} />
@@ -65,7 +67,7 @@ export function GuestBooking({
           </header>
           <form className="dialog-form" onSubmit={save}>
             {requested.includes("phone") && (
-              <Field label="Phone number">
+              <Field label={tr("Phone number")}>
                 <input
                   name="phone"
                   type="tel"
@@ -89,14 +91,14 @@ export function GuestBooking({
               ))}
             <ErrorText error={error} />
             <Button type="submit" disabled={busy}>
-              {busy ? "Sending…" : "Send details"}
+              {busy ? tr("Sending…") : tr("Send details")}
             </Button>
           </form>
         </section>
       )}
       {complete && (
         <div className="notice" role="status">
-          <FileText size={16} /> Details sent to the ski school.
+          <FileText size={16} /> {tr("Details sent to the ski school.")}
         </div>
       )}
       {instructor &&
@@ -110,7 +112,8 @@ export function GuestBooking({
           />
         ) : (
           <Button variant="outline" onClick={() => setOpen(true)}>
-            <MessageCircle size={16} /> Message {instructor} · Meet-up map
+            <MessageCircle size={16} />{" "}
+            {tr("Message {name}", { name: instructor })} {tr("· Meet-up map")}
           </Button>
         ))}
     </div>
@@ -118,9 +121,10 @@ export function GuestBooking({
 }
 
 export function PrintReceipt() {
+  const { tr } = useUi();
   return (
     <Button className="no-print" onClick={() => window.print()}>
-      <FileText size={16} /> Print / save PDF
+      <FileText size={16} /> {tr("Print / save PDF")}
     </Button>
   );
 }

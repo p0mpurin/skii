@@ -1,4 +1,5 @@
 "use client";
+import { useUi } from "@/components/app-language";
 import { useState, type FormEvent } from "react";
 import {
   ArrowUpRight,
@@ -45,13 +46,14 @@ export function Courses({
   onCourse: (id: string) => void;
   onProduct: (id: string) => void;
 }) {
+  const { tr, language } = useUi();
   const [type, setType] = useState("Group courses");
   return (
     <>
       <header className="page-heading">
         <div>
-          <h1>Courses</h1>
-          <p>Set up private lessons and manage group programs.</p>
+          <h1>{tr("Courses")}</h1>
+          <p>{tr("Set up private lessons and manage group programs.")}</p>
         </div>
         <Button
           onClick={() =>
@@ -59,7 +61,9 @@ export function Courses({
           }
         >
           <Plus size={17} />{" "}
-          {type === "Group courses" ? "New group course" : "New private lesson"}
+          {type === "Group courses"
+            ? tr("New group course")
+            : tr("New private lesson")}
         </Button>
       </header>
       <nav className="tabs page-tabs">
@@ -69,7 +73,7 @@ export function Courses({
             className={type === t ? "selected" : ""}
             onClick={() => setType(t)}
           >
-            {t}
+            {tr(t)}
           </button>
         ))}
       </nav>
@@ -91,21 +95,25 @@ export function Courses({
                 </div>
                 <h2>{c.name}</h2>
                 <p>
-                  {c.discipline} · Ages {c.minAge}–{c.maxAge} · {c.level}
+                  {tr(c.discipline)} {tr("· Ages")} {c.minAge}–{c.maxAge} ·{" "}
+                  {c.level}
                 </p>
                 <p>
-                  <CalendarDays size={15} /> {formatDay(c.sessions[0].date)} –{" "}
-                  {formatDay(c.sessions.at(-1)!.date)} · {c.sessions.length}{" "}
-                  sessions
+                  <CalendarDays size={15} />{" "}
+                  {formatDay(c.sessions[0].date, undefined, language)} –{" "}
+                  {formatDay(c.sessions.at(-1)!.date, undefined, language)} ·{" "}
+                  {c.sessions.length} {tr("sessions")}
                 </p>
                 <div className="course-capacity">
                   <progress max={c.max} value={c.max - seats} />
                   <small>
-                    {c.max - seats}/{c.max} enrolled
+                    {c.max - seats}/{c.max} {tr("enrolled")}
                   </small>
                 </div>
                 <div>
-                  <strong>{euro(c.price)} / person</strong>
+                  <strong>
+                    {euro(c.price, language)} {tr("/ person")}
+                  </strong>
                   <Badge
                     value={
                       c.published ? (seats ? "Published" : "Full") : "Draft"
@@ -132,12 +140,16 @@ export function Courses({
               </div>
               <h2>{p.name}</h2>
               <p>
-                {p.durations.join(", ")} minutes · Up to {p.maxParticipants}{" "}
-                people
+                {p.durations.join(", ")} {tr("minutes · Up to")}{" "}
+                {p.maxParticipants} {tr("people")}
               </p>
               <div>
-                <strong>{euro(p.base)} / hour</strong>
-                <span>{euro(p.additional)} each additional guest</span>
+                <strong>
+                  {euro(p.base, language)} {tr("/ hour")}
+                </strong>
+                <span>
+                  {euro(p.additional, language)} {tr("each additional guest")}
+                </span>
               </div>
             </button>
           ))}
@@ -159,6 +171,7 @@ export function CourseEditor({
   onClose: () => void;
   onBooking: (id: string) => void;
 }) {
+  const { tr } = useUi();
   const [tab, setTab] = useState("Course details");
   const [sport, setSport] = useState<Course["discipline"]>(
     course?.discipline ?? "Ski",
@@ -229,14 +242,14 @@ export function CourseEditor({
   }
   return (
     <Dialog
-      title={course?.name ?? "New group course"}
+      title={course?.name ?? tr("New group course")}
       subtitle={
         course
-          ? roster.reduce((n, r) => n + r.participants.length, 0) +
-            " enrolled across " +
-            course.sessions.length +
-            " sessions"
-          : "Publish a recurring course in the storefront."
+          ? tr("{count} enrolled across {sessions} sessions", {
+              count: roster.reduce((n, r) => n + r.participants.length, 0),
+              sessions: course.sessions.length,
+            })
+          : tr("Publish a recurring course in the storefront.")
       }
       onClose={onClose}
       drawer
@@ -249,7 +262,7 @@ export function CourseEditor({
               className={t === tab ? "selected" : ""}
               onClick={() => setTab(t)}
             >
-              {t}
+              {tr(t)}
             </button>
           ))}
         </nav>
@@ -257,10 +270,10 @@ export function CourseEditor({
       {tab === "Course details" ? (
         <form className="dialog-form" onSubmit={save}>
           <div className="form-grid">
-            <Field label="Course name" wide>
+            <Field label={tr("Course name")} wide>
               <input name="name" required defaultValue={course?.name} />
             </Field>
-            <Field label="Photo URL (optional)" wide>
+            <Field label={tr("Photo URL (optional)")} wide>
               <input
                 name="imageUrl"
                 type="url"
@@ -268,7 +281,7 @@ export function CourseEditor({
                 defaultValue={course?.imageUrl}
               />
             </Field>
-            <Field label="Sport">
+            <Field label={tr("Sport")}>
               <select
                 name="discipline"
                 value={sport}
@@ -279,7 +292,7 @@ export function CourseEditor({
                 {disciplines.map(labelOption)}
               </select>
             </Field>
-            <Field label="Location & meeting point">
+            <Field label={tr("Location & meeting point")}>
               <select name="location" defaultValue={course?.locationId}>
                 {school.settings.locations.map((l) => (
                   <option key={l.id} value={l.id}>
@@ -288,7 +301,7 @@ export function CourseEditor({
                 ))}
               </select>
             </Field>
-            <Field label="Minimum participants">
+            <Field label={tr("Minimum participants")}>
               <input
                 type="number"
                 name="min"
@@ -298,7 +311,7 @@ export function CourseEditor({
                 defaultValue={course?.min ?? 3}
               />
             </Field>
-            <Field label="Maximum capacity">
+            <Field label={tr("Maximum capacity")}>
               <input
                 type="number"
                 name="max"
@@ -308,7 +321,7 @@ export function CourseEditor({
                 defaultValue={course?.max ?? 8}
               />
             </Field>
-            <Field label="Minimum age">
+            <Field label={tr("Minimum age")}>
               <input
                 type="number"
                 name="minAge"
@@ -318,7 +331,7 @@ export function CourseEditor({
                 defaultValue={course?.minAge ?? 5}
               />
             </Field>
-            <Field label="Maximum age">
+            <Field label={tr("Maximum age")}>
               <input
                 type="number"
                 name="maxAge"
@@ -328,26 +341,26 @@ export function CourseEditor({
                 defaultValue={course?.maxAge ?? 12}
               />
             </Field>
-            <Field label="Skill level">
+            <Field label={tr("Skill level")}>
               <select name="level" defaultValue={course?.level}>
                 {levels.map(labelOption)}
               </select>
             </Field>
-            <Field label="Course language">
+            <Field label={tr("Course language")}>
               <select name="language" defaultValue={course?.language ?? "en"}>
                 {languages.map((l) => (
                   <option key={l} value={l}>
-                    {languageNames[l]}
+                    {tr(languageNames[l])}
                   </option>
                 ))}
               </select>
             </Field>
-            <Field label="Assigned instructor">
+            <Field label={tr("Assigned instructor")}>
               <select
                 name="instructor"
                 defaultValue={course?.instructorId ?? ""}
               >
-                <option value="">Assign later</option>
+                <option value="">{tr("Assign later")}</option>
                 {school.instructors
                   .filter(
                     (i) =>
@@ -361,7 +374,7 @@ export function CourseEditor({
                   ))}
               </select>
             </Field>
-            <Field label="Required qualification">
+            <Field label={tr("Required qualification")}>
               <select
                 name="qualification"
                 defaultValue={course?.qualification ?? "Children specialist"}
@@ -369,7 +382,7 @@ export function CourseEditor({
                 {qualifications.map(labelOption)}
               </select>
             </Field>
-            <Field label="Price per participant (€)">
+            <Field label={tr("Price per participant (€)")}>
               <input
                 type="number"
                 name="price"
@@ -381,14 +394,14 @@ export function CourseEditor({
             </Field>
           </div>
           <div className="inline-heading">
-            <h3>Course sessions</h3>
+            <h3>{tr("Course sessions")}</h3>
             <Button variant="outline" size="small" onClick={() => append(2)}>
-              Repeat next 2 days
+              {tr("Repeat next 2 days")}
             </Button>
           </div>
           {sessions.map((s, n) => (
             <div className="session-row" key={s.id}>
-              <Field label={"Session " + (n + 1)}>
+              <Field label={tr("Session {number}", { number: n + 1 })}>
                 <input
                   type="date"
                   required
@@ -396,7 +409,7 @@ export function CourseEditor({
                   onChange={(e) => update(s.id, { date: e.target.value })}
                 />
               </Field>
-              <Field label="Time">
+              <Field label={tr("Time")}>
                 <input
                   type="time"
                   step={900}
@@ -407,7 +420,7 @@ export function CourseEditor({
                   }
                 />
               </Field>
-              <Field label="Minutes">
+              <Field label={tr("Minutes")}>
                 <input
                   type="number"
                   min={30}
@@ -424,7 +437,7 @@ export function CourseEditor({
                 size="icon"
                 variant="ghost"
                 disabled={sessions.length === 1}
-                aria-label={"Remove session " + (n + 1)}
+                aria-label={tr("Remove session {number}", { number: n + 1 })}
                 onClick={() =>
                   setSessions(sessions.filter((x) => x.id !== s.id))
                 }
@@ -439,7 +452,7 @@ export function CourseEditor({
             disabled={sessions.length >= 31}
             onClick={() => append(1)}
           >
-            <Plus size={15} /> Add session
+            <Plus size={15} /> {tr("Add session")}
           </Button>
           <label className="check">
             <input
@@ -447,12 +460,12 @@ export function CourseEditor({
               type="checkbox"
               defaultChecked={course?.published ?? true}
             />{" "}
-            Publish in storefront
+            {tr("Publish in storefront")}
           </label>
           <ErrorText error={error} />
           <footer className="dialog-actions">
             <Button type="submit" disabled={busy}>
-              Save course
+              {tr("Save course")}
             </Button>
           </footer>
         </form>
@@ -469,7 +482,8 @@ export function CourseEditor({
                   <span>
                     <strong>{p.name}</strong>
                     <small>
-                      {p.age} years · {p.level} · {languageNames[p.language]}
+                      {p.age} {tr("years ·")} {tr(p.level)} ·{" "}
+                      {tr(languageNames[p.language])}
                     </small>
                   </span>
                   <span>
@@ -479,7 +493,7 @@ export function CourseEditor({
               )),
             )
           ) : (
-            <Empty title="No participants enrolled" />
+            <Empty title={tr("No participants enrolled")} />
           )}
         </div>
       )}
@@ -497,6 +511,7 @@ export function ProductEditor({
   mutate: Mutate;
   onClose: () => void;
 }) {
+  const { tr } = useUi();
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
   async function save(e: FormEvent<HTMLFormElement>) {
@@ -533,17 +548,19 @@ export function ProductEditor({
   }
   return (
     <Dialog
-      title={product?.name ?? "New private lesson"}
-      subtitle="Configure durations, price and qualification requirements."
+      title={product?.name ?? tr("New private lesson")}
+      subtitle={tr(
+        "Configure durations, price and qualification requirements.",
+      )}
       onClose={onClose}
       drawer
     >
       <form className="dialog-form" onSubmit={save}>
         <div className="form-grid">
-          <Field label="Lesson name" wide>
+          <Field label={tr("Lesson name")} wide>
             <input name="name" required defaultValue={product?.name} />
           </Field>
-          <Field label="Photo URL (optional)" wide>
+          <Field label={tr("Photo URL (optional)")} wide>
             <input
               name="imageUrl"
               type="url"
@@ -551,7 +568,7 @@ export function ProductEditor({
               defaultValue={product?.imageUrl}
             />
           </Field>
-          <Field label="Minimum age">
+          <Field label={tr("Minimum age")}>
             <input
               name="minAge"
               type="number"
@@ -561,7 +578,7 @@ export function ProductEditor({
               required
             />
           </Field>
-          <Field label="Maximum age">
+          <Field label={tr("Maximum age")}>
             <input
               name="maxAge"
               type="number"
@@ -571,24 +588,24 @@ export function ProductEditor({
               required
             />
           </Field>
-          <Field label="Sport">
+          <Field label={tr("Sport")}>
             <select name="discipline" defaultValue={product?.discipline}>
               {disciplines.map(labelOption)}
             </select>
           </Field>
-          <Field label="Required qualification">
+          <Field label={tr("Required qualification")}>
             <select name="qualification" defaultValue={product?.qualification}>
               {qualifications.map(labelOption)}
             </select>
           </Field>
-          <Field label="Durations in minutes, separated by commas" wide>
+          <Field label={tr("Durations in minutes, separated by commas")} wide>
             <input
               name="durations"
               required
               defaultValue={product?.durations.join(", ") ?? "60, 90, 120"}
             />
           </Field>
-          <Field label="Base per hour (€)">
+          <Field label={tr("Base per hour (€)")}>
             <input
               name="base"
               type="number"
@@ -598,7 +615,7 @@ export function ProductEditor({
               defaultValue={(product?.base ?? 6500) / 100}
             />
           </Field>
-          <Field label="Additional participant per hour (€)">
+          <Field label={tr("Additional participant per hour (€)")}>
             <input
               name="additional"
               type="number"
@@ -608,7 +625,7 @@ export function ProductEditor({
               defaultValue={(product?.additional ?? 1600) / 100}
             />
           </Field>
-          <Field label="Earliest start">
+          <Field label={tr("Earliest start")}>
             <input
               name="earliest"
               type="time"
@@ -616,7 +633,7 @@ export function ProductEditor({
               defaultValue={clock(product?.earliest ?? school.settings.open)}
             />
           </Field>
-          <Field label="Latest finish">
+          <Field label={tr("Latest finish")}>
             <input
               name="latest"
               type="time"
@@ -624,7 +641,7 @@ export function ProductEditor({
               defaultValue={clock(product?.latest ?? school.settings.close)}
             />
           </Field>
-          <Field label="Maximum participants">
+          <Field label={tr("Maximum participants")}>
             <input
               name="max"
               type="number"
@@ -638,7 +655,7 @@ export function ProductEditor({
         <ErrorText error={error} />
         <footer className="dialog-actions">
           <Button type="submit" disabled={busy}>
-            Save private lesson
+            {tr("Save private lesson")}
           </Button>
         </footer>
       </form>

@@ -1,4 +1,5 @@
 "use client";
+import { LanguagePicker, useUi } from "@/components/app-language";
 import { useEffect, useRef, useState } from "react";
 import {
   ArrowDownRight,
@@ -32,6 +33,7 @@ const tabs = [
 type PilotView = (typeof tabs)[number]["id"];
 
 export function SkiPilot({ initial }: { initial: PilotData }) {
+  const { tr, language } = useUi();
   const [data, setData] = useState(initial);
   const [date, setDate] = useState(initial.today);
   const [homeDate, setHomeDate] = useState<string | null>(null);
@@ -164,7 +166,7 @@ export function SkiPilot({ initial }: { initial: PilotData }) {
 
   const lessons = loading ? (
     <div className="loading" role="status">
-      Loading timetable…
+      {tr("Loading timetable…")}
     </div>
   ) : data.lessons.length ? (
     <div className="pilot-lessons">
@@ -180,10 +182,10 @@ export function SkiPilot({ initial }: { initial: PilotData }) {
       ))}
     </div>
   ) : (
-    <Empty title="No lessons scheduled">
+    <Empty title={tr("No lessons scheduled")}>
       {data.absent
-        ? "You have an unavailable period on this day."
-        : "Choose another date to see your lessons."}
+        ? tr("You have an unavailable period on this day.")
+        : tr("Choose another date to see your lessons.")}
     </Empty>
   );
 
@@ -203,7 +205,7 @@ export function SkiPilot({ initial }: { initial: PilotData }) {
           <button
             type="button"
             className="pilot-account"
-            aria-label="Open instructor profile"
+            aria-label={tr("Open instructor profile")}
             onClick={() => goTo("profile")}
           >
             <Avatar name={person.name} color={person.color} />
@@ -220,13 +222,17 @@ export function SkiPilot({ initial }: { initial: PilotData }) {
         {view === "home" && (
           <>
             <div className="pilot-page-heading pilot-home-heading">
-              <h1>Hi, {person.name.split(" ")[0]}.</h1>
+              <h1>{tr("Hi, {name}.", { name: person.name.split(" ")[0] })}</h1>
               <time dateTime={data.today}>
-                {formatDay(data.today, {
-                  weekday: "long",
-                  day: "numeric",
-                  month: "long",
-                })}
+                {formatDay(
+                  data.today,
+                  {
+                    weekday: "long",
+                    day: "numeric",
+                    month: "long",
+                  },
+                  language,
+                )}
               </time>
             </div>
             <section
@@ -237,21 +243,29 @@ export function SkiPilot({ initial }: { initial: PilotData }) {
                 <div>
                   <h2 id="pilot-today-heading">
                     {isToday
-                      ? "Today’s timetable"
-                      : formatDay(scheduleDate, {
-                          weekday: "long",
-                          day: "numeric",
-                          month: "long",
-                        })}
+                      ? tr("Today’s timetable")
+                      : formatDay(
+                          scheduleDate,
+                          {
+                            weekday: "long",
+                            day: "numeric",
+                            month: "long",
+                          },
+                          language,
+                        )}
                   </h2>
-                  <p>{loading ? "Resort time" : workingHours(data)}</p>
+                  <p>
+                    {loading
+                      ? tr("Resort time")
+                      : workingHours(data, tr("Resort time"))}
+                  </p>
                 </div>
                 <Button
                   size="small"
                   variant="outline"
                   onClick={() => openTimetable(scheduleDate)}
                 >
-                  Full timetable <ChevronRight size={15} aria-hidden />
+                  {tr("Full timetable")} <ChevronRight size={15} aria-hidden />
                 </Button>
               </header>
               <WeekStrip
@@ -263,7 +277,7 @@ export function SkiPilot({ initial }: { initial: PilotData }) {
             </section>
             <section
               className="pilot-metrics"
-              aria-label="Daily teaching overview"
+              aria-label={tr("Daily teaching overview")}
             >
               {[
                 {
@@ -277,8 +291,9 @@ export function SkiPilot({ initial }: { initial: PilotData }) {
                   color: "green",
                   label: "Teaching time",
                   value:
-                    hours.toLocaleString("en", { maximumFractionDigits: 2 }) +
-                    " h",
+                    hours.toLocaleString(language === "en" ? "en" : language, {
+                      maximumFractionDigits: 2,
+                    }) + " h",
                 },
                 {
                   icon: Users,
@@ -292,7 +307,7 @@ export function SkiPilot({ initial }: { initial: PilotData }) {
                     <Icon size={18} aria-hidden />
                   </span>
                   <div>
-                    <small>{label}</small>
+                    <small>{tr(label)}</small>
                     <strong>{loading ? "—" : value}</strong>
                   </div>
                 </div>
@@ -303,28 +318,36 @@ export function SkiPilot({ initial }: { initial: PilotData }) {
         {view === "schedule" && (
           <>
             <div className="pilot-page-heading">
-              <h1>Timetable</h1>
+              <h1>{tr("Timetable")}</h1>
             </div>
             <section
               className="panel pilot-schedule"
-              aria-label="Assigned lessons"
+              aria-label={tr("Assigned lessons")}
             >
               <header className="panel-header">
                 <div>
                   <h2>
-                    {formatDay(date, {
-                      weekday: "long",
-                      day: "numeric",
-                      month: "long",
-                    })}
+                    {formatDay(
+                      date,
+                      {
+                        weekday: "long",
+                        day: "numeric",
+                        month: "long",
+                      },
+                      language,
+                    )}
                   </h2>
-                  <p>{loading ? "Resort time" : workingHours(data)}</p>
+                  <p>
+                    {loading
+                      ? tr("Resort time")
+                      : workingHours(data, tr("Resort time"))}
+                  </p>
                 </div>
                 <div className="heading-actions">
                   <Button
                     size="icon"
                     variant="outline"
-                    aria-label="Previous day"
+                    aria-label={tr("Previous day")}
                     onClick={() => setDate(shiftDate(date, -1))}
                   >
                     <ChevronLeft size={17} aria-hidden />
@@ -334,12 +357,12 @@ export function SkiPilot({ initial }: { initial: PilotData }) {
                     variant="outline"
                     onClick={() => setDate(data.today)}
                   >
-                    Today
+                    {tr("Today")}
                   </Button>
                   <Button
                     size="icon"
                     variant="outline"
-                    aria-label="Next day"
+                    aria-label={tr("Next day")}
                     onClick={() => setDate(shiftDate(date, 1))}
                   >
                     <ChevronRight size={17} aria-hidden />
@@ -354,12 +377,12 @@ export function SkiPilot({ initial }: { initial: PilotData }) {
         {view === "chats" && (
           <>
             <div className="pilot-page-heading pilot-inbox-heading">
-              <h1>Chats</h1>
+              <h1>{tr("Chats")}</h1>
             </div>
             <div className={cn("pilot-inbox", current && "has-thread")}>
               <section
                 className="panel pilot-conversations"
-                aria-label="Student conversations"
+                aria-label={tr("Student conversations")}
               >
                 {data.threads.length ? (
                   data.threads.map((t) => (
@@ -376,13 +399,13 @@ export function SkiPilot({ initial }: { initial: PilotData }) {
                       <Avatar name={t.student} color={3} />
                       <span>
                         <strong>{t.student}</strong>
-                        <small>{t.preview}</small>
+                        <small>{t.at ? t.preview : tr(t.preview)}</small>
                       </span>
                       <ChevronRight size={16} aria-hidden />
                     </button>
                   ))
                 ) : (
-                  <Empty title="No current conversations" />
+                  <Empty title={tr("No current conversations")} />
                 )}
               </section>
               {current ? (
@@ -393,7 +416,7 @@ export function SkiPilot({ initial }: { initial: PilotData }) {
                     size="small"
                     onClick={() => goTo("chats")}
                   >
-                    <ArrowLeft size={18} aria-hidden /> All chats
+                    <ArrowLeft size={18} aria-hidden /> {tr("All chats")}
                   </Button>
                   <ChatThread
                     key={current.id}
@@ -410,9 +433,10 @@ export function SkiPilot({ initial }: { initial: PilotData }) {
                 </div>
               ) : (
                 <section className="panel pilot-chat-empty">
-                  <Empty title="Select a conversation">
-                    Choose a booking to message a student or open the meet-up
-                    map.
+                  <Empty title={tr("Select a conversation")}>
+                    {tr(
+                      "Choose a booking to message a student or open the meet-up map.",
+                    )}
                   </Empty>
                 </section>
               )}
@@ -422,21 +446,21 @@ export function SkiPilot({ initial }: { initial: PilotData }) {
         {view === "profile" && (
           <>
             <div className="pilot-page-heading">
-              <h1>Profile</h1>
+              <h1>{tr("Profile")}</h1>
             </div>
             <section className="panel pilot-profile">
               <div className="pilot-profile-identity">
                 <Avatar name={person.name} color={person.color} size="large" />
                 <div>
                   <h2>{person.name}</h2>
-                  <p>Instructor</p>
+                  <p>{tr("Instructor")}</p>
                 </div>
               </div>
               <dl className="pilot-profile-info">
                 <div>
                   <MountainSnow size={20} aria-hidden />
                   <div>
-                    <dt>Ski school</dt>
+                    <dt>{tr("Ski school")}</dt>
                     <dd>{data.school}</dd>
                   </div>
                 </div>
@@ -444,18 +468,21 @@ export function SkiPilot({ initial }: { initial: PilotData }) {
                   <div>
                     <Snowflake size={20} aria-hidden />
                     <div>
-                      <dt>Specializations</dt>
+                      <dt>{tr("Specializations")}</dt>
                       <dd>{person.specializations}</dd>
                     </div>
                   </div>
                 )}
               </dl>
-              <SignOut />
+              <div className="pilot-profile-language">
+                <LanguagePicker />
+                <SignOut />
+              </div>
             </section>
           </>
         )}
       </main>
-      <nav className="pilot-nav" aria-label="Instructor workspace">
+      <nav className="pilot-nav" aria-label={tr("Instructor workspace")}>
         {tabs.map(({ id, label, icon: Icon }) => (
           <button
             type="button"
@@ -466,7 +493,7 @@ export function SkiPilot({ initial }: { initial: PilotData }) {
             <span className="pilot-nav-icon">
               <Icon size={21} aria-hidden />
             </span>
-            <span>{label}</span>
+            <span>{tr(label)}</span>
           </button>
         ))}
       </nav>
@@ -474,13 +501,14 @@ export function SkiPilot({ initial }: { initial: PilotData }) {
   );
 }
 
-function workingHours(data: PilotData) {
+function workingHours(data: PilotData, resortTime: string) {
   return data.working
     ? clock(data.working.start) +
         "–" +
         clock(data.working.end) +
-        " · Resort time"
-    : "Resort time";
+        " · " +
+        resortTime
+    : resortTime;
 }
 
 function WeekStrip({
@@ -492,6 +520,7 @@ function WeekStrip({
   today: string;
   openDay: (day: string) => void;
 }) {
+  const { language } = useUi();
   const mondayOffset = (new Date(date + "T12:00:00Z").getUTCDay() + 6) % 7;
   return (
     <div className="pilot-week">
@@ -501,18 +530,22 @@ function WeekStrip({
         <button
           type="button"
           key={day}
-          aria-label={formatDay(day, {
-            weekday: "long",
-            day: "numeric",
-            month: "long",
-          })}
+          aria-label={formatDay(
+            day,
+            {
+              weekday: "long",
+              day: "numeric",
+              month: "long",
+            },
+            language,
+          )}
           aria-current={day === today ? "date" : undefined}
           aria-pressed={day === date}
           className={day === date ? "selected" : ""}
           onClick={() => openDay(day)}
         >
-          <span>{formatDay(day, { weekday: "short" })}</span>
-          <strong>{formatDay(day, { day: "numeric" })}</strong>
+          <span>{formatDay(day, { weekday: "short" }, language)}</span>
+          <strong>{formatDay(day, { day: "numeric" }, language)}</strong>
         </button>
       ))}
     </div>
@@ -537,6 +570,7 @@ function LessonCard({
     absent: boolean,
   ) => Promise<void>;
 }) {
+  const { tr } = useUi();
   const [pending, setPending] = useState<string | null>(null);
   const [attendanceError, setAttendanceError] = useState("");
   async function record(
@@ -575,10 +609,10 @@ function LessonCard({
             {lesson.group ? <Users size={17} /> : <Snowflake size={17} />}
           </span>
           <span>
-            <strong>{lesson.title}</strong>
+            <strong>{tr(lesson.title)}</strong>
             <small>
               <MapPin size={13} /> {lesson.location} · {total}{" "}
-              {total === 1 ? "participant" : "participants"}
+              {total === 1 ? tr("participant") : tr("participants")}
             </small>
           </span>
           <Badge value={lesson.status} />
@@ -598,7 +632,7 @@ function LessonCard({
                     variant="outline"
                     onClick={() => message(p.id)}
                   >
-                    <MessageCircle size={14} /> Message
+                    <MessageCircle size={14} /> {tr("Message")}
                   </Button>
                 </div>
                 {p.people.map((person) => (
@@ -606,31 +640,34 @@ function LessonCard({
                     <span>
                       {person.name}
                       <small>
-                        {person.age} · {person.level} ·{" "}
-                        {languageNames[person.language]}
+                        {person.age} · {tr(person.level)} ·{" "}
+                        {tr(languageNames[person.language])}
                       </small>
                       {person.absent && (
-                        <strong className="pilot-absent-label">Absent</strong>
+                        <strong className="pilot-absent-label">
+                          {tr("Absent")}
+                        </strong>
                       )}
                     </span>
                     <Button
                       size="small"
                       variant="outline"
-                      aria-label={
-                        (person.absent
-                          ? "Clear absence for "
-                          : "Mark absent for ") + person.name
-                      }
+                      aria-label={tr(
+                        person.absent
+                          ? "Clear absence for {name}"
+                          : "Mark absent for {name}",
+                        { name: person.name },
+                      )}
                       disabled={pending !== null}
                       onClick={() =>
                         void record(p.id, person.id, !person.absent)
                       }
                     >
                       {pending === person.id
-                        ? "Saving…"
+                        ? tr("Saving…")
                         : person.absent
-                          ? "Clear absence"
-                          : "Mark absent"}
+                          ? tr("Clear absence")
+                          : tr("Mark absent")}
                     </Button>
                   </div>
                 ))}

@@ -1,4 +1,5 @@
 "use client";
+import { LanguagePicker, useUi } from "@/components/app-language";
 import { useState, type FormEvent } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
@@ -20,6 +21,7 @@ export function Login({
   instructors: { id: string; name: string }[];
   initialPilot: boolean;
 }) {
+  const { tr } = useUi();
   const router = useRouter();
   const [pilot, setPilot] = useState(initialPilot);
   const [busy, setBusy] = useState(false);
@@ -62,23 +64,26 @@ export function Login({
             <MountainSnow size={18} /> SCUOLA SCI SECEDA
           </span>
           <h2>
-            Every lesson.
+            {tr("Every lesson.")}
             <br />
-            One clear plan.
+            {tr("One clear plan.")}
           </h2>
-          <p>Val Gardena · Dolomites</p>
+          <p>{tr("Val Gardena · Dolomites")}</p>
         </div>
       </div>
       <section className="auth-content">
         <div className="auth-card">
+          <div className="auth-language">
+            <LanguagePicker />
+          </div>
           <div className="auth-mark">
             {pilot ? <Waypoints size={28} /> : <MountainSnow size={28} />}
           </div>
           <h1>{pilot ? "Ski Pilot" : "SkiOffice"}</h1>
           <p>
             {pilot
-              ? "Your lessons, meeting points and conversations."
-              : "Manage reservations, instructors and school finances."}
+              ? tr("Your lessons, meeting points and conversations.")
+              : tr("Manage reservations, instructors and school finances.")}
           </p>
           <div className="segmented auth-switch">
             <button
@@ -89,7 +94,7 @@ export function Login({
                 setError("");
               }}
             >
-              School office
+              {tr("School office")}
             </button>
             <button
               type="button"
@@ -106,7 +111,7 @@ export function Login({
             {demo ? (
               <>
                 {pilot && (
-                  <Field label="Demo instructor">
+                  <Field label={tr("Demo instructor")}>
                     <select
                       name="instructor"
                       defaultValue={instructors[0]?.id}
@@ -121,13 +126,13 @@ export function Login({
                   </Field>
                 )}
                 <div className="notice">
-                  <CalendarDays size={16} /> Demo access with fictional school
-                  data
+                  <CalendarDays size={16} />{" "}
+                  {tr("Demo access with fictional school data")}
                 </div>
               </>
             ) : (
               <>
-                <Field label="Work email">
+                <Field label={tr("Work email")}>
                   <input
                     name="email"
                     required
@@ -135,7 +140,7 @@ export function Login({
                     autoComplete="username"
                   />
                 </Field>
-                <Field label="Password">
+                <Field label={tr("Password")}>
                   <input
                     name="password"
                     required
@@ -151,19 +156,19 @@ export function Login({
               disabled={busy || (demo && pilot && !instructors.length)}
             >
               {busy
-                ? "Signing in…"
+                ? tr("Signing in…")
                 : demo
                   ? pilot
-                    ? "Open instructor demo"
-                    : "Open school demo"
-                  : "Sign in"}{" "}
+                    ? tr("Open instructor demo")
+                    : tr("Open school demo")
+                  : tr("Sign in")}{" "}
               <ArrowRight size={16} />
             </Button>
           </form>
           <div className="auth-footer">
-            <Link href="/storefront">Customer booking site</Link>
+            <Link href="/storefront">{tr("Customer booking site")}</Link>
             <span>
-              <LockKeyhole size={13} /> Staff access
+              <LockKeyhole size={13} /> {tr("Staff access")}
             </span>
           </div>
         </div>
@@ -173,6 +178,7 @@ export function Login({
 }
 
 export function SignOut() {
+  const { tr } = useUi();
   const router = useRouter();
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
@@ -195,7 +201,7 @@ export function SignOut() {
           }
         }}
       >
-        {busy ? "Signing out…" : "Sign out"}
+        {busy ? tr("Signing out…") : tr("Sign out")}
       </Button>
       <ErrorText error={error} />
     </div>

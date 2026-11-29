@@ -1,4 +1,5 @@
 "use client";
+import { useUi } from "@/components/app-language";
 import { useState } from "react";
 import {
   Activity,
@@ -60,6 +61,7 @@ export function Overview({
   onPending: () => void;
   onOpen: (id: string) => void;
 }) {
+  const { tr, language } = useUi();
   const [period, setPeriod] = useState(7);
   const day = paymentDay(school);
   const d = ops(school, day);
@@ -77,17 +79,20 @@ export function Overview({
       value: d.lessons,
       icon: CalendarDays,
       color: "blue",
-      foot: `${d.privateLessons.length} private · ${d.courses.length} group sessions`,
+      foot: tr("{privateCount} private · {groupCount} group sessions", {
+        privateCount: d.privateLessons.length,
+        groupCount: d.courses.length,
+      }),
       action: onPlanner,
     },
     {
       title: "School sales today",
-      value: euro(d.revenue),
+      value: euro(d.revenue, language),
       icon: Euro,
       color: "green",
       foot:
         Math.abs(change) < 125 && previous
-          ? `${Math.abs(change)}% vs yesterday`
+          ? tr("{percent}% vs yesterday", { percent: Math.abs(change) })
           : "Net payments received",
       trend: Math.abs(change) < 125 && previous ? (change >= 0 ? 1 : -1) : 0,
       action: undefined,
@@ -97,7 +102,7 @@ export function Overview({
       value: d.available.length,
       icon: Users,
       color: "violet",
-      foot: `${d.onSnow} teaching today`,
+      foot: tr("{count} teaching today", { count: d.onSnow }),
       action: onPlanner,
     },
     {
@@ -114,30 +119,39 @@ export function Overview({
       <div className="overview-hero">
         <div className="overview-hero-copy">
           <div className="hero-location">
-            <MapPin size={13} /> VAL GARDENA, DOLOMITES
+            <MapPin size={13} /> {tr("VAL GARDENA, DOLOMITES")}
           </div>
-          <h1>Welcome, {staffName.split(" ")[0]}.</h1>
-          <p>Here’s what’s happening at {school.settings.name} today.</p>
+          <h1>
+            {tr("Welcome,")} {staffName.split(" ")[0]}.
+          </h1>
+          <p>
+            {tr("Here’s what’s happening at")} {school.settings.name}{" "}
+            {tr("today.")}
+          </p>
           <div className="hero-date">
             <CalendarDays size={14} />
-            {formatDay(day, {
-              weekday: "long",
-              day: "numeric",
-              month: "long",
-              year: "numeric",
-            })}
+            {formatDay(
+              day,
+              {
+                weekday: "long",
+                day: "numeric",
+                month: "long",
+                year: "numeric",
+              },
+              language,
+            )}
           </div>
         </div>
         <div className="hero-buttons">
           <Button variant="outline" onClick={onPlanner}>
-            <CalendarDays size={16} /> Open planner
+            <CalendarDays size={16} /> {tr("Open planner")}
           </Button>
           <Button onClick={onNew}>
-            <Plus size={17} /> New booking
+            <Plus size={17} /> {tr("New booking")}
           </Button>
         </div>
       </div>
-      <section className="metrics-grid" aria-label="Daily metrics">
+      <section className="metrics-grid" aria-label={tr("Daily metrics")}>
         {cards.map((m) => (
           <article key={m.title} className="metric-card">
             <div className="metric-heading">
@@ -148,14 +162,16 @@ export function Overview({
                 <Button
                   variant="ghost"
                   size="icon"
-                  aria-label={"Open " + m.title.toLowerCase()}
+                  aria-label={tr("Open {name}", {
+                    name: tr(m.title).toLowerCase(),
+                  })}
                   onClick={m.action}
                 >
                   <ArrowUpRight size={16} />
                 </Button>
               )}
             </div>
-            <p>{m.title}</p>
+            <p>{tr(m.title)}</p>
             <strong>{m.value}</strong>
             <small
               className={
@@ -164,7 +180,7 @@ export function Overview({
             >
               {m.trend === 1 && <ArrowUpRight size={14} />}
               {m.trend === -1 && <ArrowDownRight size={14} />}
-              {m.foot}
+              {tr(m.foot)}
             </small>
           </article>
         ))}
@@ -173,34 +189,37 @@ export function Overview({
         <section className="panel revenue-panel">
           <header className="panel-header">
             <div>
-              <h2>Revenue overview</h2>
-              <p>Net payments for private lessons and group courses</p>
+              <h2>{tr("Revenue overview")}</h2>
+              <p>{tr("Net payments for private lessons and group courses")}</p>
             </div>
             <label className="select-wrap">
               <select
-                aria-label="Revenue period"
+                aria-label={tr("Revenue period")}
                 value={period}
                 onChange={(e) => setPeriod(Number(e.target.value))}
               >
-                <option value={7}>Last 7 days</option>
-                <option value={14}>Last 14 days</option>
-                <option value={30}>Last 30 days</option>
+                <option value={7}>{tr("Last 7 days")}</option>
+                <option value={14}>{tr("Last 14 days")}</option>
+                <option value={30}>{tr("Last 30 days")}</option>
               </select>
               <ChevronDown size={14} />
             </label>
           </header>
           <div className="chart-legend">
             <span>
-              <i className="legend-blue" /> Private lessons
+              <i className="legend-blue" /> {tr("Private lessons")}
             </span>
             <span>
-              <i className="legend-sky" /> Group courses
+              <i className="legend-sky" /> {tr("Group courses")}
             </span>
           </div>
           <div className="chart">
             <ResponsiveContainer width="100%" height="100%">
               <AreaChart
-                data={revenueSeries(school, day, period)}
+                data={revenueSeries(school, day, period).map((row) => ({
+                  ...row,
+                  label: tr(row.label),
+                }))}
                 margin={{ top: 8, right: 10, left: 0, bottom: 0 }}
               >
                 <defs>
@@ -242,7 +261,7 @@ export function Overview({
                 <Tooltip
                   labelFormatter={(_, p) => p[0]?.payload?.short ?? ""}
                   formatter={(v, name) => [
-                    euro(Number(v) * 100),
+                    euro(Number(v) * 100, language),
                     name === "private" ? "Private lessons" : "Group courses",
                   ]}
                 />
@@ -250,6 +269,7 @@ export function Overview({
                   isAnimationActive={false}
                   type="monotone"
                   dataKey="private"
+                  name={tr("Private lessons")}
                   stroke="#246bea"
                   strokeWidth={2.4}
                   fill="url(#rev-blue)"
@@ -258,6 +278,7 @@ export function Overview({
                   isAnimationActive={false}
                   type="monotone"
                   dataKey="group"
+                  name={tr("Group courses")}
                   stroke="#69b6f2"
                   strokeWidth={2}
                   fill="url(#rev-sky)"
@@ -269,8 +290,8 @@ export function Overview({
         <section className="panel ops-panel">
           <header className="panel-header">
             <div>
-              <h2>Operations</h2>
-              <p>What needs your attention</p>
+              <h2>{tr("Operations")}</h2>
+              <p>{tr("What needs your attention")}</p>
             </div>
             <span className="tile-icon plain">
               <Activity size={18} />
@@ -284,13 +305,17 @@ export function Overview({
               <span>
                 <strong>
                   {d.warnings.length
-                    ? d.warnings.length + " scheduling conflicts"
-                    : "Instructor assignments"}
+                    ? tr("{count} scheduling conflicts", {
+                        count: d.warnings.length,
+                      })
+                    : tr("Instructor assignments")}
                 </strong>
                 <small>
                   {d.warnings.length
-                    ? "Review affected bookings"
-                    : d.unassigned.length + " bookings need an instructor"}
+                    ? tr("Review affected bookings")
+                    : tr("{count} bookings need an instructor", {
+                        count: d.unassigned.length,
+                      })}
                 </small>
               </span>
               <ArrowRight size={15} />
@@ -300,8 +325,10 @@ export function Overview({
                 <Wallet size={17} />
               </span>
               <span>
-                <strong>{euro(d.due)} outstanding</strong>
-                <small>Open balances across reservations</small>
+                <strong>
+                  {euro(d.due, language)} {tr("outstanding")}
+                </strong>
+                <small>{tr("Open balances across reservations")}</small>
               </span>
               <ArrowRight size={15} />
             </button>
@@ -310,17 +337,21 @@ export function Overview({
                 <CalendarDays size={17} />
               </span>
               <span>
-                <strong>{d.upcoming} upcoming reservations</strong>
-                <small>After {formatDay(day)}</small>
+                <strong>
+                  {d.upcoming} {tr("upcoming reservations")}
+                </strong>
+                <small>
+                  {tr("After")} {formatDay(day, undefined, language)}
+                </small>
               </span>
               <ArrowRight size={15} />
             </button>
           </div>
           <div className="occupancy">
             <div>
-              <strong>Group course capacity</strong>
+              <strong>{tr("Group course capacity")}</strong>
               <span>
-                {group.booked} / {group.total} seats
+                {group.booked} / {group.total} {tr("seats")}
               </span>
             </div>
             <progress value={group.percent} max={100} />
@@ -330,17 +361,21 @@ export function Overview({
       <section className="panel table-panel">
         <header className="panel-header">
           <div>
-            <h2>Today’s reservations</h2>
+            <h2>{tr("Today’s reservations")}</h2>
             <p>
-              {formatDay(day, {
-                weekday: "long",
-                day: "numeric",
-                month: "long",
-              })}
+              {formatDay(
+                day,
+                {
+                  weekday: "long",
+                  day: "numeric",
+                  month: "long",
+                },
+                language,
+              )}
             </p>
           </div>
           <Button variant="outline" size="small" onClick={onReservations}>
-            View reservations <ArrowRight size={14} />
+            {tr("View reservations")} <ArrowRight size={14} />
           </Button>
         </header>
         <ReservationTable school={school} rows={recent} onOpen={onOpen} />
@@ -348,11 +383,11 @@ export function Overview({
       <section className="panel activity-panel">
         <header className="panel-header">
           <div>
-            <h2>Recent activity</h2>
-            <p>Latest activity from the school</p>
+            <h2>{tr("Recent activity")}</h2>
+            <p>{tr("Latest activity from the school")}</p>
           </div>
           <Button variant="outline" size="small" onClick={onCustomer}>
-            <Plus size={15} /> Register customer
+            <Plus size={15} /> {tr("Register customer")}
           </Button>
         </header>
         {school.activity.length === 0 ? (
@@ -369,16 +404,19 @@ export function Overview({
                 <Check size={16} />
               </span>
               <span>
-                <strong>{a.title}</strong>
+                <strong>{tr(a.title)}</strong>
                 <small>{a.detail}</small>
               </span>
               <time>
                 <Clock3 size={13} />
-                {new Intl.DateTimeFormat("en-GB", {
-                  dateStyle: "medium",
-                  timeStyle: "short",
-                  timeZone: "Europe/Rome",
-                }).format(new Date(a.at))}
+                {new Intl.DateTimeFormat(
+                  language === "en" ? "en-GB" : language,
+                  {
+                    dateStyle: "medium",
+                    timeStyle: "short",
+                    timeZone: "Europe/Rome",
+                  },
+                ).format(new Date(a.at))}
               </time>
             </button>
           ))
@@ -396,10 +434,11 @@ export function ReservationTable({
   rows: Reservation[];
   onOpen: (id: string) => void;
 }) {
+  const { tr, language } = useUi();
   if (!rows.length)
     return (
-      <Empty title="No reservations found">
-        Try a different search or filter.
+      <Empty title={tr("No reservations found")}>
+        {tr("Try a different search or filter.")}
       </Empty>
     );
   return (
@@ -407,13 +446,13 @@ export function ReservationTable({
       <table>
         <thead>
           <tr>
-            <th>Reservation</th>
-            <th>Lesson</th>
-            <th>Date & time</th>
-            <th>Instructor</th>
-            <th>Status</th>
-            <th>Payment</th>
-            <th className="align-right">Total</th>
+            <th>{tr("Reservation")}</th>
+            <th>{tr("Lesson")}</th>
+            <th>{tr("Date & time")}</th>
+            <th>{tr("Instructor")}</th>
+            <th>{tr("Status")}</th>
+            <th>{tr("Payment")}</th>
+            <th className="align-right">{tr("Total")}</th>
           </tr>
         </thead>
         <tbody>
@@ -437,21 +476,23 @@ export function ReservationTable({
                       color={r.id.charCodeAt(r.id.length - 1) % 8}
                     />
                     <span>
-                      <strong>{c?.name ?? "Guest"}</strong>
+                      <strong>{c?.name ?? tr("Guest")}</strong>
                       <small>
-                        {r.id} · {r.source}
+                        {r.id} · {tr(r.source)}
                       </small>
                     </span>
                   </button>
                 </td>
-                <td>{lessonName(school, r)}</td>
+                <td>{tr(lessonName(school, r))}</td>
                 <td>
-                  <span>{formatDay(r.date)}</span>
+                  <span>{formatDay(r.date, undefined, language)}</span>
                   <small>
                     {clock(r.start)}–{clock(r.start + r.duration)}
                   </small>
                 </td>
-                <td>{i?.name ?? <span className="muted">Unassigned</span>}</td>
+                <td>
+                  {i?.name ?? <span className="muted">{tr("Unassigned")}</span>}
+                </td>
                 <td>
                   <Badge value={r.status} />
                 </td>
@@ -459,7 +500,7 @@ export function ReservationTable({
                   <Badge value={paymentInfo(school, r).status} />
                 </td>
                 <td className="align-right">
-                  <strong>{euro(r.total)}</strong>
+                  <strong>{euro(r.total, language)}</strong>
                 </td>
               </tr>
             );

@@ -1,4 +1,5 @@
 "use client";
+import { useUi } from "@/components/app-language";
 import { useState } from "react";
 import { Bell, Check, Mail, Play } from "lucide-react";
 import { formatDay, type Snapshot } from "@/lib/model";
@@ -21,6 +22,7 @@ export function EmailCenter({
   onRefresh: () => Promise<void>;
   onClose: () => void;
 }) {
+  const { tr, language } = useUi();
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   const [result, setResult] = useState("");
@@ -29,8 +31,8 @@ export function EmailCenter({
     .slice(0, 80);
   return (
     <Dialog
-      title="Email activity"
-      subtitle="Booking confirmations, reminders and information requests"
+      title={tr("Email activity")}
+      subtitle={tr("Booking confirmations, reminders and information requests")}
       onClose={onClose}
       drawer
     >
@@ -58,13 +60,13 @@ export function EmailCenter({
               }
             }}
           >
-            <Play size={15} /> Run demo emails
+            <Play size={15} /> {tr("Run demo emails")}
           </Button>
         )}
         {result && (
           <div className="notice" role="status">
             <Check size={16} />
-            {result}
+            {tr(result)}
           </div>
         )}
         <ErrorText error={error} />
@@ -79,9 +81,10 @@ export function EmailCenter({
                 )}
               </span>
               <div>
-                <strong>{names[n.kind]}</strong>
+                <strong>{tr(names[n.kind])}</strong>
                 <small>
-                  {n.reservationId} · {formatDay(n.dueAt.slice(0, 10))} ·{" "}
+                  {n.reservationId} ·{" "}
+                  {formatDay(n.dueAt.slice(0, 10), undefined, language)} ·{" "}
                   {n.language.toUpperCase()}
                 </small>
               </div>
@@ -89,8 +92,8 @@ export function EmailCenter({
             </div>
           ))
         ) : (
-          <Empty title="No booking emails yet">
-            New bookings and customer updates will appear here.
+          <Empty title={tr("No booking emails yet")}>
+            {tr("New bookings and customer updates will appear here.")}
           </Empty>
         )}
       </div>

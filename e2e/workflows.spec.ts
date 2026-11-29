@@ -603,3 +603,86 @@ test("owner stores an invoice record and exports its reconciliation details", as
   await page.getByRole("button", { name: "Export invoices" }).click();
   expect((await event).suggestedFilename()).toBe("skioffice-invoices.csv");
 });
+
+test("Italian and German are shared across office, Ski Pilot, sign-in and guest pages", async ({
+  page,
+  request,
+}) => {
+  const staff: Snapshot = (await (await request.get("/api/school")).json())
+    .snapshot;
+  const anna = staff.instructors.find(
+    (instructor) => instructor.name === "Anna Pichler",
+  )!;
+  await page.goto("/");
+  await page.getByRole("combobox", { name: "App language" }).selectOption("it");
+  await expect(page.locator("html")).toHaveAttribute("lang", "it");
+  const mainNav = page.getByRole("navigation", { name: "Menu principale" });
+  await mainNav.getByRole("link", { name: "Calendario", exact: true }).click();
+  await expect(
+    page.getByRole("heading", { name: "Calendario", exact: true }),
+  ).toBeVisible();
+  await page.reload();
+  await expect(
+    page.getByRole("combobox", { name: "Lingua dell’app" }),
+  ).toHaveValue("it");
+
+  await mainNav
+    .getByRole("link", { name: "Impostazioni", exact: true })
+    .click();
+  await page
+    .getByRole("combobox", { name: "Lingua dell’app" })
+    .selectOption("de");
+  await page
+    .getByRole("navigation", { name: "Hauptnavigation" })
+    .getByRole("link", { name: "Finanzen", exact: true })
+    .click();
+  await expect(
+    page.getByRole("heading", { name: "Finanzen", exact: true }),
+  ).toBeVisible();
+  await expect(
+    page.getByRole("button", { name: "Rechnungen", exact: true }),
+  ).toBeVisible();
+  await page.goto("/voucher/demo-1024");
+  await expect(page.locator("html")).toHaveAttribute("lang", "de");
+  await expect(
+    page.getByRole("heading", { name: "Buchungsbeleg", exact: true }),
+  ).toBeVisible();
+  await expect(
+    page.getByRole("button", { name: "Drucken / als PDF speichern" }),
+  ).toBeVisible();
+  await page.goto("/receipt/demo-1024");
+  await expect(
+    page.getByRole("heading", { name: "Zahlungsbeleg", exact: true }),
+  ).toBeVisible();
+
+  expect(
+    (
+      await page.request.post("/api/session", {
+        data: { demoRole: "instructor", instructorId: anna.id },
+      })
+    ).ok(),
+  ).toBeTruthy();
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.goto("/instructor");
+  await expect(
+    page.getByRole("heading", { name: "Heutiger Stundenplan", exact: true }),
+  ).toBeVisible();
+  await page.getByRole("button", { name: "Profil", exact: true }).click();
+  await page.getByRole("combobox", { name: "App-Sprache" }).selectOption("it");
+  await page.getByRole("button", { name: "Home", exact: true }).click();
+  await expect(
+    page.getByRole("heading", { name: "Orario di oggi", exact: true }),
+  ).toBeVisible();
+  await page.goto("/storefront");
+  await expect(
+    page.getByRole("heading", { name: "Lezioni di sci e snowboard" }),
+  ).toBeVisible();
+  await expect(
+    page.getByRole("combobox", { name: "Lingua dell’app" }),
+  ).toHaveValue("it");
+  await page.request.delete("/api/session");
+  await page.goto("/login?workspace=pilot");
+  await expect(
+    page.getByRole("button", { name: "Apri la demo maestri" }),
+  ).toBeVisible();
+});

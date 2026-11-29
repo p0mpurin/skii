@@ -1,4 +1,5 @@
 "use client";
+import { LanguagePicker, useUi } from "@/components/app-language";
 import { useState, type FormEvent } from "react";
 import {
   Bar,
@@ -14,8 +15,6 @@ import {
   active,
   clock,
   euro,
-  languageNames,
-  languages,
   minutes,
   sources,
   weekday,
@@ -26,7 +25,6 @@ import { assignments } from "@/lib/rules";
 import { capacity, ops, revenueSeries } from "@/lib/metrics";
 import { errorMessage, type Mutate } from "@/lib/client";
 import { Button, ErrorText, Field, labelOption } from "./ui";
-import { Checks } from "./people";
 
 function SmallMetric({
   name,
@@ -37,12 +35,13 @@ function SmallMetric({
   value: string | number;
   icon: typeof Euro;
 }) {
+  const { tr } = useUi();
   return (
     <article className="metric-card">
       <span className="tile-icon blue">
         <Icon size={18} />
       </span>
-      <p>{name}</p>
+      <p>{tr(name)}</p>
       <strong>{value}</strong>
     </article>
   );
@@ -61,6 +60,7 @@ function breakdown(s: Snapshot, transactions: Snapshot["payments"]) {
   };
 }
 export function Analytics({ school }: { school: Snapshot }) {
+  const { tr, language } = useUi();
   const [period, setPeriod] = useState(7);
   const all = school.reservations;
   const valid = all.filter(active);
@@ -105,23 +105,28 @@ export function Analytics({ school }: { school: Snapshot }) {
     <>
       <header className="page-heading">
         <div>
-          <h1>Analytics</h1>
-          <p>Revenue, booking performance and instructor utilization.</p>
+          <h1>{tr("Analytics")}</h1>
+          <p>
+            {tr("Revenue, booking performance and instructor utilization.")}
+          </p>
         </div>
         <select
-          aria-label="Reporting window"
+          aria-label={tr("Reporting window")}
           value={period}
           onChange={(e) => setPeriod(Number(e.target.value))}
         >
-          <option value={7}>Last 7 days</option>
-          <option value={14}>Last 14 days</option>
-          <option value={30}>Last 30 days</option>
+          <option value={7}>{tr("Last 7 days")}</option>
+          <option value={14}>{tr("Last 14 days")}</option>
+          <option value={30}>{tr("Last 30 days")}</option>
         </select>
       </header>
       <div className="metrics-grid">
         <SmallMetric
           name="Average booking value"
-          value={euro(valid.length ? Math.round(total / valid.length) : 0)}
+          value={euro(
+            valid.length ? Math.round(total / valid.length) : 0,
+            language,
+          )}
           icon={Euro}
         />
         <SmallMetric
@@ -136,7 +141,7 @@ export function Analytics({ school }: { school: Snapshot }) {
         />
         <SmallMetric
           name="Outstanding balances"
-          value={euro(d.due)}
+          value={euro(d.due, language)}
           icon={Wallet}
         />
       </div>
@@ -144,30 +149,35 @@ export function Analytics({ school }: { school: Snapshot }) {
         <section className="panel">
           <header className="panel-header">
             <div>
-              <h2>Daily revenue</h2>
+              <h2>{tr("Daily revenue")}</h2>
               <p>
-                Current 7-day net revenue ·{" "}
+                {tr("Current 7-day net revenue ·")}{" "}
                 {euro(
                   revenueSeries(school, school.settings.demoDate, 7).reduce(
                     (n, d) => n + (d.private + d.group) * 100,
                     0,
                   ),
+                  language,
                 )}
               </p>
             </div>
           </header>
           <div className="chart-legend">
             <span>
-              <i className="legend-blue" /> Private lessons
+              <i className="legend-blue" /> {tr("Private lessons")}
             </span>
             <span>
-              <i className="legend-sky" /> Group courses
+              <i className="legend-sky" /> {tr("Group courses")}
             </span>
           </div>
           <div className="chart">
             <ResponsiveContainer width="100%" height="100%">
               <BarChart
-                data={revenueSeries(school, school.settings.demoDate, period)}
+                data={revenueSeries(
+                  school,
+                  school.settings.demoDate,
+                  period,
+                ).map((row) => ({ ...row, label: tr(row.label) }))}
               >
                 <CartesianGrid vertical={false} stroke="#eaf0f6" />
                 <XAxis
@@ -183,20 +193,20 @@ export function Analytics({ school }: { school: Snapshot }) {
                   axisLine={false}
                   tickFormatter={(v) => "€" + v}
                 />
-                <Tooltip formatter={(v) => euro(Number(v) * 100)} />
+                <Tooltip formatter={(v) => euro(Number(v) * 100, language)} />
                 <Bar
                   isAnimationActive={false}
                   dataKey="private"
                   stackId="a"
                   fill="#2871ed"
-                  name="Private lessons"
+                  name={tr("Private lessons")}
                 />
                 <Bar
                   isAnimationActive={false}
                   dataKey="group"
                   stackId="a"
                   fill="#7cc2f8"
-                  name="Group courses"
+                  name={tr("Group courses")}
                 />
               </BarChart>
             </ResponsiveContainer>
@@ -205,17 +215,19 @@ export function Analytics({ school }: { school: Snapshot }) {
         <section className="panel analytics-list">
           <header className="panel-header">
             <div>
-              <h2>Booking channels</h2>
-              <p>Season reservations and net revenue</p>
+              <h2>{tr("Booking channels")}</h2>
+              <p>{tr("Season reservations and net revenue")}</p>
             </div>
           </header>
           {channels.map((x) => (
             <div className="mini-row" key={x.name}>
               <span>
                 <strong>{x.name}</strong>
-                <small>{x.count} bookings</small>
+                <small>
+                  {x.count} {tr("bookings")}
+                </small>
               </span>
-              <strong>{euro(x.revenue)}</strong>
+              <strong>{euro(x.revenue, language)}</strong>
             </div>
           ))}
         </section>
@@ -224,8 +236,8 @@ export function Analytics({ school }: { school: Snapshot }) {
         <section className="panel analytics-list">
           <header className="panel-header">
             <div>
-              <h2>Instructor utilization</h2>
-              <p>Scheduled teaching time vs. working hours</p>
+              <h2>{tr("Instructor utilization")}</h2>
+              <p>{tr("Scheduled teaching time vs. working hours")}</p>
             </div>
           </header>
           <div className="finance-instructors">
@@ -243,26 +255,30 @@ export function Analytics({ school }: { school: Snapshot }) {
         <section className="panel analytics-list">
           <header className="panel-header">
             <div>
-              <h2>Lesson performance</h2>
-              <p>Active reservations and net revenue</p>
+              <h2>{tr("Lesson performance")}</h2>
+              <p>{tr("Active reservations and net revenue")}</p>
             </div>
           </header>
           <div className="mini-row">
             <span>
-              Private lessons
-              <small>{valid.filter((r) => !r.courseId).length} bookings</small>
+              {tr("Private lessons")}
+              <small>
+                {valid.filter((r) => !r.courseId).length} {tr("bookings")}
+              </small>
             </span>
-            <strong>{euro(stats.privateNet)}</strong>
+            <strong>{euro(stats.privateNet, language)}</strong>
           </div>
           <div className="mini-row">
             <span>
-              Group courses
-              <small>{valid.filter((r) => r.courseId).length} bookings</small>
+              {tr("Group courses")}
+              <small>
+                {valid.filter((r) => r.courseId).length} {tr("bookings")}
+              </small>
             </span>
-            <strong>{euro(stats.groupNet)}</strong>
+            <strong>{euro(stats.groupNet, language)}</strong>
           </div>
           <div className="mini-row">
-            <span>Cancelled reservations</span>
+            <span>{tr("Cancelled reservations")}</span>
             <strong>
               {all.filter((r) => r.status === "Cancelled").length}
             </strong>
@@ -279,6 +295,7 @@ export function Settings({
   school: Snapshot;
   mutate: Mutate;
 }) {
+  const { tr } = useUi();
   const s = school.settings;
   const [locations, setLocations] = useState(s.locations);
   const [roles, setRoles] = useState(s.roles);
@@ -314,7 +331,7 @@ export function Settings({
           demoDate: school.demo ? read("demoDate") : s.demoDate,
           locations,
           roles,
-          languages: data.getAll("languages") as SettingsData["languages"],
+          languages: s.languages,
         },
       });
     } catch (err) {
@@ -327,27 +344,30 @@ export function Settings({
     <>
       <header className="page-heading">
         <div>
-          <h1>School settings</h1>
-          <p>Manage {s.name}, storefront branding and booking rules.</p>
+          <h1>{tr("School settings")}</h1>
+          <p>
+            {tr("Manage")} {s.name}
+            {tr(", storefront branding and booking rules.")}
+          </p>
         </div>
       </header>
       <form className="settings-grid" onSubmit={save}>
         <section className="panel settings-panel">
-          <h2>School identity</h2>
+          <h2>{tr("School identity")}</h2>
           <div className="form-grid">
-            <Field label="School name">
+            <Field label={tr("School name")}>
               <input name="name" required defaultValue={s.name} />
             </Field>
-            <Field label="Legal school name">
+            <Field label={tr("Legal school name")}>
               <input name="legalName" defaultValue={s.legalName} />
             </Field>
-            <Field label="Tax / VAT ID">
+            <Field label={tr("Tax / VAT ID")}>
               <input name="taxId" defaultValue={s.taxId} />
             </Field>
-            <Field label="Logo URL (HTTPS)">
+            <Field label={tr("Logo URL (HTTPS)")}>
               <input name="logo" type="url" defaultValue={s.logoUrl} />
             </Field>
-            <Field label="Contact email">
+            <Field label={tr("Contact email")}>
               <input
                 name="email"
                 required
@@ -355,25 +375,24 @@ export function Settings({
                 defaultValue={s.email}
               />
             </Field>
-            <Field label="Contact phone">
+            <Field label={tr("Contact phone")}>
               <input name="phone" defaultValue={s.phone} />
             </Field>
-            <Field label="Brand color">
+            <Field label={tr("Brand color")}>
               <input name="color" type="color" defaultValue={s.color} />
             </Field>
           </div>
-          <Checks
-            title="Storefront languages"
-            name="languages"
-            options={[...languages]}
-            labels={languageNames}
-            checked={s.languages}
-          />
+          <div className="settings-detail">
+            <div>
+              <strong>{tr("App language")}</strong>
+            </div>
+            <LanguagePicker />
+          </div>
         </section>
         <section className="panel settings-panel">
-          <h2>Booking and pricing</h2>
+          <h2>{tr("Booking and pricing")}</h2>
           <div className="form-grid">
-            <Field label="Opening time">
+            <Field label={tr("Opening time")}>
               <input
                 name="open"
                 required
@@ -381,7 +400,7 @@ export function Settings({
                 defaultValue={clock(s.open)}
               />
             </Field>
-            <Field label="Closing time">
+            <Field label={tr("Closing time")}>
               <input
                 name="close"
                 required
@@ -389,7 +408,7 @@ export function Settings({
                 defaultValue={clock(s.close)}
               />
             </Field>
-            <Field label="Online booking fee (€)">
+            <Field label={tr("Online booking fee (€)")}>
               <input
                 name="onlineFee"
                 type="number"
@@ -400,7 +419,7 @@ export function Settings({
                 defaultValue={(s.onlineFeeCents ?? 150) / 100}
               />
             </Field>
-            <Field label="Weekend price markup (%)">
+            <Field label={tr("Weekend price markup (%)")}>
               <input
                 name="weekend"
                 type="number"
@@ -410,14 +429,14 @@ export function Settings({
                 defaultValue={s.weekendMarkup}
               />
             </Field>
-            <Field label="Online confirmation mode" wide>
+            <Field label={tr("Online confirmation mode")} wide>
               <select name="confirmation" defaultValue={s.confirmation}>
                 {["Confirm automatically", "Review online bookings"].map(
                   labelOption,
                 )}
               </select>
             </Field>
-            <Field label="Cancellation policy" wide>
+            <Field label={tr("Cancellation policy")} wide>
               <textarea
                 name="cancellation"
                 rows={2}
@@ -428,7 +447,7 @@ export function Settings({
         </section>
         <section className="panel settings-panel">
           <div className="inline-heading">
-            <h2>Locations & meeting points</h2>
+            <h2>{tr("Locations & meeting points")}</h2>
             <Button
               variant="outline"
               size="small"
@@ -439,13 +458,13 @@ export function Settings({
                 ])
               }
             >
-              <Plus size={14} /> Add
+              <Plus size={14} /> {tr("Add")}
             </Button>
           </div>
           {locations.map((l, i) => (
             <div className="settings-detail" key={l.id}>
               <div className="form-grid">
-                <Field label="Location">
+                <Field label={tr("Location")}>
                   <input
                     required
                     value={l.name}
@@ -458,7 +477,7 @@ export function Settings({
                     }
                   />
                 </Field>
-                <Field label="Meeting point">
+                <Field label={tr("Meeting point")}>
                   <input
                     required
                     value={l.meetingPoint}
@@ -475,7 +494,7 @@ export function Settings({
               <Button
                 variant="ghost"
                 size="icon"
-                aria-label="Remove location"
+                aria-label={tr("Remove location")}
                 onClick={() =>
                   setLocations(locations.filter((_, n) => i !== n))
                 }
@@ -487,11 +506,11 @@ export function Settings({
           ))}
         </section>
         <section className="panel settings-panel">
-          <h2>Storefront</h2>
-          <Field label="Hero title">
+          <h2>{tr("Storefront")}</h2>
+          <Field label={tr("Hero title")}>
             <input name="title" required defaultValue={s.storefrontTitle} />
           </Field>
-          <Field label="Hero description">
+          <Field label={tr("Hero description")}>
             <textarea name="copy" rows={3} defaultValue={s.storefrontCopy} />
           </Field>
           <label className="check">
@@ -500,10 +519,10 @@ export function Settings({
               type="checkbox"
               defaultChecked={s.publicEnabled}
             />{" "}
-            Accept online bookings
+            {tr("Accept online bookings")}
           </label>
           {school.demo && (
-            <Field label="Demonstration date">
+            <Field label={tr("Demonstration date")}>
               <input
                 type="date"
                 name="demoDate"
@@ -515,7 +534,7 @@ export function Settings({
         </section>
         <section className="panel settings-panel">
           <div className="inline-heading">
-            <h2>Workspace roles</h2>
+            <h2>{tr("Workspace roles")}</h2>
             <Button
               variant="outline"
               size="small"
@@ -523,14 +542,14 @@ export function Settings({
                 setRoles([...roles, { name: "", role: "Scheduler" }])
               }
             >
-              <Plus size={15} /> Add role
+              <Plus size={15} /> {tr("Add role")}
             </Button>
           </div>
-          <p className="muted">Demo role directory</p>
+          <p className="muted">{tr("Demo role directory")}</p>
           {roles.map((r, i) => (
             <div className="settings-detail" key={i}>
               <div className="form-grid">
-                <Field label="Name">
+                <Field label={tr("Name")}>
                   <input
                     required
                     value={r.name}
@@ -543,7 +562,7 @@ export function Settings({
                     }
                   />
                 </Field>
-                <Field label="Role">
+                <Field label={tr("Role")}>
                   <select
                     value={r.role}
                     onChange={(e) =>
@@ -563,7 +582,7 @@ export function Settings({
               <Button
                 size="icon"
                 variant="ghost"
-                aria-label="Remove role"
+                aria-label={tr("Remove role")}
                 onClick={() => setRoles(roles.filter((_, n) => i !== n))}
               >
                 <X size={16} />
@@ -574,7 +593,7 @@ export function Settings({
         <div className="settings-submit">
           <ErrorText error={error} />
           <Button type="submit" disabled={busy}>
-            {busy ? "Saving…" : "Save school settings"}
+            {busy ? tr("Saving…") : tr("Save school settings")}
           </Button>
         </div>
       </form>

@@ -1,4 +1,5 @@
 "use client";
+import { useUi } from "@/components/app-language";
 import { useState, type FormEvent } from "react";
 import {
   ArrowUpRight,
@@ -61,6 +62,7 @@ export function Customers({
   onOpen: (id: string) => void;
   onNew: () => void;
 }) {
+  const { tr } = useUi();
   const [query, setQuery] = useState("");
   const [language, setLanguage] = useState("");
   const [page, setPage] = useState(0);
@@ -94,21 +96,21 @@ export function Customers({
     <>
       <header className="page-heading">
         <div>
-          <h1>Customers</h1>
-          <p>Customer records, family members and booking history.</p>
+          <h1>{tr("Customers")}</h1>
+          <p>{tr("Customer records, family members and booking history.")}</p>
         </div>
         <Button onClick={onNew}>
-          <Plus size={17} /> Register customer
+          <Plus size={17} /> {tr("Register customer")}
         </Button>
       </header>
       <section className="panel table-panel">
         <header className="panel-header">
           <div>
             <h2>
-              Customer directory{" "}
+              {tr("Customer directory")}{" "}
               <span className="count">{school.customers.length}</span>
             </h2>
-            <p>Search by guest, family member, email or phone</p>
+            <p>{tr("Search by guest, family member, email or phone")}</p>
           </div>
           <span className="tile-icon blue">
             <Users size={18} />
@@ -121,20 +123,20 @@ export function Customers({
               setQuery(q);
               setPage(0);
             }}
-            placeholder="Search customers…"
+            placeholder={tr("Search customers…")}
           />
           <select
-            aria-label="Customer language"
+            aria-label={tr("Customer language")}
             value={language}
             onChange={(e) => {
               setLanguage(e.target.value);
               setPage(0);
             }}
           >
-            <option value="">All languages</option>
+            <option value="">{tr("All languages")}</option>
             {languages.map((l) => (
               <option key={l} value={l}>
-                {languageNames[l]}
+                {tr(languageNames[l])}
               </option>
             ))}
           </select>
@@ -144,11 +146,11 @@ export function Customers({
             <table>
               <thead>
                 <tr>
-                  <th>Customer</th>
-                  <th>Phone</th>
-                  <th>Language</th>
-                  <th>Family members</th>
-                  <th>Reservations</th>
+                  <th>{tr("Customer")}</th>
+                  <th>{tr("Phone")}</th>
+                  <th>{tr("Language")}</th>
+                  <th>{tr("Family members")}</th>
+                  <th>{tr("Reservations")}</th>
                   <th />
                 </tr>
               </thead>
@@ -173,7 +175,7 @@ export function Customers({
                         </button>
                       </td>
                       <td>{c.phone || "—"}</td>
-                      <td>{languageNames[c.language]}</td>
+                      <td>{tr(languageNames[c.language])}</td>
                       <td>{c.family.length}</td>
                       <td>{bookings.get(c.id) ?? 0}</td>
                       <td>
@@ -185,7 +187,7 @@ export function Customers({
             </table>
           </div>
         ) : (
-          <Empty title="No matching customers" />
+          <Empty title={tr("No matching customers")} />
         )}
         <Pager
           page={current}
@@ -210,6 +212,7 @@ export function CustomerEditor({
   onClose: () => void;
   onBooking: (id: string) => void;
 }) {
+  const { tr, language: uiLocale } = useUi();
   const [language, setLanguage] = useState(customer?.language ?? "en");
   const [family, setFamily] = useState<Person[]>(customer?.family ?? []);
   const [error, setError] = useState("");
@@ -252,9 +255,10 @@ export function CustomerEditor({
   }
   return (
     <Dialog
-      title={customer?.name ?? "Register customer"}
+      title={customer?.name ?? tr("Register customer")}
       subtitle={
-        customer?.email ?? "Create a profile for the person paying for lessons."
+        customer?.email ??
+        tr("Create a profile for the person paying for lessons.")
       }
       onClose={onClose}
       drawer
@@ -267,7 +271,7 @@ export function CustomerEditor({
               className={t === tab ? "selected" : ""}
               onClick={() => setTab(t)}
             >
-              {t}
+              {tr(t)}
             </button>
           ))}
         </nav>
@@ -277,7 +281,7 @@ export function CustomerEditor({
           <div className="form-grid">
             <NameFields person={customer} />
             <TaxCodeField value={customer?.taxCode} />
-            <Field label="Email">
+            <Field label={tr("Email")}>
               <input
                 type="email"
                 name="email"
@@ -285,21 +289,21 @@ export function CustomerEditor({
                 required
               />
             </Field>
-            <Field label="Phone">
+            <Field label={tr("Phone")}>
               <input name="phone" defaultValue={customer?.phone} />
             </Field>
-            <Field label="Preferred language">
+            <Field label={tr("Preferred language")}>
               <LanguageSelect value={language} onChange={setLanguage} />
             </Field>
           </div>
           <div className="inline-heading">
-            <h3>Family members</h3>
+            <h3>{tr("Family members")}</h3>
             <Button
               variant="outline"
               size="small"
               onClick={() => setFamily([...family, emptyPerson(language, 10)])}
             >
-              <Plus size={15} /> Add family member
+              <Plus size={15} /> {tr("Add family member")}
             </Button>
           </div>
           {family.map((person, n) => (
@@ -314,15 +318,15 @@ export function CustomerEditor({
             />
           ))}
           {!family.length && (
-            <p className="muted">No family members on this profile.</p>
+            <p className="muted">{tr("No family members on this profile.")}</p>
           )}
-          <Field label="Internal notes">
+          <Field label={tr("Internal notes")}>
             <textarea name="notes" defaultValue={customer?.notes} rows={3} />
           </Field>
           <ErrorText error={error} />
           <footer className="dialog-actions">
             <Button type="submit" disabled={busy}>
-              {customer ? "Save customer" : "Register customer"}
+              {customer ? tr("Save customer") : tr("Register customer")}
             </Button>
           </footer>
         </form>
@@ -337,16 +341,17 @@ export function CustomerEditor({
                 onClick={() => onBooking(r.id)}
               >
                 <span>
-                  <strong>{lessonName(school, r)}</strong>
+                  <strong>{tr(lessonName(school, r))}</strong>
                   <small>
-                    {r.id} · {formatDay(r.date)} · {euro(r.total)}
+                    {r.id} · {formatDay(r.date, undefined, uiLocale)} ·{" "}
+                    {euro(r.total, uiLocale)}
                   </small>
                 </span>
                 <Badge value={r.status} />
               </button>
             ))
           ) : (
-            <Empty title="No reservations yet" />
+            <Empty title={tr("No reservations yet")} />
           )}
         </div>
       )}
@@ -361,17 +366,18 @@ export function CustomerEditor({
               >
                 <span>
                   <strong>
-                    {p.kind} · {p.method}
+                    {tr(p.kind)} · {tr(p.method)}
                   </strong>
                   <small>
-                    {p.reservationId} · {formatDay(p.businessDate)}
+                    {p.reservationId} ·{" "}
+                    {formatDay(p.businessDate, undefined, uiLocale)}
                   </small>
                 </span>
-                <strong>{euro(p.cents)}</strong>
+                <strong>{euro(p.cents, uiLocale)}</strong>
               </button>
             ))
           ) : (
-            <Empty title="No payments yet" />
+            <Empty title={tr("No payments yet")} />
           )}
         </div>
       )}
@@ -388,6 +394,7 @@ export function Instructors({
   onOpen: (id: string) => void;
   onNew: () => void;
 }) {
+  const { tr } = useUi();
   const [search, setSearch] = useState("");
   const [discipline, setDiscipline] = useState("");
   const [activeOnly, setActive] = useState(true);
@@ -403,25 +410,25 @@ export function Instructors({
     <>
       <header className="page-heading">
         <div>
-          <h1>Instructors</h1>
-          <p>Manage your teaching team, working hours and absences.</p>
+          <h1>{tr("Instructors")}</h1>
+          <p>{tr("Manage your teaching team, working hours and absences.")}</p>
         </div>
         <Button onClick={onNew}>
-          <Plus size={17} /> Add instructor
+          <Plus size={17} /> {tr("Add instructor")}
         </Button>
       </header>
       <div className="panel table-filters standalone">
         <Searchbox
           value={search}
           onChange={setSearch}
-          placeholder="Search instructors…"
+          placeholder={tr("Search instructors…")}
         />
         <select
-          aria-label="Discipline"
+          aria-label={tr("Discipline")}
           value={discipline}
           onChange={(e) => setDiscipline(e.target.value)}
         >
-          <option value="">All disciplines</option>
+          <option value="">{tr("All disciplines")}</option>
           {disciplines.map(labelOption)}
         </select>
         <label className="check">
@@ -430,7 +437,7 @@ export function Instructors({
             checked={activeOnly}
             onChange={(e) => setActive(e.target.checked)}
           />{" "}
-          Active only
+          {tr("Active only")}
         </label>
       </div>
       <div className="people-grid">
@@ -451,17 +458,18 @@ export function Instructors({
               </div>
               <h2>{i.name}</h2>
               <p>
-                {i.disciplines.join(" · ")} ·{" "}
+                {i.disciplines.map((value) => tr(value)).join(" · ")} ·{" "}
                 {i.languages.map((l) => l.toUpperCase()).join(" / ")}
               </p>
               <div>
                 <span>
                   <Clock3 size={14} />{" "}
-                  {lessons.reduce((n, l) => n + l.duration, 0) / 60}h today
+                  {lessons.reduce((n, l) => n + l.duration, 0) / 60}
+                  {tr("h today")}
                 </span>
                 {absent ? (
                   <span className="badge amber">
-                    <i /> Absent
+                    <i /> {tr("Absent")}
                   </span>
                 ) : (
                   <Badge value={i.active ? "Active" : "Inactive"} />
@@ -471,7 +479,7 @@ export function Instructors({
           );
         })}
       </div>
-      {!list.length && <Empty title="No matching instructors" />}
+      {!list.length && <Empty title={tr("No matching instructors")} />}
     </>
   );
 }
@@ -489,6 +497,7 @@ export function InstructorEditor({
   onClose: () => void;
   onBooking: (id: string) => void;
 }) {
+  const { tr, language: uiLocale } = useUi();
   const [tab, setTab] = useState("Profile");
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
@@ -563,9 +572,10 @@ export function InstructorEditor({
   }
   return (
     <Dialog
-      title={person?.name ?? "Add instructor"}
+      title={person?.name ?? tr("Add instructor")}
       subtitle={
-        person?.specializations ?? "Add a teaching profile and working hours."
+        person?.specializations ??
+        tr("Add a teaching profile and working hours.")
       }
       onClose={onClose}
       drawer
@@ -581,7 +591,7 @@ export function InstructorEditor({
                 setError("");
               }}
             >
-              {t}
+              {tr(t)}
             </button>
           ))}
         </nav>
@@ -591,7 +601,7 @@ export function InstructorEditor({
           <div className="form-grid">
             <NameFields person={person} />
             <TaxCodeField value={person?.taxCode} />
-            <Field label="Email">
+            <Field label={tr("Email")}>
               <input
                 name="email"
                 type="email"
@@ -599,10 +609,10 @@ export function InstructorEditor({
                 required
               />
             </Field>
-            <Field label="Phone">
+            <Field label={tr("Phone")}>
               <input name="phone" defaultValue={person?.phone} />
             </Field>
-            <Field label="Specializations">
+            <Field label={tr("Specializations")}>
               <input
                 name="specializations"
                 defaultValue={person?.specializations}
@@ -610,38 +620,38 @@ export function InstructorEditor({
             </Field>
           </div>
           <Checks
-            title="Disciplines"
+            title={tr("Disciplines")}
             name="discipline"
             options={[...disciplines]}
             checked={person?.disciplines ?? ["Ski"]}
           />
           <Checks
-            title="Languages"
+            title={tr("Languages")}
             name="language"
             options={[...languages]}
             checked={person?.languages ?? ["en"]}
             labels={languageNames}
           />
           <Checks
-            title="Qualifications"
+            title={tr("Qualifications")}
             name="qualification"
             options={qualifications}
             checked={person?.qualifications ?? ["Level 1"]}
           />
           <Checks
-            title="Age groups"
+            title={tr("Age groups")}
             name="ageGroup"
             options={[...ageGroups]}
             checked={person?.ageGroups ?? [...ageGroups]}
           />
           <Checks
-            title="Skill levels"
+            title={tr("Skill levels")}
             name="level"
             options={[...levels]}
             checked={person?.levels ?? [...levels]}
           />
           <Checks
-            title="Working locations"
+            title={tr("Working locations")}
             name="location"
             options={school.settings.locations.map((l) => l.id)}
             labels={Object.fromEntries(
@@ -649,14 +659,14 @@ export function InstructorEditor({
             )}
             checked={person?.locations ?? [school.settings.locations[0].id]}
           />
-          <h3>Working hours</h3>
+          <h3>{tr("Working hours")}</h3>
           <div className="shifts">
             <div>
-              <strong>Day</strong>
-              <strong>Start</strong>
-              <strong>End</strong>
-              <strong>Break from</strong>
-              <strong>Break to</strong>
+              <strong>{tr("Day")}</strong>
+              <strong>{tr("Start")}</strong>
+              <strong>{tr("End")}</strong>
+              <strong>{tr("Break from")}</strong>
+              <strong>{tr("Break to")}</strong>
             </div>
             {dayNames.map((d, n) => {
               const sh = person?.shifts.find((s) => s.weekday === n);
@@ -668,7 +678,7 @@ export function InstructorEditor({
                       name={"day" + n}
                       defaultChecked={!person || !!sh}
                     />
-                    {d}
+                    {tr(d)}
                   </label>
                   {[
                     ["start", sh?.start ?? 540],
@@ -699,12 +709,12 @@ export function InstructorEditor({
               name="active"
               defaultChecked={person?.active ?? true}
             />{" "}
-            Active instructor
+            {tr("Active instructor")}
           </label>
           <ErrorText error={error} />
           <footer className="dialog-actions">
             <Button type="submit" disabled={busy}>
-              Save instructor
+              {tr("Save instructor")}
             </Button>
           </footer>
         </form>
@@ -729,9 +739,9 @@ export function InstructorEditor({
               });
             }}
           >
-            <h3>Register absence</h3>
+            <h3>{tr("Register absence")}</h3>
             <div className="form-grid">
-              <Field label="Date">
+              <Field label={tr("Date")}>
                 <input
                   name="date"
                   type="date"
@@ -739,14 +749,14 @@ export function InstructorEditor({
                   defaultValue={school.settings.demoDate}
                 />
               </Field>
-              <Field label="Reason">
+              <Field label={tr("Reason")}>
                 <input
                   name="reason"
                   required
-                  placeholder="Holiday, training, sick leave…"
+                  placeholder={tr("Holiday, training, sick leave…")}
                 />
               </Field>
-              <Field label="Start">
+              <Field label={tr("Start")}>
                 <input
                   name="start"
                   type="time"
@@ -754,7 +764,7 @@ export function InstructorEditor({
                   required
                 />
               </Field>
-              <Field label="End">
+              <Field label={tr("End")}>
                 <input
                   name="end"
                   type="time"
@@ -765,24 +775,25 @@ export function InstructorEditor({
             </div>
             <ErrorText error={error} />
             <Button type="submit" disabled={busy}>
-              Add absence
+              {tr("Add absence")}
             </Button>
           </form>
-          <h3>Recorded absences</h3>
+          <h3>{tr("Recorded absences")}</h3>
           {person.blocks.length ? (
             person.blocks.map((b) => (
               <div className="mini-row" key={b.id}>
                 <span>
                   <strong>{b.reason}</strong>
                   <small>
-                    {formatDay(b.date)} · {clock(b.start)}–{clock(b.end)}
+                    {formatDay(b.date, undefined, uiLocale)} · {clock(b.start)}–
+                    {clock(b.end)}
                   </small>
                 </span>
                 <Button
                   variant="ghost"
                   size="icon"
                   disabled={busy}
-                  aria-label={"Remove " + b.reason}
+                  aria-label={tr("Remove {name}", { name: b.reason })}
                   onClick={() =>
                     void run({
                       type: "remove-absence",
@@ -796,7 +807,7 @@ export function InstructorEditor({
               </div>
             ))
           ) : (
-            <Empty title="No scheduled absences" />
+            <Empty title={tr("No scheduled absences")} />
           )}
         </div>
       )}
@@ -805,13 +816,13 @@ export function InstructorEditor({
           <div className="payment-totals">
             <div>
               <small>
-                <CalendarDays size={14} /> Upcoming reservations
+                <CalendarDays size={14} /> {tr("Upcoming reservations")}
               </small>
               <strong>{lessons.length}</strong>
             </div>
             <div>
               <small>
-                <Clock3 size={14} /> Assigned today
+                <Clock3 size={14} /> {tr("Assigned today")}
               </small>
               <strong>
                 {person
@@ -821,7 +832,7 @@ export function InstructorEditor({
                       school.settings.demoDate,
                     ).reduce((n, l) => n + l.duration, 0) / 60
                   : 0}
-                h
+                {tr("h")}
               </strong>
             </div>
           </div>
@@ -833,16 +844,16 @@ export function InstructorEditor({
                 onClick={() => onBooking(r.id)}
               >
                 <span>
-                  <strong>{lessonName(school, r)}</strong>
+                  <strong>{tr(lessonName(school, r))}</strong>
                   <small>
-                    {formatDay(r.date)} · {clock(r.start)}
+                    {formatDay(r.date, undefined, uiLocale)} · {clock(r.start)}
                   </small>
                 </span>
                 <Badge value={paymentInfo(school, r).status} />
               </button>
             ))
           ) : (
-            <Empty title="No upcoming lessons" />
+            <Empty title={tr("No upcoming lessons")} />
           )}
         </div>
       )}
@@ -862,6 +873,7 @@ export function Checks({
   checked: string[];
   labels?: Record<string, string>;
 }) {
+  const { tr } = useUi();
   return (
     <fieldset className="checks">
       <legend>{title}</legend>
@@ -873,7 +885,7 @@ export function Checks({
             value={option}
             defaultChecked={checked.includes(option)}
           />
-          {labels?.[option] ?? option}
+          {tr(labels?.[option] ?? option)}
         </label>
       ))}
     </fieldset>

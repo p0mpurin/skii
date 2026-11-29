@@ -1,4 +1,5 @@
 "use client";
+import { useUi } from "@/components/app-language";
 import {
   cloneElement,
   isValidElement,
@@ -75,6 +76,7 @@ export function Avatar({
   );
 }
 export function Badge({ value }: { value: string }) {
+  const { tr } = useUi();
   const c: Record<string, string> = {
     Confirmed: "blue",
     Accepted: "green",
@@ -102,7 +104,7 @@ export function Badge({ value }: { value: string }) {
   return (
     <span className={`badge ${c[value] ?? "gray"}`}>
       <i />
-      {value}
+      {tr(value)}
     </span>
   );
 }
@@ -121,6 +123,7 @@ export function Dialog({
   drawer?: boolean;
   wide?: boolean;
 }) {
+  const { tr } = useUi();
   const ref = useRef<HTMLDialogElement>(null);
   useEffect(() => {
     const dialog = ref.current;
@@ -151,7 +154,7 @@ export function Dialog({
           <Button
             variant="ghost"
             size="icon"
-            aria-label="Close"
+            aria-label={tr("Close")}
             onClick={onClose}
           >
             <X size={19} />
@@ -171,13 +174,14 @@ export function Field({
   children: ReactNode;
   wide?: boolean;
 }) {
+  const { tr } = useUi();
   const id = useId();
   const control = isValidElement<{ "aria-labelledby"?: string }>(children)
     ? cloneElement(children, { "aria-labelledby": id })
     : children;
   return (
     <label className={cn("field", wide && "field-wide")}>
-      <span id={id}>{label}</span>
+      <span id={id}>{tr(label)}</span>
       {control}
     </label>
   );
@@ -191,12 +195,13 @@ export function Searchbox({
   onChange: (v: string) => void;
   placeholder?: string;
 }) {
+  const { tr } = useUi();
   return (
     <label className="searchbox">
       <Search size={16} />
       <input
-        aria-label={placeholder}
-        placeholder={placeholder}
+        aria-label={tr(placeholder)}
+        placeholder={tr(placeholder)}
         value={value}
         onChange={(e) => onChange(e.target.value)}
       />
@@ -210,25 +215,28 @@ export function Empty({
   title?: string;
   children?: ReactNode;
 }) {
+  const { tr } = useUi();
   return (
     <div className="empty">
       <Inbox size={23} />
-      <strong>{title}</strong>
+      <strong>{tr(title)}</strong>
       {children && <span>{children}</span>}
     </div>
   );
 }
 export function Progress() {
+  const { tr } = useUi();
   return (
     <div className="loading">
-      <LoaderCircle className="spin" size={20} /> Loading school data…
+      <LoaderCircle className="spin" size={20} /> {tr("Loading school data…")}
     </div>
   );
 }
 export function ErrorText({ error }: { error: string }) {
+  const { tr } = useUi();
   return error ? (
     <p className="form-error" role="alert">
-      {error}
+      {tr(error)}
     </p>
   ) : null;
 }
@@ -243,11 +251,12 @@ export function Pager({
   size: number;
   onChange: (p: number) => void;
 }) {
+  const { tr } = useUi();
   const end = Math.min((page + 1) * size, count);
   return (
     <footer className="pager">
       <span>
-        {count ? Math.min(page * size + 1, count) : 0}–{end} of {count}
+        {count ? Math.min(page * size + 1, count) : 0}–{end} {tr("of")} {count}
       </span>
       <div>
         <Button
@@ -256,7 +265,7 @@ export function Pager({
           disabled={page === 0}
           onClick={() => onChange(page - 1)}
         >
-          Previous
+          {tr("Previous")}
         </Button>
         <Button
           variant="outline"
@@ -264,7 +273,7 @@ export function Pager({
           disabled={end >= count}
           onClick={() => onChange(page + 1)}
         >
-          Next
+          {tr("Next")}
         </Button>
       </div>
     </footer>
@@ -279,9 +288,10 @@ export function exportFile(name: string, body: string, type: string) {
   setTimeout(() => URL.revokeObjectURL(url), 1000);
 }
 export function labelOption(value: string) {
-  return (
-    <option key={value} value={value}>
-      {value}
-    </option>
-  );
+  return <LocalizedOption key={value} value={value} />;
+}
+
+function LocalizedOption({ value }: { value: string }) {
+  const { tr } = useUi();
+  return <option value={value}>{tr(value)}</option>;
 }

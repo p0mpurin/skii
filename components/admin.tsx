@@ -1,4 +1,5 @@
 "use client";
+import { LanguagePicker, useUi } from "@/components/app-language";
 import {
   useCallback,
   useEffect,
@@ -112,6 +113,7 @@ export function Admin({
   initialData?: DashboardData;
   actor: Identity;
 }) {
+  const { tr, language } = useUi();
   const [data, setData] = useState(initialData);
   const [view, setView] = useState(safeView(initialView));
   const [filter, setFilter] = useState(initialFilter ?? "");
@@ -131,10 +133,10 @@ export function Admin({
   const staffName =
     actor.name ??
     (actor.role === "finance"
-      ? "Finance"
+      ? tr("Finance")
       : actor.role === "scheduler"
-        ? "Scheduler"
-        : "School owner");
+        ? tr("Scheduler")
+        : tr("School owner"));
   const notify = useCallback((message: string, isError = false) => {
     setToast({ message, error: isError });
     if (timer.current) clearTimeout(timer.current);
@@ -268,7 +270,7 @@ export function Admin({
       {mobile && (
         <button
           className="mobile-scrim"
-          aria-label="Close navigation"
+          aria-label={tr("Close navigation")}
           onClick={() => setMobile(false)}
         />
       )}
@@ -277,7 +279,7 @@ export function Admin({
           <Link
             href="/"
             onClick={(e) => link(e, "overview")}
-            aria-label="SkiOffice overview"
+            aria-label={tr("SkiOffice overview")}
           >
             <Brand />
           </Link>
@@ -285,7 +287,9 @@ export function Admin({
             size="icon"
             variant="ghost"
             className="collapse-toggle"
-            aria-label={collapsed ? "Expand sidebar" : "Collapse sidebar"}
+            aria-label={
+              collapsed ? tr("Expand sidebar") : tr("Collapse sidebar")
+            }
             onClick={() => setCollapsed(!collapsed)}
           >
             {collapsed ? (
@@ -297,20 +301,20 @@ export function Admin({
         </div>
         <button
           className="workspace"
-          title={school?.settings.name ?? "School"}
+          title={school?.settings.name ?? tr("School")}
           onClick={() => go("settings")}
         >
           <span className="workspace-icon">
             <MountainSnow size={19} />
           </span>
           <span className="workspace-label">
-            <strong>{school?.settings.name ?? "Scuola Sci Seceda"}</strong>
-            <small>Val Gardena, Italy</small>
+            <strong>{school?.settings.name ?? tr("Scuola Sci Seceda")}</strong>
+            <small>{tr("Val Gardena, Italy")}</small>
           </span>
           <ChevronsUpDown size={14} />
         </button>
-        <nav className="sidebar-nav" aria-label="Main navigation">
-          <p>WORKSPACE</p>
+        <nav className="sidebar-nav" aria-label={tr("Main navigation")}>
+          <p>{tr("WORKSPACE")}</p>
           {nav.slice(0, 6).map((n) => (
             <a
               key={n.id}
@@ -318,16 +322,16 @@ export function Admin({
               onClick={(e) => link(e, n.id)}
               className={view === n.id ? "selected" : ""}
               aria-current={view === n.id ? "page" : undefined}
-              title={n.label}
+              title={tr(n.label)}
             >
               <n.icon size={18} />
-              <span>{n.label}</span>
+              <span>{tr(n.label)}</span>
               {n.id === "reservations" && statusNote > 0 && (
                 <small>{statusNote}</small>
               )}
             </a>
           ))}
-          <p>BUSINESS</p>
+          <p>{tr("BUSINESS")}</p>
           {nav.slice(6).map((n) => (
             <a
               key={n.id}
@@ -335,17 +339,17 @@ export function Admin({
               onClick={(e) => link(e, n.id)}
               className={view === n.id ? "selected" : ""}
               aria-current={view === n.id ? "page" : undefined}
-              title={n.label}
+              title={tr(n.label)}
             >
               <n.icon size={18} />
-              <span>{n.label}</span>
+              <span>{tr(n.label)}</span>
             </a>
           ))}
         </nav>
         <div className="sidebar-bottom">
-          <a href="/storefront" title="Customer storefront">
+          <a href="/storefront" title={tr("Customer storefront")}>
             <Globe2 size={17} />
-            <span>Customer storefront</span>
+            <span>{tr("Customer storefront")}</span>
             <ArrowUpRight size={14} />
           </a>
           <Link href="/login?workspace=pilot" title="Ski Pilot">
@@ -357,10 +361,10 @@ export function Admin({
             <button
               className="demo-sidebar"
               onClick={() => setModal({ type: "demo" })}
-              title="Demonstration mode"
+              title={tr("Demonstration mode")}
             >
               <FlaskConical size={16} />
-              <span>Demo mode</span>
+              <span>{tr("Demo mode")}</span>
               <i />
             </button>
           )}
@@ -376,7 +380,9 @@ export function Admin({
             <span>
               <strong>{staffName}</strong>
               <small>
-                {actor.role === "owner" ? "School administrator" : actor.role}
+                {actor.role === "owner"
+                  ? tr("School administrator")
+                  : tr(actor.role)}
               </small>
             </span>
             <ChevronsUpDown size={15} />
@@ -390,25 +396,26 @@ export function Admin({
               variant="ghost"
               size="icon"
               className="menu-toggle"
-              aria-label="Open navigation"
+              aria-label={tr("Open navigation")}
               onClick={() => setMobile(true)}
             >
               <Menu size={20} />
             </Button>
-            <span>Workspace</span>
+            <span>{tr("Workspace")}</span>
             <span className="breadcrumb-slash">/</span>
-            <strong>{current.label}</strong>
+            <strong>{tr(current.label)}</strong>
           </div>
           <div className="topbar-actions">
+            {view !== "settings" && <LanguagePicker />}
             <button
               className="global-search"
               onClick={() => setModal({ type: "search" })}
-              aria-label="Global search"
+              aria-label={tr("Global search")}
             >
               <Search size={16} />
-              <span>Search anything…</span>
+              <span>{tr("Search anything…")}</span>
               <kbd>
-                <Command size={11} /> K
+                <Command size={11} /> {tr("K")}
               </kbd>
             </button>
             <span className="topbar-divider" />
@@ -416,7 +423,7 @@ export function Admin({
               variant="ghost"
               size="icon"
               className="notification-button"
-              aria-label="Recent activity"
+              aria-label={tr("Recent activity")}
               onClick={() => setModal({ type: "activity" })}
             >
               <Bell size={19} />
@@ -425,14 +432,14 @@ export function Admin({
             <Button
               variant="ghost"
               size="icon"
-              aria-label="Email activity"
+              aria-label={tr("Email activity")}
               onClick={() => setModal({ type: "emails" })}
             >
               <Mail size={17} />
             </Button>
             <button
               className="top-avatar"
-              aria-label="School settings"
+              aria-label={tr("School settings")}
               onClick={() => go("settings")}
             >
               <Avatar name={staffName} color={1} size="small" />
@@ -444,9 +451,9 @@ export function Admin({
             error ? (
               <div className="panel load-error">
                 <ErrorText error={error} />
-                <Button onClick={() => void refresh()}>Retry</Button>
+                <Button onClick={() => void refresh()}>{tr("Retry")}</Button>
                 <Button asChild variant="outline">
-                  <a href="/storefront">Open storefront</a>
+                  <a href="/storefront">{tr("Open storefront")}</a>
                 </Button>
               </div>
             ) : (
@@ -513,7 +520,7 @@ export function Admin({
                 <FinanceCenter school={school} mutate={mutate} onOpen={open} />
               )}
               {view === "finance" && actor.role === "scheduler" && (
-                <Empty title="Finance access is restricted" />
+                <Empty title={tr("Finance access is restricted")} />
               )}
               {view === "analytics" && <Analytics school={school} />}
               {view === "settings" && (
@@ -604,8 +611,8 @@ export function Admin({
       )}
       {school && modal?.type === "activity" && (
         <Dialog
-          title="Recent activity"
-          subtitle="Reservations, scheduling and payments"
+          title={tr("Recent activity")}
+          subtitle={tr("Reservations, scheduling and payments")}
           onClose={close}
           drawer
         >
@@ -619,10 +626,12 @@ export function Admin({
                   onClick={() => a.reservationId && open(a.reservationId)}
                 >
                   <span>
-                    <strong>{a.title}</strong>
+                    <strong>{tr(a.title)}</strong>
                     <small>{a.detail}</small>
                   </span>
-                  <small>{formatDay(a.at.slice(0, 10))}</small>
+                  <small>
+                    {formatDay(a.at.slice(0, 10), undefined, language)}
+                  </small>
                 </button>
               ))
             ) : (
@@ -633,13 +642,17 @@ export function Admin({
       )}
       {school?.demo && modal?.type === "demo" && (
         <Dialog
-          title="Demonstration mode"
+          title={tr("Demonstration mode")}
           subtitle={
-            formatDay(school.settings.demoDate, {
-              day: "numeric",
-              month: "long",
-              year: "numeric",
-            }) + " · Fictional school data"
+            formatDay(
+              school.settings.demoDate,
+              {
+                day: "numeric",
+                month: "long",
+                year: "numeric",
+              },
+              language,
+            ) + " · Fictional school data"
           }
           onClose={close}
         >
@@ -647,20 +660,21 @@ export function Admin({
             <div className="notice">
               <FlaskConical size={16} />
               <span>
-                {school.customers.length} customers ·{" "}
-                {school.instructors.length} instructors ·{" "}
-                {school.reservations.length} reservations
+                {school.customers.length} {tr("customers ·")}{" "}
+                {school.instructors.length} {tr("instructors ·")}{" "}
+                {school.reservations.length} {tr("reservations")}
               </span>
             </div>
             {data?.durability === "temporary" && (
               <p className="form-error">
-                This deployment uses temporary demo storage. Connect PostgreSQL
-                for durable shared changes.
+                {tr(
+                  "This deployment uses temporary demo storage. Connect PostgreSQL for durable shared changes.",
+                )}
               </p>
             )}
             <Button asChild variant="outline">
               <a href="/storefront">
-                <Globe2 size={16} /> Open customer storefront{" "}
+                <Globe2 size={16} /> {tr("Open customer storefront")}{" "}
                 <ArrowUpRight size={15} />
               </a>
             </Button>
@@ -672,7 +686,7 @@ export function Admin({
                 go("planner");
               }}
             >
-              <CalendarDays size={16} /> Jump to populated planner date
+              <CalendarDays size={16} /> {tr("Jump to populated planner date")}
             </Button>
             <Button
               variant="outline"
@@ -681,25 +695,28 @@ export function Admin({
                 go("reservations", "Pending");
               }}
             >
-              <ClipboardList size={16} /> View pending reservations
+              <ClipboardList size={16} /> {tr("View pending reservations")}
             </Button>
             <p className="muted">
-              At storefront checkout, select payment success or failure to
-              demonstrate either outcome.
+              {tr(
+                "At storefront checkout, select payment success or failure to demonstrate either outcome.",
+              )}
             </p>
             <Button
               variant="danger"
               onClick={() => setModal({ type: "reset" })}
             >
-              <RotateCcw size={16} /> Reset demonstration data
+              <RotateCcw size={16} /> {tr("Reset demonstration data")}
             </Button>
           </div>
         </Dialog>
       )}
       {school?.demo && modal?.type === "reset" && (
         <Dialog
-          title="Reset demonstration data?"
-          subtitle="This replaces any changes with the original fictional records."
+          title={tr("Reset demonstration data?")}
+          subtitle={tr(
+            "This replaces any changes with the original fictional records.",
+          )}
           onClose={close}
         >
           <div className="dialog-form">
@@ -716,10 +733,10 @@ export function Admin({
                 }
               }}
             >
-              Reset demo
+              {tr("Reset demo")}
             </Button>
             <Button variant="ghost" onClick={close}>
-              Keep current data
+              {tr("Keep current data")}
             </Button>
           </div>
         </Dialog>
@@ -730,11 +747,11 @@ export function Admin({
           role={toast.error ? "alert" : "status"}
         >
           {toast.error ? <TriangleAlert size={18} /> : <Check size={18} />}
-          <span>{toast.message}</span>
+          <span>{tr(toast.message)}</span>
           <Button
             variant="ghost"
             size="icon"
-            aria-label="Dismiss notification"
+            aria-label={tr("Dismiss notification")}
             onClick={() => setToast(null)}
           >
             <X size={14} />
@@ -759,6 +776,7 @@ function Reservations({
   mutate: typeof submitAdmin;
   notify: (message: string, e?: boolean) => void;
 }) {
+  const { tr } = useUi();
   const [query, setQuery] = useState("");
   const [status, setStatus] = useState(filter);
   const [source, setSource] = useState("");
@@ -807,8 +825,12 @@ function Reservations({
     <>
       <header className="page-heading">
         <div>
-          <h1>Reservations</h1>
-          <p>Track bookings, participants and payment status in one place.</p>
+          <h1>{tr("Reservations")}</h1>
+          <p>
+            {tr(
+              "Track bookings, participants and payment status in one place.",
+            )}
+          </p>
         </div>
         <div className="heading-actions">
           {status === "attention" && (
@@ -826,11 +848,11 @@ function Reservations({
                 }
               }}
             >
-              Assign unassigned
+              {tr("Assign unassigned")}
             </Button>
           )}
           <Button onClick={onNew}>
-            <Plus size={17} /> New booking
+            <Plus size={17} /> {tr("New booking")}
           </Button>
         </div>
       </header>
@@ -838,12 +860,13 @@ function Reservations({
         <header className="panel-header">
           <div>
             <h2>
-              All reservations <span className="count">{rows.length}</span>
+              {tr("All reservations")}{" "}
+              <span className="count">{rows.length}</span>
             </h2>
             <p>
               {status === "attention"
-                ? "Unassigned and affected reservations"
-                : "Online and offline bookings"}
+                ? tr("Unassigned and affected reservations")
+                : tr("Online and offline bookings")}
             </p>
           </div>
         </header>
@@ -854,40 +877,40 @@ function Reservations({
               setQuery(v);
               setPage(0);
             }}
-            placeholder="Search name, ID or email…"
+            placeholder={tr("Search name, ID or email…")}
           />
           <select
-            aria-label="Reservation status"
+            aria-label={tr("Reservation status")}
             value={status}
             onChange={(e) => {
               setStatus(e.target.value);
               setPage(0);
             }}
           >
-            <option value="">All statuses</option>
-            <option value="attention">Needs attention</option>
+            <option value="">{tr("All statuses")}</option>
+            <option value="attention">{tr("Needs attention")}</option>
             {statuses.map(labelOption)}
           </select>
           <select
-            aria-label="Booking source"
+            aria-label={tr("Booking source")}
             value={source}
             onChange={(e) => {
               setSource(e.target.value);
               setPage(0);
             }}
           >
-            <option value="">All sources</option>
+            <option value="">{tr("All sources")}</option>
             {sources.map(labelOption)}
           </select>
           <select
-            aria-label="Payment status"
+            aria-label={tr("Payment status")}
             value={payment}
             onChange={(e) => {
               setPayment(e.target.value);
               setPage(0);
             }}
           >
-            <option value="">All payments</option>
+            <option value="">{tr("All payments")}</option>
             {[
               "Unpaid",
               "Deposit paid",
@@ -898,7 +921,7 @@ function Reservations({
           </select>
           <input
             type="date"
-            aria-label="Reservation date"
+            aria-label={tr("Reservation date")}
             value={date}
             onChange={(e) => {
               setDate(e.target.value);
@@ -936,14 +959,15 @@ function GlobalSearch({
   onCustomer: (id: string) => void;
   onInstructor: (id: string) => void;
 }) {
+  const { tr } = useUi();
   const [query, setQuery] = useState("");
   const q = query.trim().toLowerCase();
   const results = [
     ...nav
-      .filter((x) => !q || x.label.toLowerCase().includes(q))
+      .filter((x) => !q || tr(x.label).toLowerCase().includes(q))
       .map((x) => ({
         key: x.id,
-        name: x.label,
+        name: tr(x.label),
         icon: x.icon,
         tag: "Page",
         act: () => onNavigate(x.id),
@@ -990,7 +1014,7 @@ function GlobalSearch({
       : []),
   ];
   return (
-    <Dialog title="Search workspace" onClose={onClose}>
+    <Dialog title={tr("Search workspace")} onClose={onClose}>
       <div className="dialog-form">
         <form
           onSubmit={(e) => {
@@ -1001,7 +1025,7 @@ function GlobalSearch({
           <Searchbox
             value={query}
             onChange={setQuery}
-            placeholder="Search pages, people and reservations…"
+            placeholder={tr("Search pages, people and reservations…")}
           />
         </form>
         <div className="global-results">
@@ -1010,17 +1034,18 @@ function GlobalSearch({
               <button key={r.key} onClick={r.act}>
                 <r.icon size={17} />
                 <strong>{r.name}</strong>
-                <small>{r.tag}</small>
+                <small>{tr(r.tag)}</small>
                 <ArrowRight size={15} />
               </button>
             ))
           ) : (
-            <Empty title="No matching results" />
+            <Empty title={tr("No matching results")} />
           )}
         </div>
         <div className="keyboard-help">
-          <kbd>Enter</kbd> Open first result <kbd>Esc</kbd> Close <kbd>N</kbd>{" "}
-          New booking
+          <kbd>{tr("Enter")}</kbd> {tr("Open first result")}{" "}
+          <kbd>{tr("Esc")}</kbd> {tr("Close")} <kbd>{tr("N")}</kbd>{" "}
+          {tr("New booking")}
         </div>
       </div>
     </Dialog>

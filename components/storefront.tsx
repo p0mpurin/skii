@@ -17,7 +17,6 @@ import {
   Check,
   ChevronRight,
   Clock3,
-  Globe2,
   LockKeyhole,
   MapPin,
   MountainSnow,
@@ -48,6 +47,7 @@ import {
   schoolRequest,
 } from "@/lib/client";
 import { messages } from "@/lib/messages";
+import { LanguagePicker, useUi } from "./app-language";
 import {
   Avatar,
   Brand,
@@ -63,7 +63,7 @@ import { emptyPerson, NameFields, VoucherView } from "./booking";
 
 export function Storefront() {
   const [school, setSchool] = useState<PublicSchool>();
-  const [locale, setLocale] = useState<Language>("en");
+  const { language } = useUi();
   const [error, setError] = useState("");
   const refresh = () =>
     fetchPublic()
@@ -74,29 +74,15 @@ export function Storefront() {
       .catch((e) => setError(errorMessage(e)));
   useEffect(() => {
     const id = setTimeout(() => void refresh(), 0);
-    const saved = localStorage.getItem("skioffice-language");
-    if (languages.includes(saved as Language))
-      setTimeout(() => setLocale(saved as Language), 0);
     return () => clearTimeout(id);
   }, []);
-  const current = school?.settings.languages.includes(locale)
-    ? locale
-    : (school?.settings.languages[0] ?? locale);
   return (
     <NextIntlClientProvider
-      locale={current}
-      messages={messages[current]}
+      locale={language}
+      messages={messages[language]}
       timeZone="Europe/Rome"
     >
-      <Store
-        school={school}
-        error={error}
-        refresh={refresh}
-        setLocale={(l) => {
-          setLocale(l);
-          localStorage.setItem("skioffice-language", l);
-        }}
-      />
+      <Store school={school} error={error} refresh={refresh} />
     </NextIntlClientProvider>
   );
 }
@@ -104,13 +90,12 @@ function Store({
   school,
   error,
   refresh,
-  setLocale,
 }: {
   school?: PublicSchool;
   error: string;
   refresh: () => Promise<void>;
-  setLocale: (l: Language) => void;
 }) {
+  const { tr } = useUi();
   const t = useTranslations();
   const l = useLocale() as Language;
   const [filter, setFilter] = useState("All");
@@ -126,12 +111,6 @@ function Store({
     setSelection("");
     void refresh();
   };
-  const lessonName = (id: string, name: string) =>
-    id === "ski-private" && name === "Private ski lesson"
-      ? t("skiPrivate")
-      : id === "board-private" && name === "Private snowboard lesson"
-        ? t("boardPrivate")
-        : name;
   const title =
     settings?.storefrontTitle === "Find your feet in the Dolomites."
       ? t("heading")
@@ -193,20 +172,7 @@ function Store({
             <a href="#contact">{t("contact")}</a>
           </nav>
           <div className="store-header-actions">
-            <label className="store-language">
-              <Globe2 size={17} />
-              <select
-                aria-label={t("language")}
-                value={l}
-                onChange={(e) => setLocale(e.target.value as Language)}
-              >
-                {(settings?.languages ?? languages).map((x) => (
-                  <option key={x} value={x}>
-                    {x.toUpperCase()}
-                  </option>
-                ))}
-              </select>
-            </label>
+            <LanguagePicker />
             <Button asChild>
               <a href="#lessons">
                 {t("book")} <ArrowRight size={15} />
@@ -324,7 +290,7 @@ function Store({
                     <option value="">{t("anyLanguage")}</option>
                     {languages.map((l) => (
                       <option key={l} value={l}>
-                        {languageNames[l]}
+                        {tr(languageNames[l])}
                       </option>
                     ))}
                   </select>
@@ -355,7 +321,7 @@ function Store({
                       )}
                     </span>
                     <small className="catalog-type">{t("privateType")}</small>
-                    <h3>{lessonName(p.id, p.name)}</h3>
+                    <h3>{tr(p.name)}</h3>
                     <p>
                       <Users size={16} />{" "}
                       {t("guests", { count: p.maxParticipants })}
@@ -398,7 +364,7 @@ function Store({
                       <Users size={22} />
                     </span>
                     <small className="catalog-type">{t("groupType")}</small>
-                    <h3>{c.name}</h3>
+                    <h3>{tr(c.name)}</h3>
                     <p>
                       <CalendarDays size={16} />{" "}
                       {formatDay(c.sessions[0].date, undefined, l)} ·{" "}
@@ -527,8 +493,7 @@ function Store({
             level: skill || undefined,
             language: lessonLanguage || undefined,
           }}
-          title={lessonName(
-            selection,
+          title={tr(
             school.products.find((p) => p.id === selection)?.name ??
               school.courses.find((c) => c.id === selection)?.name ??
               "",
@@ -584,6 +549,7 @@ function Checkout({
   onConfirm: (v: Voucher) => void;
   defaults: { age?: number; level?: Person["level"]; language?: Language };
 }) {
+  const { tr } = useUi();
   const t = useTranslations();
   const l = useLocale() as Language;
   const p = school.products.find((p) => p.id === id);
@@ -1020,7 +986,7 @@ function Checkout({
                   >
                     {languages.map((x) => (
                       <option key={x} value={x}>
-                        {languageNames[x]}
+                        {tr(languageNames[x])}
                       </option>
                     ))}
                   </select>
@@ -1071,7 +1037,7 @@ function Checkout({
                 >
                   {languages.map((x) => (
                     <option key={x} value={x}>
-                      {languageNames[x]}
+                      {tr(languageNames[x])}
                     </option>
                   ))}
                 </select>

@@ -1,4 +1,5 @@
 "use client";
+import { useUi } from "@/components/app-language";
 
 import { useEffect, useRef, useState } from "react";
 import { Crosshair, LocateFixed, MapPin } from "lucide-react";
@@ -27,6 +28,7 @@ function MapCanvas({
   other: MeetupPoint | null;
   otherName: string;
 }) {
+  const { tr } = useUi();
   const container = useRef<HTMLDivElement>(null);
   const markers = useRef<CircleMarker[]>([]);
   const visiblePins = useRef("");
@@ -39,10 +41,10 @@ function MapCanvas({
     void import("leaflet")
       .then((L) => {
         if (cancelled || !container.current) return;
-        instance = L.map(container.current, { scrollWheelZoom: false }).setView(
-          [46.572, 11.69],
-          12,
-        );
+        instance = L.map(container.current, {
+          scrollWheelZoom: false,
+          zoomControl: false,
+        }).setView([46.572, 11.69], 12);
         L.tileLayer("https://tile.openstreetmap.org/{z}/{x}/{y}.png", {
           attribution:
             '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors',
@@ -64,13 +66,29 @@ function MapCanvas({
 
   useEffect(() => {
     if (!map) return;
+    let zoom: import("leaflet").Control.Zoom | undefined;
+    let active = true;
+    void import("leaflet").then((L) => {
+      if (!active) return;
+      zoom = L.control
+        .zoom({ zoomInTitle: tr("Zoom in"), zoomOutTitle: tr("Zoom out") })
+        .addTo(map);
+    });
+    return () => {
+      active = false;
+      zoom?.remove();
+    };
+  }, [map, tr]);
+
+  useEffect(() => {
+    if (!map) return;
     let cancelled = false;
     void import("leaflet").then((L) => {
       if (cancelled) return;
       markers.current.forEach((marker) => marker.remove());
       markers.current = [];
       for (const [key, point, label] of [
-        ["own", own, "You"],
+        ["own", own, tr("You")],
         ["other", other, otherName],
       ] as const) {
         if (!point) continue;
@@ -103,7 +121,7 @@ function MapCanvas({
     return () => {
       cancelled = true;
     };
-  }, [map, own, other, otherName]);
+  }, [map, own, other, otherName, tr]);
 
   async function center() {
     const L = await import("leaflet");
@@ -123,11 +141,11 @@ function MapCanvas({
       <div
         ref={container}
         className="meetup-leaflet"
-        aria-label="Lesson meet-up map"
+        aria-label={tr("Lesson meet-up map")}
       />
       {failed && (
         <p className="meetup-map-error" role="status">
-          The map could not load.
+          {tr("The map could not load.")}
         </p>
       )}
       {map && (own || other) && (
@@ -136,7 +154,7 @@ function MapCanvas({
           variant="outline"
           size="icon"
           onClick={center}
-          aria-label="Center on pins"
+          aria-label={tr("Center on pins")}
         >
           <Crosshair size={16} />
         </Button>
@@ -156,6 +174,7 @@ export function MeetupMap({
   side: MeetupSide;
   id: string;
 }) {
+  const { tr, language } = useUi();
   const [data, setData] = useState<MeetupState>();
   const [error, setError] = useState("");
   const [refreshError, setRefreshError] = useState("");
@@ -345,33 +364,35 @@ export function MeetupMap({
   const own = stopping ? null : freshness(data?.own);
   const other = freshness(data?.other);
   const waiting = data?.opensAt
-    ? "Sharing opens " +
-      new Intl.DateTimeFormat("en-GB", {
-        timeZone: "Europe/Rome",
-        month: "short",
-        day: "numeric",
-        hour: "2-digit",
-        minute: "2-digit",
-      }).format(new Date(data.opensAt)) +
-      " (local resort time)."
-    : "Location sharing is closed for this lesson.";
+    ? tr("Sharing opens {time} (local resort time).", {
+        time: new Intl.DateTimeFormat(language === "en" ? "en-GB" : language, {
+          timeZone: "Europe/Rome",
+          month: "short",
+          day: "numeric",
+          hour: "2-digit",
+          minute: "2-digit",
+        }).format(new Date(data.opensAt)),
+      })
+    : tr("Location sharing is closed for this lesson.");
 
   return (
     <section id={id} className="meetup-panel" aria-labelledby={id + "-title"}>
       <div className="meetup-header">
         <div>
           <h3 id={id + "-title"}>
-            <MapPin size={17} /> Find each other
+            <MapPin size={17} /> {tr("Find each other")}
           </h3>
           <p>
             {data?.demo
-              ? "Demo · Pins use sample locations."
-              : "Share your location with the other person on this booking."}
+              ? tr("Demo · Pins use sample locations.")
+              : tr(
+                  "Share your location with the other person on this booking.",
+                )}
           </p>
         </div>
         {sharing ? (
           <Button variant="outline" size="small" onClick={() => void stop()}>
-            Stop sharing
+            {tr("Stop sharing")}
           </Button>
         ) : (
           <Button
@@ -380,7 +401,7 @@ export function MeetupMap({
             onClick={start}
           >
             <LocateFixed size={15} />{" "}
-            {data?.demo ? "Share demo location" : "Share my location"}
+            {data?.demo ? tr("Share demo location") : tr("Share my location")}
           </Button>
         )}
       </div>
@@ -390,22 +411,22 @@ export function MeetupMap({
           <i className="meetup-pin own" />
           {own
             ? sharing
-              ? "Your location shared"
-              : "Your location is shared from another tab or device"
+              ? tr("Your location shared")
+              : tr("Your location is shared from another tab or device")
             : sharing
-              ? "Getting your location…"
-              : "You haven’t started sharing"}
+              ? tr("Getting your location…")
+              : tr("You haven’t started sharing")}
         </span>
         <span>
           <i className="meetup-pin other" />
           {other
-            ? participant + " is sharing"
-            : participant + " hasn’t started sharing"}
+            ? tr("{person} is sharing", { person: participant })
+            : tr("{person} hasn’t started sharing", { person: participant })}
         </span>
       </div>
       {loading && (
         <p className="meetup-note" role="status">
-          Checking meeting availability…
+          {tr("Checking meeting availability…")}
         </p>
       )}
       {data && !data.available && (
@@ -415,8 +436,9 @@ export function MeetupMap({
       )}
       {data?.available && !data.demo && (
         <p className="meetup-note">
-          Keep this map open to update your pin. It expires after 90 seconds
-          without an update.
+          {tr(
+            "Keep this map open to update your pin. It expires after 90 seconds without an update.",
+          )}
         </p>
       )}
       <ErrorText error={error || refreshError} />
