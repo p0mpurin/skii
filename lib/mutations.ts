@@ -6,6 +6,7 @@ import {
   clock,
   paymentDay,
   paymentInfo,
+  privateSessions,
   type BookingInput,
   type Customer,
   type Mutation,
@@ -18,10 +19,13 @@ import {
   conflict,
   courseLesson,
   fromBooking,
+  channelRate,
   groupEligibility,
   groupSeats,
   productAgeIssue,
   recommendations,
+  privateCandidates,
+  preservePrivateCapacity,
   requireRule,
   schedulingUpdate,
   validDate,
@@ -30,6 +34,7 @@ import {
   windowOf,
 } from "./rules";
 import { seed } from "./seed";
+import { invoiceXml } from "./fiscal-invoice";
 import {
   bookingAmounts,
   isAwaitingCheckout,
@@ -122,9 +127,24 @@ function schedule(
     "Wait for checkout to finish before moving this reservation.",
   );
   const { instructorId, date, start, duration } = r;
+  requireRule(
+    (r.packageDays ?? 1) === 1 ||
+      !s.office.deliveries?.some((item) =>
+        privateSessions(r).some(
+          (slot) =>
+            slot.id === item.sessionId &&
+            slot.date === item.date &&
+            slot.start === item.start,
+        ),
+      ),
+    "A private package with delivered lessons cannot be moved as a whole.",
+  );
   const next = schedulingUpdate(s, r, change);
   Object.assign(r, next);
-  if (date !== r.date || start !== r.start) r.absences = [];
+  if (date !== r.date || start !== r.start) {
+    r.absences = [];
+    r.checkIns = [];
+  }
   if (
     date !== r.date ||
     start !== r.start ||
@@ -149,6 +169,12 @@ export function reserveBooking(
   const r = fromBooking(s, input, "SO-" + s.nextNumber, token, now());
   const { id, taxCode, firstName, lastName, name, email, phone, language } =
     input.customer;
+  requireRule(
+    !s.settings.requireTaxCode ||
+      taxCode ||
+      (id && s.customers.find((c) => c.id === id)?.taxCode),
+    "Enter the paying customer’s codice fiscale.",
+  );
   const named =
     firstName && lastName ? fullName(firstName, lastName) : { name };
   const matches = s.customers.filter(
@@ -183,6 +209,8 @@ export function reserveBooking(
   }
   r.participants = r.participants.map((person) => ({
     ...person,
+    skillCode:
+      input.source === "Online storefront" ? undefined : person.skillCode,
     id: randomUUID(),
   }));
   if (input.customer.id) requireRule(customer, "Customer not found.");
@@ -200,7 +228,39 @@ export function reserveBooking(
     } satisfies Customer;
     s.customers.push(customer);
   }
+  if (
+    existing &&
+    (id || customer.email.toLowerCase() === email.toLowerCase())
+  ) {
+    const profile = customer;
+    for (const person of r.participants) {
+      if (
+        r.participants.filter(
+          (item) => item.name === person.name && item.age === person.age,
+        ).length !== 1
+      )
+        continue;
+      const family = profile.family.filter(
+        (item) => item.name === person.name && item.age === person.age,
+      );
+      if (family.length === 1) person.skillCode = family[0].skillCode;
+      else if (person.name === profile.name)
+        person.skillCode = profile.skillCode;
+    }
+  }
+  if (s.settings.autoAssign && r.courseId) {
+    const course = s.courses.find((item) => item.id === r.courseId);
+    if (course && !course.instructorId) {
+      const [match] = preservePrivateCapacity(
+        s,
+        course.sessions,
+        recommendations(s, r).map(({ instructor }) => instructor.id),
+      );
+      if (match) course.instructorId = match;
+    }
+  }
   r.customerId = customer.id;
+  r.smsOptIn = input.smsOptIn || undefined;
   r.contact = input.customer.id
     ? {
         name: customer.name,
@@ -264,20 +324,43 @@ export function applyMutation(
         "Pay the full total to reserve this lesson.",
       );
       requireRule(
-        online || input.deskPaymentMethod,
+        online || input.prepaidCode || input.deskPaymentMethod,
         "Select the method used for the full desk payment.",
       );
       if (online) simulatedPayments.charge(1, input.simulateFailure);
       const r = reserveBooking(s, input, token);
-      const amounts = bookingAmounts(s, r, online ? "Simulation" : "Desk");
-      recordPayment(
-        s,
-        r,
-        r.total,
-        "Payment",
-        online ? "Simulated card" : input.deskPaymentMethod!,
-        amounts,
-      );
+      if (input.prepaidCode) {
+        requireRule(!online, "Use prepaid credits at the front desk.");
+        const credit = s.office.prepaidCredits?.find(
+          (item) => item.id === input.prepaidCode,
+        );
+        requireRule(credit, "Prepaid credit was not found.");
+        const used = s.reservations.filter(
+          (item) => item.prepaid?.id === credit.id && !item.prepaid.releasedAt,
+        );
+        const units = credit.productId ? (r.packageDays ?? 1) : 0;
+        requireRule(
+          credit.productId
+            ? credit.productId === r.productId &&
+                used.reduce((sum, item) => sum + item.prepaid!.units, units) <=
+                  (credit.units ?? 0)
+            : used.reduce((sum, item) => sum + item.prepaid!.cents, r.total) <=
+                credit.issuedCents,
+          "The credit does not cover this booking.",
+        );
+        r.prepaid = { id: credit.id, cents: r.total, units };
+        log(s, "Prepaid credit redeemed", r.id, r.id);
+      } else {
+        const amounts = bookingAmounts(s, r, online ? "Simulation" : "Desk");
+        recordPayment(
+          s,
+          r,
+          r.total,
+          "Payment",
+          online ? "Simulated card" : input.deskPaymentMethod!,
+          amounts,
+        );
+      }
       queueBooking(s, r);
       return {
         message: "Reservation created",
@@ -301,21 +384,25 @@ export function applyMutation(
             active(r) &&
             r.status !== "Completed",
         );
-      for (const r of unique) {
-        for (const { instructor } of recommendations(s, r)) {
-          try {
-            schedule(s, r, {
-              instructorId: instructor.id,
-              start: r.start,
-              date: r.date,
-              duration: r.duration,
-            });
-            count++;
-            break;
-          } catch (error) {
-            if (!(error instanceof Error)) throw error;
-          }
-        }
+      const queue = unique
+        .filter((r) => !isAwaitingCheckout(s, r.id))
+        .map((r) => ({ r, options: recommendations(s, r).length }))
+        .sort(
+          (a, b) =>
+            a.options - b.options ||
+            a.r.date.localeCompare(b.r.date) ||
+            a.r.start - b.r.start,
+        );
+      for (const { r } of queue) {
+        const [instructorId] = privateCandidates(s, r);
+        if (!instructorId) continue;
+        schedule(s, r, {
+          instructorId,
+          start: r.start,
+          date: r.date,
+          duration: r.duration,
+        });
+        count++;
       }
       return { message: `Assigned ${count} of ${unique.length} reservations` };
     }
@@ -326,6 +413,27 @@ export function applyMutation(
         "Wait for checkout to finish before changing this reservation.",
       );
       const original = r.status;
+      requireRule(
+        !r.prepaid?.releasedAt || !active({ ...r, status: mutation.status }),
+        "Rebook this cancelled lesson to reuse its returned credit.",
+      );
+      if (
+        r.prepaid &&
+        !r.prepaid.releasedAt &&
+        mutation.status === "Cancelled"
+      ) {
+        const sessions = r.courseId
+          ? (s.courses.find((item) => item.id === r.courseId)?.sessions ?? [])
+          : privateSessions(r);
+        requireRule(
+          original !== "Completed" &&
+            !s.office.deliveries?.some((item) =>
+              sessions.some((slot) => slot.id === item.sessionId),
+            ),
+          "A delivered booking cannot return prepaid credit.",
+        );
+        r.prepaid.releasedAt = now();
+      }
       r.status = mutation.status;
       if (!active({ ...r, status: original }) && active(r)) {
         const course = s.courses.find((c) => c.id === r.courseId);
@@ -405,6 +513,10 @@ export function applyMutation(
         id: participantId(r, index),
       }));
       const index = mutation.participantIndex;
+      requireRule(
+        index === undefined || !r.prepaid,
+        "Move the full prepaid booking together.",
+      );
       const moving =
         index === undefined ? r.participants : [r.participants[index]];
       requireRule(moving.every(Boolean), "Participant not found.");
@@ -416,8 +528,15 @@ export function applyMutation(
         !groupEligibility(to, moving),
         groupEligibility(to, moving) ?? "Invalid participant.",
       );
+      const unitPrice = Math.trunc(r.total / r.participants.length);
       requireRule(
-        from.price === to.price,
+        unitPrice ===
+          channelRate(
+            to,
+            to.price,
+            r.salesPartner ? "Hotel / agency" : r.source,
+            to.sessions[0].date,
+          ),
         "Move to a course with the same price to preserve the payment ledger.",
       );
       const patch = {
@@ -437,14 +556,14 @@ export function applyMutation(
           ...patch,
           id: newId,
           voucher: randomUUID(),
-          total: to.price,
+          total: unitPrice,
           createdAt: now(),
         };
         r.participants = r.participants.filter((_, n) => n !== index);
         r.absences = r.absences?.filter(
           (entry) => entry.participantId !== moving[0].id,
         );
-        r.total -= to.price;
+        r.total -= unitPrice;
         requireRule(
           !s.payments.some(
             (p) =>
@@ -500,6 +619,10 @@ export function applyMutation(
         "SkiOffice requires full payments.",
       );
       const info = paymentInfo(s, r);
+      requireRule(
+        !r.prepaid,
+        "Cancel the booking to return unused credit to its voucher.",
+      );
       requireRule(
         mutation.kind === "Refund" || mutation.cents === info.due,
         "Record the full outstanding amount.",
@@ -573,6 +696,7 @@ export function applyMutation(
           !s.customers.some((x) => x.id !== c.id && x.taxCode === c.taxCode),
         "This codice fiscale belongs to another customer.",
       );
+      c.skillCode = s.customers.find((item) => item.id === c.id)?.skillCode;
       upsert(s.customers, c);
       return { message: "Customer saved", id: c.id };
     }
@@ -596,6 +720,20 @@ export function applyMutation(
           .map((slot) => slot.id),
       );
 
+      requireRule(
+        !(s.office.deliveries ?? []).some(
+          (delivery) =>
+            previous?.sessions.some((slot) => slot.id === delivery.sessionId) &&
+            !c.sessions.some(
+              (slot) =>
+                slot.id === delivery.sessionId &&
+                slot.date === delivery.date &&
+                slot.start === delivery.start &&
+                slot.duration === delivery.duration,
+            ),
+        ),
+        "Delivered course sessions cannot be edited or removed.",
+      );
       requireRule(
         !s.reservations.some(
           (r) => r.courseId === c.id && isAwaitingCheckout(s, r.id),
@@ -707,6 +845,102 @@ export function applyMutation(
       s.settings = mutation.settings;
       return { message: "School settings saved" };
     }
+    case "fiscal-reference": {
+      const payment = s.payments.find((item) => item.id === mutation.paymentId);
+      requireRule(
+        payment && ["Card", "Cash", "Bank transfer"].includes(payment.method),
+        "Choose a front-desk payment.",
+      );
+      payment.fiscalReference = mutation.reference;
+      log(
+        s,
+        "Fiscal document reference recorded",
+        mutation.reference,
+        payment.reservationId,
+      );
+      return { message: "Fiscal document reference saved", id: payment.id };
+    }
+    case "issue-credit": {
+      const credit = mutation.credit;
+      requireRule(
+        !credit.productId ||
+          s.products.some((item) => item.id === credit.productId),
+        "Lesson product not found.",
+      );
+      const existing = (s.office.prepaidCredits ??= []);
+      if (!existing.some((item) => item.id === credit.id)) {
+        existing.push(credit);
+        log(s, "Prepaid credit issued", credit.reference);
+      }
+      return { message: "Prepaid credit issued", id: credit.id };
+    }
+    case "partner": {
+      const partner = mutation.partner;
+      requireRule(
+        !s.office.partners?.some(
+          (item) =>
+            item.id !== partner.id &&
+            item.name.toLowerCase() === partner.name.toLowerCase(),
+        ),
+        "This partner name is already in use.",
+      );
+      upsert((s.office.partners ??= []), partner);
+      return { message: "Sales partner saved", id: partner.id };
+    }
+    case "check-in": {
+      const r = booking(s, mutation.code);
+      requireRule(
+        active(r) &&
+          !isAwaitingCheckout(s, r.id) &&
+          paymentInfo(s, r).paid >= r.total,
+        "Check-in requires an active, fully paid reservation.",
+      );
+      const course = s.courses.find((c) => c.published && c.id === r.courseId);
+      const slots = r.courseId ? (course?.sessions ?? []) : privateSessions(r);
+      const occurrences = slots.filter((slot) => slot.date === mutation.date);
+      requireRule(
+        occurrences.length > 0,
+        "This ticket has no lesson on the selected date.",
+      );
+      const checkIns = (r.checkIns ??= []);
+      let recorded = false;
+      for (const slot of occurrences) {
+        if (
+          checkIns.some(
+            (item) =>
+              item.sessionId === slot.id &&
+              item.date === slot.date &&
+              item.start === slot.start,
+          )
+        )
+          continue;
+        checkIns.push({
+          sessionId: slot.id,
+          date: slot.date,
+          start: slot.start,
+          at: now(),
+        });
+        recorded = true;
+      }
+      if (recorded) log(s, "Ticket checked in", r.id, r.id);
+      return {
+        message: recorded ? "Ticket checked in" : "Ticket already checked in",
+        id: r.id,
+      };
+    }
+    case "instructor-payment": {
+      const payment = mutation.payment;
+      requireRule(
+        s.instructors.some((i) => i.id === payment.instructorId),
+        "Instructor not found.",
+      );
+      const entries = (s.office.instructorPayments ??= []);
+      if (!entries.some((entry) => entry.id === payment.id)) {
+        entries.push(payment);
+        log(s, "Instructor payment recorded", payment.reference);
+      }
+      return { message: "Instructor payment recorded", id: payment.id };
+    }
     case "invoice": {
       const invoice = mutation.invoice;
       requireRule(
@@ -722,7 +956,28 @@ export function applyMutation(
         ),
         "An invoice with this number already exists for the year.",
       );
-      if (invoice.reservationId) booking(s, invoice.reservationId);
+      if (invoice.reservationId && !invoice.taxCode) {
+        const reservation = booking(s, invoice.reservationId);
+        invoice.taxCode = s.customers.find(
+          (c) => c.id === reservation.customerId,
+        )?.taxCode;
+      } else if (invoice.reservationId) booking(s, invoice.reservationId);
+      if (invoice.xml) {
+        const prior = s.office.invoices.find((item) => item.id === invoice.id);
+        const { taxId, legalName, fiscalAddress } = s.settings;
+        if (prior?.xmlIssuer) invoice.xmlIssuer = prior.xmlIssuer;
+        else if (taxId && legalName && fiscalAddress)
+          invoice.xmlIssuer = { taxId, legalName, fiscalAddress };
+        requireRule(
+          !s.office.invoices.some(
+            (entry) =>
+              entry.id !== invoice.id &&
+              entry.xml?.sequence === invoice.xml?.sequence,
+          ),
+          "An XML transmission sequence is already in use.",
+        );
+        invoiceXml(s.settings, invoice);
+      }
       upsert(s.office.invoices, invoice);
       log(
         s,

@@ -8,6 +8,8 @@ import { romeDate } from "@/lib/model";
 import { SkiPilot } from "@/components/ski-pilot";
 import { SignOut } from "@/components/login";
 export const viewport: Viewport = {
+  width: "device-width",
+  initialScale: 1,
   viewportFit: "cover",
   interactiveWidget: "resizes-content",
 };
@@ -16,6 +18,7 @@ export async function generateMetadata() {
   const { tr } = await serverUi();
   return {
     title: tr("Ski Pilot · Instructor workspace"),
+    icons: { icon: "/ski-pilot-mark.png", apple: "/ski-pilot-mark.png" },
     robots: { index: false },
   };
 }

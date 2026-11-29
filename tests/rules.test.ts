@@ -1,7 +1,11 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { seed } from "../lib/seed";
-import { pilotSchedule, setPilotAbsence } from "../lib/pilot-model";
+import {
+  pilotSchedule,
+  setPilotAbsence,
+  updatePilotLesson,
+} from "../lib/pilot-model";
 import { mutationSchema } from "../lib/validation";
 import { applyMutation } from "../lib/mutations";
 import {
@@ -14,6 +18,7 @@ import {
 } from "../lib/rules";
 import {
   paymentInfo,
+  privateSessions,
   shiftDate,
   type BookingInput,
   type Snapshot,
@@ -468,4 +473,77 @@ test("an absence applies to one participant and session, and follows the current
   assert.equal(findParticipant(first.date, first.id)?.absent, false);
   course.instructorId = stranger.id;
   assert.equal(setPilotAbsence(s, instructorId, input), null);
+});
+
+test("an automatically assigned private package holds every session and pays delivered hours once", () => {
+  const s = seed();
+  s.reservations = [];
+  s.courses = [];
+  s.settings.autoAssign = true;
+  const product = s.products[0];
+  product.packageDays = 2;
+  const input = privateInput(s);
+  const instructor = s.instructors[0];
+  instructor.preferredLessonIds = [product.id];
+  s.instructors = [instructor];
+  const { id, voucher } = applyMutation(
+    s,
+    { type: "booking", input },
+    "package-voucher",
+  );
+  const booking = s.reservations.find((r) => r.id === id)!;
+  assert.equal(booking.instructorId, instructor.id);
+  assert.equal(voucher?.sessions.length, 2);
+  assert.equal(booking.total, 26000);
+  const [first, second] = privateSessions(booking);
+  assert.ok(
+    !availability(s, {
+      productId: product.id,
+      date: second.date,
+      duration: 120,
+      locationId: input.locationId,
+      quantity: 1,
+    }).some((slot) => slot.start === second.start),
+  );
+  const action = {
+    action: "deliver" as const,
+    sessionId: first.id,
+    date: first.date,
+    start: first.start,
+  };
+  assert.equal(updatePilotLesson(s, "another-instructor", action), null);
+  updatePilotLesson(s, instructor.id, action);
+  updatePilotLesson(s, instructor.id, action);
+  assert.equal(s.office.deliveries?.length, 1);
+  assert.equal(s.office.deliveries[0].rate, instructor.hourlyRate);
+  assert.notEqual(booking.status, "Completed");
+  assert.equal(
+    pilotSchedule(s, instructor.id, second.date)?.lessons[0].id,
+    second.id,
+  );
+});
+
+test("prepaid redemption preserves the cash ledger and cancellation releases unused balance", () => {
+  const s = seed();
+  const input = privateInput(s);
+  const credit = {
+    id: "ABCD0000000000000001",
+    customer: "Gift",
+    date: input.date,
+    issuedCents: 20000,
+    paymentMethod: "Cash" as const,
+    reference: "Till 01",
+  };
+  applyMutation(s, { type: "issue-credit", credit });
+  const before = s.payments.length;
+  const { id } = applyMutation(s, {
+    type: "booking",
+    input: { ...input, source: "Walk-in", prepaidCode: credit.id },
+  });
+  const r = s.reservations.find((r) => r.id === id)!;
+  assert.equal(paymentInfo(s, r).status, "Fully paid");
+  assert.equal(s.payments.length, before);
+  applyMutation(s, { type: "status", id: r.id, status: "Cancelled" });
+  assert.ok(r.prepaid?.releasedAt);
+  assert.equal(paymentInfo(s, r).paid, 0);
 });

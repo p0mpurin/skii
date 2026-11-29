@@ -555,6 +555,8 @@ export function InstructorEditor({
           email: read("email"),
           phone: read("phone"),
           specializations: read("specializations"),
+          preferredLessonIds: data.getAll("preferredLesson").map(String),
+          hourlyRate: Math.round(Number(read("hourlyRate")) * 100),
           color: person?.color ?? school.instructors.length % 8,
           active: !!data.get("active"),
           disciplines: data.getAll("discipline") as Instructor["disciplines"],
@@ -612,6 +614,15 @@ export function InstructorEditor({
             <Field label={tr("Phone")}>
               <input name="phone" defaultValue={person?.phone} />
             </Field>
+            <Field label={tr("Instructor settlement rate (€ / hour)")}>
+              <input
+                type="number"
+                name="hourlyRate"
+                min="0"
+                step=".01"
+                defaultValue={(person?.hourlyRate ?? 0) / 100}
+              />
+            </Field>
             <Field label={tr("Specializations")}>
               <input
                 name="specializations"
@@ -658,6 +669,20 @@ export function InstructorEditor({
               school.settings.locations.map((l) => [l.id, l.name]),
             )}
             checked={person?.locations ?? [school.settings.locations[0].id]}
+          />
+          <Checks
+            title={tr("Preferred lessons for auto-assignment")}
+            name="preferredLesson"
+            options={[...school.products, ...school.courses].map(
+              (lesson) => lesson.id,
+            )}
+            labels={Object.fromEntries(
+              [...school.products, ...school.courses].map((lesson) => [
+                lesson.id,
+                tr(lesson.name),
+              ]),
+            )}
+            checked={person?.preferredLessonIds ?? []}
           />
           <h3>{tr("Working hours")}</h3>
           <div className="shifts">

@@ -13,6 +13,7 @@ import {
   Wallet,
 } from "lucide-react";
 import { euro, formatDay, paymentDay, type Snapshot } from "@/lib/model";
+import { CreditsCenter } from "./credits-center";
 import { TaxCodeField } from "./booking";
 import { type FiscalInvoice } from "@/lib/office-model";
 import { errorMessage, type Mutate } from "@/lib/client";
@@ -61,6 +62,11 @@ export function FinanceCenter({
   const [period, setPeriod] = useState("");
   const [search, setSearch] = useState("");
   const [page, setPage] = useState(0);
+  const [fiscalPayment, setFiscalPayment] = useState<{
+    id: string;
+    reference?: string;
+  }>();
+  const [settling, setSettling] = useState(false);
   const [editing, setEditing] = useState<FiscalInvoice | "new" | null>(null);
   const reservations = useMemo(
     () => new Map(school.reservations.map((r) => [r.id, r])),
@@ -135,16 +141,60 @@ export function FinanceCenter({
   const bankPaid = payouts
     .filter((p) => p.status === "paid" && p.currency === "eur")
     .reduce((n, p) => n + p.amount, 0);
+  const settlements = school.instructors
+    .filter((instructor) => instructor.name.toLowerCase().includes(query))
+    .map((instructor) => {
+      const deliveries = (school.office.deliveries ?? []).filter(
+        (item) => item.instructorId === instructor.id && month(item.date),
+      );
+      const payments = (school.office.instructorPayments ?? []).filter(
+        (item) => item.instructorId === instructor.id && month(item.date),
+      );
+      const minutes = deliveries.reduce((sum, item) => sum + item.duration, 0);
+      const earned = deliveries.reduce(
+        (sum, item) => sum + Math.round((item.duration * item.rate) / 60),
+        0,
+      );
+      const paid = (kind: "Advance" | "Settlement") =>
+        payments
+          .filter((item) => item.kind === kind)
+          .reduce((sum, item) => sum + item.cents, 0);
+      const advances = paid("Advance"),
+        settled = paid("Settlement");
+      return {
+        instructor,
+        minutes,
+        earned,
+        advances,
+        settled,
+        balance: earned - advances - settled,
+        payments,
+      };
+    })
+    .filter(
+      (row) => row.minutes || row.payments.length || row.instructor.hourlyRate,
+    );
   const headers = {
+    Settlements: [
+      "Instructor",
+      "Codice fiscale",
+      "Delivered minutes",
+      "Earned EUR",
+      "Advances EUR",
+      "Settlements EUR",
+      "Balance EUR",
+    ],
     Payments: [
       "Date",
       "Reservation",
       "Customer",
+      "Codice fiscale",
       "Type",
       "Method",
       "Customer total EUR",
       "Platform fee EUR",
       "School amount EUR",
+      "Fiscal document reference",
     ],
     Invoices: [
       "Issue date",
@@ -168,37 +218,52 @@ export function FinanceCenter({
   };
   function exportTable() {
     const rows =
-      tab === "Payments"
-        ? payments.map((p) => [
-            p.businessDate,
-            p.reservationId,
-            readCustomer(p.reservationId),
-            p.kind,
-            p.method,
-            amount(p.allocation?.gross ?? p.cents),
-            amount(p.allocation?.fee ?? 0),
-            amount(p.allocation?.school ?? p.cents),
-          ])
-        : tab === "Invoices"
-          ? docs.map((d) => [
-              d.date,
-              d.number,
-              d.customer,
-              d.taxCode ?? "",
-              d.reservationId,
-              amount(d.total),
-              amount(d.tax),
-              d.sdi,
-              d.status,
-              d.documentUrl,
+      tab === "Settlements"
+        ? settlements.map(
+            ({ instructor, minutes, earned, advances, settled, balance }) => [
+              instructor.name,
+              instructor.taxCode ?? "",
+              minutes,
+              amount(earned),
+              amount(advances),
+              amount(settled),
+              amount(balance),
+            ],
+          )
+        : tab === "Payments"
+          ? payments.map((p) => [
+              p.businessDate,
+              p.reservationId,
+              readCustomer(p.reservationId),
+              customers.get(reservations.get(p.reservationId)?.customerId ?? "")
+                ?.taxCode ?? "",
+              p.kind,
+              p.method,
+              amount(p.allocation?.gross ?? p.cents),
+              amount(p.allocation?.fee ?? 0),
+              amount(p.allocation?.school ?? p.cents),
+              p.fiscalReference ?? "",
             ])
-          : payouts.map((p) => [
-              p.arrival,
-              p.id,
-              p.status,
-              p.currency.toUpperCase(),
-              amount(p.amount),
-            ]);
+          : tab === "Invoices"
+            ? docs.map((d) => [
+                d.date,
+                d.number,
+                d.customer,
+                d.taxCode ?? "",
+                d.reservationId,
+                amount(d.total),
+                amount(d.tax),
+                d.sdi,
+                d.status,
+                d.documentUrl,
+              ])
+            : payouts.map((p) => [
+                p.arrival,
+                p.id,
+                p.status,
+                p.currency.toUpperCase(),
+                amount(p.amount),
+              ]);
     exportFile(
       "skioffice-" + tab.toLowerCase() + ".csv",
       csv([headers[tab as keyof typeof headers], ...rows]),
@@ -206,11 +271,13 @@ export function FinanceCenter({
     );
   }
   const length =
-    tab === "Payments"
-      ? payments.length
-      : tab === "Invoices"
-        ? docs.length
-        : payouts.length;
+    tab === "Settlements"
+      ? settlements.length
+      : tab === "Payments"
+        ? payments.length
+        : tab === "Invoices"
+          ? docs.length
+          : payouts.length;
   const current = Math.min(page, Math.max(0, Math.ceil(length / 15) - 1));
   const start = current * 15,
     end = start + 15;
@@ -231,8 +298,25 @@ export function FinanceCenter({
               <Plus size={17} /> {tr("Add invoice record")}
             </Button>
           )}
+          {tab === "Settlements" && (
+            <Button
+              onClick={() => setSettling(true)}
+              disabled={!school.instructors.length}
+            >
+              <Plus size={17} /> {tr("Record instructor payment")}
+            </Button>
+          )}
           <Button variant="outline" onClick={exportTable}>
-            <Download size={16} /> {tr("Export")} {tab.toLowerCase()}
+            <Download size={16} />{" "}
+            {tr(
+              tab === "Invoices"
+                ? "Export invoices"
+                : tab === "Payouts"
+                  ? "Export payouts"
+                  : tab === "Settlements"
+                    ? "Export settlements"
+                    : "Export payments",
+            )}
           </Button>
         </div>
       </header>
@@ -287,7 +371,7 @@ export function FinanceCenter({
           </div>
         </header>
         <nav className="tabs" aria-label={tr("Finance sections")}>
-          {["Payments", "Invoices", "Payouts"].map((t) => (
+          {["Payments", "Invoices", "Payouts", "Settlements"].map((t) => (
             <button
               className={t === tab ? "selected" : ""}
               key={t}
@@ -304,11 +388,13 @@ export function FinanceCenter({
         <div className="table-filters">
           <Searchbox
             placeholder={
-              tab === "Invoices"
-                ? tr("Search invoices…")
-                : tab === "Payouts"
-                  ? tr("Search payouts…")
-                  : tr("Search payments…")
+              tab === "Settlements"
+                ? tr("Search instructors…")
+                : tab === "Invoices"
+                  ? tr("Search invoices…")
+                  : tab === "Payouts"
+                    ? tr("Search payouts…")
+                    : tr("Search payments…")
             }
             value={search}
             onChange={(v) => {
@@ -391,6 +477,21 @@ export function FinanceCenter({
                               <ArrowUpRight size={12} />
                             </Link>
                           )}
+                          {["Card", "Cash", "Bank transfer"].includes(
+                            p.method,
+                          ) && (
+                            <button
+                              className="text-link fiscal-reference"
+                              onClick={() =>
+                                setFiscalPayment({
+                                  id: p.id,
+                                  reference: p.fiscalReference,
+                                })
+                              }
+                            >
+                              {p.fiscalReference || tr("Link fiscal document")}
+                            </button>
+                          )}
                         </td>
                       </tr>
                     );
@@ -437,7 +538,10 @@ export function FinanceCenter({
                           <small>{i.reservationId}</small>
                         </td>
                         <td>{formatDay(i.date, undefined, language)}</td>
-                        <td>{i.customer}</td>
+                        <td>
+                          {i.customer}
+                          <small>{i.taxCode}</small>
+                        </td>
                         <td>{i.sdi || "—"}</td>
                         <td>
                           <Badge value={i.status} />
@@ -447,6 +551,18 @@ export function FinanceCenter({
                           <strong>{euro(i.total, language)}</strong>
                         </td>
                         <td>
+                          {i.xml && (
+                            <a
+                              className="finance-document"
+                              href={
+                                "/api/finance/invoice?id=" +
+                                encodeURIComponent(i.id)
+                              }
+                              download
+                            >
+                              <Download size={14} /> {tr("Download XML")}
+                            </a>
+                          )}
                           {i.documentUrl ? (
                             <a
                               className="finance-document"
@@ -456,7 +572,7 @@ export function FinanceCenter({
                             >
                               {tr("Open")} <ArrowUpRight size={13} />
                             </a>
-                          ) : (
+                          ) : i.xml ? null : (
                             "—"
                           )}
                         </td>
@@ -471,6 +587,91 @@ export function FinanceCenter({
                   "Add an invoice record to keep its document, tax amount and status together.",
                 )}
               </Empty>
+            )}
+          </>
+        )}
+        {tab === "Settlements" && (
+          <>
+            <div className="finance-note">
+              <Wallet size={16} />{" "}
+              {tr(
+                "Delivered lessons use the instructor’s rate at the time of confirmation. Record advances and settlements after paying the instructor.",
+              )}
+            </div>
+            {length ? (
+              <div className="table-scroll">
+                <table>
+                  <thead>
+                    <tr>
+                      {[
+                        "Instructor",
+                        "Delivered hours",
+                        "Earned",
+                        "Advances",
+                        "Settlements",
+                        "Balance",
+                      ].map((label) => (
+                        <th key={label}>{tr(label)}</th>
+                      ))}
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {settlements
+                      .slice(start, end)
+                      .map(
+                        ({
+                          instructor,
+                          minutes,
+                          earned,
+                          advances,
+                          settled,
+                          balance,
+                          payments,
+                        }) => (
+                          <tr key={instructor.id}>
+                            <td>
+                              {instructor.name}
+                              <small>{instructor.taxCode}</small>
+                              {payments.length > 0 && (
+                                <details>
+                                  <summary>{tr("Payment history")}</summary>
+                                  {payments
+                                    .toSorted((a, b) =>
+                                      b.date.localeCompare(a.date),
+                                    )
+                                    .map((payment) => (
+                                      <small key={payment.id}>
+                                        {formatDay(
+                                          payment.date,
+                                          undefined,
+                                          language,
+                                        )}{" "}
+                                        · {tr(payment.kind)} ·{" "}
+                                        {euro(payment.cents, language)} ·{" "}
+                                        {payment.reference}
+                                      </small>
+                                    ))}
+                                </details>
+                              )}
+                            </td>
+                            <td>
+                              {new Intl.NumberFormat(language, {
+                                maximumFractionDigits: 2,
+                              }).format(minutes / 60)}
+                            </td>
+                            {[earned, advances, settled, balance].map(
+                              (cents, index) => (
+                                <td key={index}>{euro(cents, language)}</td>
+                              ),
+                            )}
+                          </tr>
+                        ),
+                      )}
+                  </tbody>
+                </table>
+              </div>
+            ) : (
+              <Empty title={tr("No instructor settlements in this view")} />
             )}
           </>
         )}
@@ -523,6 +724,21 @@ export function FinanceCenter({
           <Pager page={current} size={15} count={length} onChange={setPage} />
         )}
       </section>
+      <CreditsCenter school={school} mutate={mutate} />
+      {fiscalPayment && (
+        <FiscalReferenceEditor
+          payment={fiscalPayment}
+          mutate={mutate}
+          onClose={() => setFiscalPayment(undefined)}
+        />
+      )}
+      {settling && (
+        <SettlementEditor
+          school={school}
+          mutate={mutate}
+          onClose={() => setSettling(false)}
+        />
+      )}
       {editing && (
         <InvoiceEditor
           key={editing === "new" ? "new" : editing.id}
@@ -554,6 +770,7 @@ function InvoiceEditor({
   const [busy, setBusy] = useState(false);
   const [recipient, setRecipient] = useState(value?.customer ?? "");
   const [taxCode, setTaxCode] = useState(value?.taxCode ?? "");
+  const [includeXml, setIncludeXml] = useState(!!value?.xml);
   const recipients = [
     ...school.customers.map((person) => ({
       ...person,
@@ -586,6 +803,22 @@ function InvoiceEditor({
           status: read("status") as FiscalInvoice["status"],
           sdi: read("sdi"),
           documentUrl: read("url"),
+          xml: includeXml
+            ? {
+                recipientAddress: {
+                  street: read("street"),
+                  zip: read("zip"),
+                  city: read("city"),
+                  province: read("province"),
+                },
+                recipientCode: read("recipientCode"),
+                vatId: read("vatId") || undefined,
+                description: read("description"),
+                rate: Number(read("rate")),
+                nature: read("nature").trim().toUpperCase() || undefined,
+                sequence: read("sequence"),
+              }
+            : undefined,
         },
       });
       onClose();
@@ -603,7 +836,9 @@ function InvoiceEditor({
           ? tr("Invoice {number}", { number: value.number })
           : tr("Add invoice record")
       }
-      subtitle={tr("Record an invoice issued through your fiscal provider.")}
+      subtitle={tr(
+        "Record an invoice or prepare domestic invoice XML for your fiscal provider.",
+      )}
       drawer
     >
       <form className="dialog-form" onSubmit={save}>
@@ -687,11 +922,264 @@ function InvoiceEditor({
           <Field label={tr("Official document URL (HTTPS)")} wide>
             <input name="url" type="url" defaultValue={value?.documentUrl} />
           </Field>
+          <label className="check">
+            <input
+              type="checkbox"
+              checked={includeXml}
+              onChange={(e) => setIncludeXml(e.target.checked)}
+            />
+            {tr("Prepare FatturaPA XML")}
+          </label>
+          {includeXml && (
+            <>
+              <Field label={tr("Recipient street address")}>
+                <input
+                  name="street"
+                  maxLength={60}
+                  defaultValue={value?.xml?.recipientAddress.street}
+                  required
+                />
+              </Field>
+              <Field label={tr("Postal code")}>
+                <input
+                  name="zip"
+                  pattern="[0-9]{5}"
+                  defaultValue={value?.xml?.recipientAddress.zip}
+                  required
+                />
+              </Field>
+              <Field label={tr("Municipality")}>
+                <input
+                  name="city"
+                  maxLength={60}
+                  defaultValue={value?.xml?.recipientAddress.city}
+                  required
+                />
+              </Field>
+              <Field label={tr("Province (two letters)")}>
+                <input
+                  name="province"
+                  pattern="[A-Za-z]{2}"
+                  defaultValue={value?.xml?.recipientAddress.province}
+                  required
+                />
+              </Field>
+              <Field label={tr("Recipient VAT number")}>
+                <input
+                  name="vatId"
+                  pattern="([Ii][Tt])?[0-9]{11}"
+                  defaultValue={value?.xml?.vatId}
+                />
+              </Field>
+              <Field label={tr("Recipient code")}>
+                <input
+                  name="recipientCode"
+                  pattern="[A-Za-z0-9]{7}"
+                  defaultValue={value?.xml?.recipientCode ?? "0000000"}
+                  required
+                />
+              </Field>
+              <Field label={tr("VAT rate (%)")}>
+                <input
+                  name="rate"
+                  type="number"
+                  min="0"
+                  max="100"
+                  step=".01"
+                  defaultValue={value?.xml?.rate}
+                  required
+                />
+              </Field>
+              <Field label={tr("VAT nature code (zero-rate lines)")}>
+                <input
+                  name="nature"
+                  maxLength={4}
+                  placeholder="N4"
+                  defaultValue={value?.xml?.nature}
+                />
+              </Field>
+              <Field label={tr("Transmission sequence")}>
+                <input
+                  name="sequence"
+                  pattern="[A-Za-z0-9]{1,5}"
+                  defaultValue={value?.xml?.sequence}
+                  required
+                />
+              </Field>
+              <Field label={tr("Invoice line description")} wide>
+                <input
+                  name="description"
+                  maxLength={200}
+                  defaultValue={value?.xml?.description}
+                  required
+                />
+              </Field>
+            </>
+          )}
         </div>
         <ErrorText error={error} />
         <footer className="dialog-actions">
           <Button type="submit" disabled={busy}>
             {busy ? tr("Saving…") : tr("Save invoice record")}
+          </Button>
+        </footer>
+      </form>
+    </Dialog>
+  );
+}
+
+function SettlementEditor({
+  school,
+  mutate,
+  onClose,
+}: {
+  school: Snapshot;
+  mutate: Mutate;
+  onClose: () => void;
+}) {
+  const { tr } = useUi();
+  const [error, setError] = useState("");
+  const [busy, setBusy] = useState(false);
+  const [id, setId] = useState("");
+  async function save(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    setBusy(true);
+    setError("");
+    const form = new FormData(event.currentTarget);
+    const paymentId = id || crypto.randomUUID();
+    setId(paymentId);
+    try {
+      await mutate({
+        type: "instructor-payment",
+        payment: {
+          id: paymentId,
+          instructorId: String(form.get("instructor")),
+          date: String(form.get("date")),
+          kind: form.get("kind") === "Advance" ? "Advance" : "Settlement",
+          cents: Math.round(Number(form.get("amount")) * 100),
+          reference: String(form.get("reference")),
+        },
+      });
+      onClose();
+    } catch (error) {
+      setError(errorMessage(error));
+    } finally {
+      setBusy(false);
+    }
+  }
+  return (
+    <Dialog title={tr("Record instructor payment")} onClose={onClose} drawer>
+      <form className="dialog-form" onSubmit={save}>
+        <div className="form-grid">
+          <Field label={tr("Instructor")}>
+            <select name="instructor" required>
+              {school.instructors.map((item) => (
+                <option key={item.id} value={item.id}>
+                  {item.name}
+                </option>
+              ))}
+            </select>
+          </Field>
+          <Field label={tr("Type")}>
+            <select name="kind">
+              {["Advance", "Settlement"].map(labelOption)}
+            </select>
+          </Field>
+          <Field label={tr("Date")}>
+            <input
+              name="date"
+              type="date"
+              defaultValue={paymentDay(school)}
+              required
+            />
+          </Field>
+          <Field label={tr("Amount (€)")}>
+            <input
+              name="amount"
+              type="number"
+              min=".01"
+              max="100000"
+              step=".01"
+              required
+            />
+          </Field>
+          <Field label={tr("Payment reference")} wide>
+            <input name="reference" maxLength={160} required />
+          </Field>
+        </div>
+        <ErrorText error={error} />
+        <footer className="dialog-actions">
+          <Button type="submit" disabled={busy}>
+            {tr("Save payment")}
+          </Button>
+        </footer>
+      </form>
+    </Dialog>
+  );
+}
+
+function FiscalReferenceEditor({
+  payment,
+  mutate,
+  onClose,
+}: {
+  payment: { id: string; reference?: string };
+  mutate: Mutate;
+  onClose: () => void;
+}) {
+  const { tr } = useUi();
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState("");
+  return (
+    <Dialog title={tr("Link fiscal document")} onClose={onClose}>
+      <form
+        className="dialog-form stack"
+        onSubmit={async (event) => {
+          event.preventDefault();
+          setBusy(true);
+          setError("");
+          try {
+            const reference = String(
+              new FormData(event.currentTarget).get("reference"),
+            );
+            await mutate({
+              type: "fiscal-reference",
+              paymentId: payment.id,
+              reference,
+            });
+            onClose();
+          } catch (error) {
+            setError(errorMessage(error));
+          } finally {
+            setBusy(false);
+          }
+        }}
+      >
+        <p>
+          {tr(
+            "Enter the document number issued by your fiscal register or the Agenzia delle Entrate portal.",
+          )}
+        </p>
+        <a
+          className="text-link"
+          href="https://ivaservizi.agenziaentrate.gov.it/ser/documenticommercialionline/nonauth.html"
+          target="_blank"
+          rel="noreferrer"
+        >
+          {tr("Open Documento Commerciale online")}
+        </a>
+        <Field label={tr("Fiscal document reference")}>
+          <input
+            name="reference"
+            required
+            maxLength={160}
+            defaultValue={payment.reference}
+          />
+        </Field>
+        <ErrorText error={error} />
+        <footer className="dialog-actions">
+          <Button type="submit" disabled={busy}>
+            {tr("Save reference")}
           </Button>
         </footer>
       </form>

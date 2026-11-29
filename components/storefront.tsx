@@ -1,5 +1,6 @@
 "use client";
 import {
+  useCallback,
   useEffect,
   useRef,
   useState,
@@ -38,7 +39,7 @@ import {
   type PublicSchool,
   type Voucher,
 } from "@/lib/model";
-import { price } from "@/lib/rules";
+import { channelRate, price } from "@/lib/rules";
 import { DEFAULT_ONLINE_FEE } from "@/lib/office-model";
 import {
   checkout,
@@ -59,30 +60,41 @@ import {
   Progress,
   cn,
 } from "./ui";
-import { emptyPerson, NameFields, VoucherView } from "./booking";
+import { emptyPerson, NameFields, TaxCodeField, VoucherView } from "./booking";
 
-export function Storefront() {
+export function Storefront({ partner = "" }: { partner?: string }) {
   const [school, setSchool] = useState<PublicSchool>();
   const { language } = useUi();
   const [error, setError] = useState("");
-  const refresh = () =>
-    fetchPublic()
-      .then((value) => {
-        setSchool(value);
-        setError("");
-      })
-      .catch((e) => setError(errorMessage(e)));
+  const refresh = useCallback(
+    () =>
+      fetchPublic(partner)
+        .then((value) => {
+          setSchool(value);
+          setError("");
+        })
+        .catch((e) => {
+          setSchool(undefined);
+          setError(errorMessage(e));
+        }),
+    [partner],
+  );
   useEffect(() => {
     const id = setTimeout(() => void refresh(), 0);
     return () => clearTimeout(id);
-  }, []);
+  }, [refresh]);
   return (
     <NextIntlClientProvider
       locale={language}
       messages={messages[language]}
       timeZone="Europe/Rome"
     >
-      <Store school={school} error={error} refresh={refresh} />
+      <Store
+        school={school}
+        error={error}
+        refresh={refresh}
+        partner={partner}
+      />
     </NextIntlClientProvider>
   );
 }
@@ -90,8 +102,10 @@ function Store({
   school,
   error,
   refresh,
+  partner,
 }: {
   school?: PublicSchool;
+  partner: string;
   error: string;
   refresh: () => Promise<void>;
 }) {
@@ -152,7 +166,14 @@ function Store({
     >
       <header className="store-header">
         <div className="store-frame store-header-inner">
-          <a href="/storefront" className="store-logo">
+          <a
+            href={
+              partner
+                ? "/storefront?partner=" + encodeURIComponent(partner)
+                : "/storefront"
+            }
+            className="store-logo"
+          >
             {settings?.logoUrl ? (
               <span
                 className="school-custom-logo"
@@ -170,6 +191,7 @@ function Store({
             <a href="#lessons">{t("lessons")}</a>
             <a href="#instructors">{t("team")}</a>
             <a href="#contact">{t("contact")}</a>
+            <Link href="/bookings">{tr("My bookings")}</Link>
           </nav>
           <div className="store-header-actions">
             <LanguagePicker />
@@ -183,7 +205,7 @@ function Store({
       </header>
       <section className="store-hero">
         <Image
-          src="/seceda.webp"
+          src="/dolomites-groomer.webp"
           alt={t("photo")}
           fill
           priority
@@ -330,10 +352,15 @@ function Store({
                       <Clock3 size={16} />{" "}
                       {t("minute", { count: p.durations[0] })} –{" "}
                       {t("minute", { count: p.durations.at(-1)! })}
+                      {(p.packageDays ?? 1) > 1 &&
+                        " · " +
+                          tr("{count} consecutive days", {
+                            count: p.packageDays!,
+                          })}
                     </p>
                     <footer>
                       <span>
-                        <strong>{euro(p.base, l)}</strong>
+                        <strong>{euro(p.onlineRate ?? p.base, l)}</strong>
                         <small>{t("perHour")}</small>
                       </span>
                       <Button
@@ -377,7 +404,17 @@ function Store({
                     </p>
                     <footer>
                       <span>
-                        <strong>{euro(c.price, l)}</strong>
+                        <strong>
+                          {euro(
+                            channelRate(
+                              c,
+                              c.price,
+                              "Online storefront",
+                              c.sessions[0].date,
+                            ),
+                            l,
+                          )}
+                        </strong>
                         <small>{t("perPerson")}</small>
                       </span>
                       <Button
@@ -467,6 +504,7 @@ function Store({
             <strong>{t("contact")}</strong>
             <a href={"mailto:" + settings?.email}>{settings?.email}</a>
             <a href={"tel:" + settings?.phone}>{settings?.phone}</a>
+            <Link href="/bookings">{tr("My bookings")}</Link>
           </div>
           <div>
             <strong>{t("open")}</strong>
@@ -488,6 +526,7 @@ function Store({
           key={selection}
           id={selection}
           school={school}
+          partner={partner}
           defaults={{
             age: Number(age) || undefined,
             level: skill || undefined,
@@ -537,6 +576,7 @@ type Quote = { start: number; price: number; preferredAvailable: boolean };
 function Checkout({
   id,
   school,
+  partner,
   title,
   close,
   onConfirm,
@@ -544,6 +584,7 @@ function Checkout({
 }: {
   id: string;
   school: PublicSchool;
+  partner: string;
   title: string;
   close: () => void;
   onConfirm: (v: Voucher) => void;
@@ -582,6 +623,7 @@ function Checkout({
       course?.level ?? defaults.level,
     ),
   ]);
+  const [smsOptIn, setSmsOptIn] = useState(false);
   const [contact, setContact] = useState<BookingInput["customer"]>({
     name: "",
     email: "",
@@ -601,9 +643,16 @@ function Checkout({
     (x) => x.id === locationId,
   );
   const total = course
-    ? course.price * qty
+    ? channelRate(
+        course,
+        course.price,
+        "Online storefront",
+        course.sessions[0].date,
+      ) * qty
     : (quote?.price ??
-      (p ? price(p, duration, qty, date, school.settings) : 0));
+      (p
+        ? price(p, duration, qty, date, school.settings, "Online storefront")
+        : 0));
   const fee = school.settings.onlineFeeCents ?? DEFAULT_ONLINE_FEE;
   const dueNow = total + fee;
   useEffect(() => {
@@ -617,6 +666,7 @@ function Checkout({
       locationId,
       quantity: String(qty),
       preferredInstructorId: preferred,
+      partner,
     });
     async function update() {
       if (document.hidden) return;
@@ -648,7 +698,7 @@ function Checkout({
       channel.close();
       window.removeEventListener("focus", update);
     };
-  }, [p, date, duration, locationId, qty, preferred, step]);
+  }, [p, date, duration, locationId, qty, preferred, step, partner]);
   function edit() {
     setQuotes(null);
     setQuote(null);
@@ -696,6 +746,8 @@ function Checkout({
           locationId,
           participants: people,
           customer: contact,
+          smsOptIn,
+          partnerId: partner || undefined,
           preferredInstructorId: preferred || null,
           checkout: "Full",
           simulateFailure: fail,
@@ -1003,6 +1055,19 @@ function Checkout({
                 firstLabel={t("firstName")}
                 lastLabel={t("lastName")}
                 onChange={(name) => setContact({ ...contact, ...name })}
+              />
+              <label className="check">
+                <input
+                  type="checkbox"
+                  checked={smsOptIn}
+                  onChange={(event) => setSmsOptIn(event.target.checked)}
+                />
+                {tr("Send me SMS updates about this booking")}
+              </label>
+              <TaxCodeField
+                value={contact.taxCode}
+                required={school.settings.requireTaxCode}
+                onChange={(taxCode) => setContact({ ...contact, taxCode })}
               />
               <Field label={t("email")}>
                 <input

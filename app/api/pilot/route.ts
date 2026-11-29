@@ -1,7 +1,14 @@
 import { z } from "zod";
+import { after } from "next/server";
+import { dispatchNotifications } from "@/lib/notification-worker";
+import { demoMode } from "@/lib/repository";
 import { getIdentity } from "@/lib/auth";
 import { repository } from "@/lib/repository";
-import { pilotSchedule, setPilotAbsence } from "@/lib/pilot-model";
+import {
+  pilotSchedule,
+  setPilotAbsence,
+  updatePilotLesson,
+} from "@/lib/pilot-model";
 import { validDate } from "@/lib/rules";
 import { romeDate } from "@/lib/model";
 import { canMessage, sendMessage, thread } from "@/lib/communications";
@@ -71,6 +78,27 @@ const attendanceSchema = z.object({
   absent: z.boolean(),
 });
 
+const sessionInput = {
+  sessionId: z.string().min(1).max(90),
+  date: z.string().refine(validDate),
+  start: z.number().int().min(0).max(1440),
+};
+const lessonAction = z.discriminatedUnion("action", [
+  z.object({ ...sessionInput, action: z.literal("deliver") }),
+  z.object({
+    ...sessionInput,
+    action: z.literal("extend"),
+    duration: z.number().int().min(30).max(480),
+  }),
+  z.object({
+    ...sessionInput,
+    action: z.literal("skill"),
+    reservationId: z.string().max(90),
+    participantId: z.string().max(130),
+    skillCode: z.string().max(30),
+  }),
+]);
+
 export async function PATCH(req: Request) {
   if (!sameOrigin(req))
     return json({ error: "Request origin is not allowed." }, 403);
@@ -79,7 +107,23 @@ export async function PATCH(req: Request) {
     if (actor?.role !== "instructor" || !actor.instructorId)
       return json({ error: "Sign in to Ski Pilot first." }, 401);
     const instructorId = actor.instructorId;
-    const parsed = attendanceSchema.safeParse(await req.json());
+    const input: unknown = await req.json();
+    if (input && typeof input === "object" && "action" in input) {
+      const parsed = lessonAction.safeParse(input);
+      if (!parsed.success)
+        return json({ error: "Choose a valid lesson action." }, 400);
+      const result = await repository.transact((s) =>
+        updatePilotLesson(s, instructorId, parsed.data),
+      );
+      if (result && !demoMode && parsed.data.action === "extend")
+        after(async () => {
+          await dispatchNotifications();
+        });
+      return result
+        ? json(result)
+        : json({ error: "This lesson is no longer on your timetable." }, 404);
+    }
+    const parsed = attendanceSchema.safeParse(input);
     if (!parsed.success)
       return json({ error: "Choose a participant and lesson session." }, 400);
     const result = await repository.transact((s) =>

@@ -216,6 +216,7 @@ export function CourseEditor({
           instructorId: read("instructor") || null,
           qualification: read("qualification"),
           price: Math.round(Number(read("price")) * 100),
+          ...readChannelRates(read),
           published: !!data.get("published"),
         },
       });
@@ -392,6 +393,7 @@ export function CourseEditor({
                 defaultValue={course ? course.price / 100 : 185}
               />
             </Field>
+            <ChannelRateFields lesson={course} />
           </div>
           <div className="inline-heading">
             <h3>{tr("Course sessions")}</h3>
@@ -531,7 +533,9 @@ export function ProductEditor({
           minAge: Number(read("minAge")),
           maxAge: Number(read("maxAge")),
           durations: read("durations").split(",").map(Number),
+          packageDays: Number(read("packageDays")),
           base: Math.round(Number(read("base")) * 100),
+          ...readChannelRates(read),
           additional: Math.round(Number(read("additional")) * 100),
           earliest: minutes(read("earliest")),
           latest: minutes(read("latest")),
@@ -605,6 +609,16 @@ export function ProductEditor({
               defaultValue={product?.durations.join(", ") ?? "60, 90, 120"}
             />
           </Field>
+          <Field label={tr("Consecutive lesson days")}>
+            <input
+              name="packageDays"
+              type="number"
+              min="1"
+              max="7"
+              defaultValue={product?.packageDays ?? 1}
+              required
+            />
+          </Field>
           <Field label={tr("Base per hour (€)")}>
             <input
               name="base"
@@ -625,6 +639,7 @@ export function ProductEditor({
               defaultValue={(product?.additional ?? 1600) / 100}
             />
           </Field>
+          <ChannelRateFields lesson={product} hourly />
           <Field label={tr("Earliest start")}>
             <input
               name="earliest"
@@ -660,5 +675,80 @@ export function ProductEditor({
         </footer>
       </form>
     </Dialog>
+  );
+}
+
+function readChannelRates(read: (name: string) => string) {
+  const online = read("onlineRate"),
+    partner = read("partnerRate");
+  const start = read("promotionStart"),
+    end = read("promotionEnd"),
+    percent = read("promotionPercent");
+  return {
+    onlineRate: online ? Math.round(Number(online) * 100) : undefined,
+    partnerRate: partner ? Math.round(Number(partner) * 100) : undefined,
+    promotion:
+      start || end || percent
+        ? { start, end, percent: Number(percent) }
+        : undefined,
+  };
+}
+
+function ChannelRateFields({
+  lesson,
+  hourly,
+}: {
+  lesson?: Pick<Course, "onlineRate" | "partnerRate" | "promotion">;
+  hourly?: boolean;
+}) {
+  const { tr } = useUi();
+  return (
+    <>
+      <Field label={tr(hourly ? "Online hourly rate (€)" : "Online rate (€)")}>
+        <input
+          name="onlineRate"
+          type="number"
+          min=".01"
+          step=".01"
+          defaultValue={lesson?.onlineRate ? lesson.onlineRate / 100 : ""}
+        />
+      </Field>
+      <Field
+        label={tr(
+          hourly ? "Hotel / agency hourly rate (€)" : "Hotel / agency rate (€)",
+        )}
+      >
+        <input
+          name="partnerRate"
+          type="number"
+          min=".01"
+          step=".01"
+          defaultValue={lesson?.partnerRate ? lesson.partnerRate / 100 : ""}
+        />
+      </Field>
+      <Field label={tr("Online promotion starts (lesson date)")}>
+        <input
+          type="date"
+          name="promotionStart"
+          defaultValue={lesson?.promotion?.start}
+        />
+      </Field>
+      <Field label={tr("Online promotion ends (lesson date)")}>
+        <input
+          type="date"
+          name="promotionEnd"
+          defaultValue={lesson?.promotion?.end}
+        />
+      </Field>
+      <Field label={tr("Online base discount (%)")}>
+        <input
+          type="number"
+          name="promotionPercent"
+          min="1"
+          max="90"
+          defaultValue={lesson?.promotion?.percent}
+        />
+      </Field>
+    </>
   );
 }

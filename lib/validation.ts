@@ -43,6 +43,7 @@ export const personSchema = z
   .object({
     ...nameFields,
     sex: z.enum(sexes).optional(),
+    skillCode: z.string().trim().max(30).optional(),
     age: z.number().int().min(3).max(110),
     level,
     language,
@@ -92,6 +93,14 @@ const input = z.object({
   preferredInstructorId: id.nullable().optional(),
   requiredLanguage: language.nullable().optional(),
   notes: notes.optional(),
+  smsOptIn: z.boolean().optional(),
+  partnerId: z.uuid().optional(),
+  prepaidCode: z
+    .string()
+    .trim()
+    .toUpperCase()
+    .regex(/^[A-F0-9]{20}$/)
+    .optional(),
   checkout: z.literal("Full").optional(),
   deskPaymentMethod: z.enum(["Card", "Cash", "Bank transfer"]).optional(),
   simulateFailure: z.boolean().optional(),
@@ -108,6 +117,8 @@ const instructor = contact.omit({ language: true }).extend({
   levels: z.array(level).max(3),
   locations: z.array(id).min(1).max(20),
   specializations: notes,
+  preferredLessonIds: z.array(id).max(100).optional(),
+  hourlyRate: cents.optional(),
   shifts: z
     .array(shift)
     .max(7)
@@ -116,7 +127,23 @@ const instructor = contact.omit({ language: true }).extend({
     ),
   blocks: z.array(block).max(200),
 });
+const channelRates = {
+  onlineRate: cents.min(1).optional(),
+  partnerRate: cents.min(1).optional(),
+  promotion: z
+    .object({
+      start: day,
+      end: day,
+      percent: z.number().int().min(1).max(90),
+    })
+    .refine(
+      (value) => value.start <= value.end,
+      "Promotion end must follow its start.",
+    )
+    .optional(),
+};
 const course = z.object({
+  ...channelRates,
   id,
   name: text,
   discipline,
@@ -138,6 +165,7 @@ const course = z.object({
   published: z.boolean(),
 });
 const product = z.object({
+  ...channelRates,
   id,
   name: text,
   discipline,
@@ -145,12 +173,23 @@ const product = z.object({
   minAge: z.number().int().min(3).max(110).optional(),
   maxAge: z.number().int().min(3).max(110).optional(),
   durations: z.array(duration).min(1).max(12),
+  packageDays: z.number().int().min(1).max(7).optional(),
   base: cents.min(1),
   additional: cents,
   earliest: minute,
   latest: minute,
   qualification: text,
   maxParticipants: z.number().int().min(1).max(20),
+});
+const fiscalAddress = z.object({
+  street: z.string().trim().min(1).max(60),
+  zip: z.string().regex(/^[0-9]{5}$/),
+  city: z.string().trim().min(1).max(60),
+  province: z
+    .string()
+    .trim()
+    .toUpperCase()
+    .regex(/^[A-Z]{2}$/),
 });
 const settings = contact.omit({ language: true }).extend({
   logoUrl: z.union([z.literal(""), z.url({ protocol: /^https$/ })]),
@@ -172,6 +211,10 @@ const settings = contact.omit({ language: true }).extend({
   storefrontTitle: text,
   storefrontCopy: notes,
   publicEnabled: z.boolean(),
+  fiscalAddress: fiscalAddress.optional(),
+  autoAssign: z.boolean().optional(),
+  requireTaxCode: z.boolean().optional(),
+  skillCodes: z.array(z.string().trim().min(1).max(30)).max(30).optional(),
   demoDate: day,
   roles: z
     .array(
@@ -239,7 +282,103 @@ export const mutationSchema = z.discriminatedUnion("type", [
       sdi: z.string().max(120),
       status: z.enum(["Draft", "Sent", "Accepted", "Rejected"]),
       documentUrl: z.union([z.literal(""), z.url({ protocol: /^https$/ })]),
+      xml: z
+        .object({
+          recipientAddress: fiscalAddress,
+          vatId: z
+            .string()
+            .trim()
+            .regex(/^(?:IT)?[0-9]{11}$/i)
+            .optional(),
+          recipientCode: z
+            .string()
+            .trim()
+            .toUpperCase()
+            .regex(/^[A-Z0-9]{7}$/),
+          description: z.string().trim().min(1).max(200),
+          rate: z.number().min(0).max(100).multipleOf(0.01),
+          nature: z
+            .enum([
+              "N1",
+              "N2.1",
+              "N2.2",
+              "N3.1",
+              "N3.2",
+              "N3.3",
+              "N3.4",
+              "N3.5",
+              "N3.6",
+              "N4",
+              "N5",
+              "N6.1",
+              "N6.2",
+              "N6.3",
+              "N6.4",
+              "N6.5",
+              "N6.6",
+              "N6.7",
+              "N6.8",
+              "N6.9",
+              "N7",
+            ])
+            .optional(),
+          sequence: z
+            .string()
+            .trim()
+            .toUpperCase()
+            .regex(/^[A-Z0-9]{1,5}$/),
+        })
+        .optional(),
     }),
+  }),
+  z.object({
+    type: z.literal("instructor-payment"),
+    payment: z.object({
+      id,
+      instructorId: id,
+      date: day,
+      cents: cents.min(1),
+      kind: z.enum(["Advance", "Settlement"]),
+      reference: text,
+    }),
+  }),
+  z.object({
+    type: z.literal("fiscal-reference"),
+    paymentId: id,
+    reference: text,
+  }),
+  z.object({
+    type: z.literal("issue-credit"),
+    credit: z
+      .object({
+        id: z.string().regex(/^[A-F0-9]{20}$/),
+        customer: text,
+        date: day,
+        issuedCents: cents.min(1),
+        paymentMethod: z.enum(["Card", "Cash", "Bank transfer"]),
+        reference: text,
+        productId: id.optional(),
+        units: z.number().int().min(1).max(100).optional(),
+      })
+      .refine((value) => !!value.productId === !!value.units),
+  }),
+  z.object({
+    type: z.literal("partner"),
+    partner: z.object({
+      id: z.uuid(),
+      name: text,
+      active: z.boolean(),
+      commissionPercent: z.number().int().min(0).max(100),
+    }),
+  }),
+  z.object({
+    type: z.literal("check-in"),
+    code: z
+      .string()
+      .trim()
+      .toUpperCase()
+      .regex(/^(?:SO|PS)-[0-9]{1,10}$/),
+    date: day,
   }),
   z.object({ type: z.literal("reset") }),
 ]);
@@ -248,6 +387,7 @@ export const publicBookingSchema = input
     source: true,
     notes: true,
     deskPaymentMethod: true,
+    prepaidCode: true,
     instructorId: true,
     requiredLanguage: true,
     customer: true,

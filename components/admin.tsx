@@ -40,7 +40,6 @@ import {
 import {
   active,
   formatDay,
-  paymentInfo,
   sources,
   statuses,
   type Mutation,
@@ -780,7 +779,6 @@ function Reservations({
   const [query, setQuery] = useState("");
   const [status, setStatus] = useState(filter);
   const [source, setSource] = useState("");
-  const [payment, setPayment] = useState("");
   const [date, setDate] = useState("");
   const [page, setPage] = useState(0);
   const [busy, setBusy] = useState(false);
@@ -791,6 +789,7 @@ function Reservations({
         r.id,
         c?.name,
         c?.email,
+        c?.taxCode,
         ...r.participants.map((p) => p.name),
       ]
         .join(" ")
@@ -804,7 +803,6 @@ function Reservations({
               !!schedulingWarning(school, r)
             : r.status === status)) &&
         (!source || r.source === source) &&
-        (!payment || paymentInfo(school, r).status === payment) &&
         (!date || r.date === date)
       );
     })
@@ -902,23 +900,6 @@ function Reservations({
             <option value="">{tr("All sources")}</option>
             {sources.map(labelOption)}
           </select>
-          <select
-            aria-label={tr("Payment status")}
-            value={payment}
-            onChange={(e) => {
-              setPayment(e.target.value);
-              setPage(0);
-            }}
-          >
-            <option value="">{tr("All payments")}</option>
-            {[
-              "Unpaid",
-              "Deposit paid",
-              "Fully paid",
-              "Refunded",
-              "Partially refunded",
-            ].map(labelOption)}
-          </select>
           <input
             type="date"
             aria-label={tr("Reservation date")}
@@ -932,6 +913,7 @@ function Reservations({
         <ReservationTable
           school={school}
           rows={rows.slice(current * 15, (current + 1) * 15)}
+          showPayment={false}
           onOpen={onOpen}
         />
         <Pager

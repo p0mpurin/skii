@@ -42,6 +42,13 @@ export type Payout = {
   observedAt: number;
 };
 
+export type FiscalAddress = {
+  street: string;
+  zip: string;
+  city: string;
+  province: string;
+};
+
 export type FiscalInvoice = {
   id: string;
   number: string;
@@ -54,16 +61,27 @@ export type FiscalInvoice = {
   sdi: string;
   status: "Draft" | "Sent" | "Accepted" | "Rejected";
   documentUrl: string;
+  xmlIssuer?: {
+    taxId: string;
+    legalName: string;
+    fiscalAddress: FiscalAddress;
+  };
+  xml?: {
+    recipientAddress: FiscalAddress;
+    vatId?: string;
+    recipientCode: string;
+    description: string;
+    rate: number;
+    nature?: string;
+    sequence: string;
+  };
 };
 
 export type Notification = {
   id: string;
   reservationId: string;
   kind:
-    | "confirmation"
-    | "reminder"
-    | "missing-information"
-    | "schedule-updated";
+    "confirmation" | "reminder" | "missing-information" | "schedule-updated";
   status: "Queued" | "Sending" | "Sent" | "Simulated" | "Skipped" | "Failed";
   dueAt: string;
   createdAt: string;
@@ -98,7 +116,59 @@ export type MeetupLocation = {
   updatedAt: number;
 };
 
+export type Delivery = {
+  sessionId: string;
+  instructorId: string;
+  date: string;
+  start: number;
+  duration: number;
+  rate: number;
+  recordedAt: string;
+};
+
+export type InstructorPayment = {
+  id: string;
+  instructorId: string;
+  date: string;
+  cents: number;
+  kind: "Advance" | "Settlement";
+  reference: string;
+};
+
+export type SmsBroadcast = {
+  id: string;
+  date: string;
+  locationId: string;
+  at: string;
+  count: number;
+  sent?: number;
+  failed?: number;
+};
+
+export type SalesPartner = {
+  id: string;
+  name: string;
+  active: boolean;
+  commissionPercent: number;
+};
+
+export type PrepaidCredit = {
+  id: string;
+  customer: string;
+  date: string;
+  issuedCents: number;
+  paymentMethod: "Card" | "Cash" | "Bank transfer";
+  reference: string;
+  productId?: string;
+  units?: number;
+};
+
 export type OfficeState = {
+  prepaidCredits?: PrepaidCredit[];
+  partners?: SalesPartner[];
+  smsBroadcasts?: SmsBroadcast[];
+  deliveries?: Delivery[];
+  instructorPayments?: InstructorPayment[];
   checkouts: CheckoutHold[];
   invoices: FiscalInvoice[];
   payouts: Payout[];

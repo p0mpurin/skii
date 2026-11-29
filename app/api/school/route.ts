@@ -22,11 +22,18 @@ import { checkoutMode, startCheckout } from "@/lib/stripe-connect";
 import { failure, json, sameOrigin } from "@/lib/http";
 
 export const runtime = "nodejs";
-function publicSchool(s: Snapshot): PublicSchool {
-  const { roles: _, legalName: _legal, taxId: _tax, ...settings } = s.settings;
+function publicSchool(s: Snapshot, partner: boolean): PublicSchool {
+  const {
+    roles: _,
+    legalName: _legal,
+    taxId: _tax,
+    fiscalAddress: _address,
+    ...settings
+  } = s.settings;
   void _;
   void _legal;
   void _tax;
+  void _address;
   const mode = checkoutMode();
   return {
     settings: {
@@ -34,14 +41,28 @@ function publicSchool(s: Snapshot): PublicSchool {
       demoDate: s.demo ? settings.demoDate : romeDate(),
       publicEnabled: settings.publicEnabled && mode !== "closed",
     },
-    products: s.products,
+    products: s.products.map(({ partnerRate, ...product }) =>
+      partner
+        ? {
+            ...product,
+            onlineRate: partnerRate ?? product.base,
+            promotion: undefined,
+          }
+        : product,
+    ),
     courses: s.courses
       .filter(
         (c) =>
           c.published &&
           c.sessions[0].date >= (s.demo ? s.settings.demoDate : romeDate()),
       )
-      .map((c) => ({ ...c, seats: groupSeats(s, c) })),
+      .map(({ partnerRate, ...course }) => ({
+        ...course,
+        seats: groupSeats(s, course),
+        ...(partner
+          ? { onlineRate: partnerRate ?? course.price, promotion: undefined }
+          : {}),
+      })),
     instructors: s.instructors
       .filter((i) => i.active)
       .map(
@@ -75,6 +96,10 @@ function staffSnapshot(s: Snapshot, actor: Identity) {
       ...s.settings,
       demoDate: s.demo ? s.settings.demoDate : romeDate(),
     },
+    instructors:
+      actor.role === "scheduler"
+        ? s.instructors.map((item) => ({ ...item, hourlyRate: undefined }))
+        : s.instructors,
     office: {
       ...s.office,
       messages: [],
@@ -85,17 +110,44 @@ function staffSnapshot(s: Snapshot, actor: Identity) {
         fingerprint: "",
         key: "",
       })),
-      ...(actor.role === "scheduler" ? { invoices: [], payouts: [] } : {}),
+      ...(actor.role === "scheduler"
+        ? {
+            invoices: [],
+            payouts: [],
+            instructorPayments: [],
+            prepaidCredits: [],
+            smsBroadcasts: [],
+            deliveries: s.office.deliveries?.map((item) => ({
+              ...item,
+              rate: 0,
+            })),
+          }
+        : {}),
     },
   };
 }
 function allowed(actor: Identity, mutation: Mutation) {
   if (actor.role === "owner") return true;
   if (actor.role === "finance")
-    return mutation.type === "invoice" || mutation.type === "payment";
+    return [
+      "invoice",
+      "payment",
+      "instructor-payment",
+      "issue-credit",
+      "fiscal-reference",
+    ].includes(mutation.type);
   return (
     actor.role === "scheduler" &&
-    !["invoice", "payment", "settings", "reset"].includes(mutation.type)
+    ![
+      "invoice",
+      "payment",
+      "settings",
+      "reset",
+      "instructor-payment",
+      "partner",
+      "issue-credit",
+      "fiscal-reference",
+    ].includes(mutation.type)
   );
 }
 export async function GET(req: Request) {
@@ -105,7 +157,15 @@ export async function GET(req: Request) {
     const view = get("view");
     if (view === "public" || view === "slots" || view === "voucher") {
       const s = await repository.read();
-      if (view === "public") return json(publicSchool(s));
+      const partnerId = get("partner");
+      const partner =
+        !!partnerId &&
+        !!s.office.partners?.some(
+          (item) => item.active && item.id === partnerId,
+        );
+      if (partnerId && !partner && (view === "public" || view === "slots"))
+        return json({ error: "This booking partner is unavailable." }, 404);
+      if (view === "public") return json(publicSchool(s, partner));
       if (view === "slots")
         return json(
           checkoutMode() === "closed"
@@ -117,6 +177,7 @@ export async function GET(req: Request) {
                 locationId: get("locationId"),
                 preferredInstructorId: get("preferredInstructorId"),
                 quantity: Number(get("quantity") || 1),
+                rateSource: partner ? "Hotel / agency" : undefined,
               }),
         );
       const r = s.reservations.find(
@@ -197,7 +258,13 @@ export async function POST(req: Request) {
     )
       return json({ error: "Select the desk booking source." }, 400);
     const result = await repository.transact((s) => {
-      const res = applyMutation(s, parsed.data, key ?? undefined);
+      const action = parsed.data;
+      if (actor.role === "scheduler" && action.type === "instructor") {
+        action.instructor.hourlyRate = s.instructors.find(
+          (item) => item.id === action.instructor.id,
+        )?.hourlyRate;
+      }
+      const res = applyMutation(s, action, key ?? undefined);
       return { ...res, snapshot: staffSnapshot(s, actor) };
     });
     if (

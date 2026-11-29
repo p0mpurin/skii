@@ -90,6 +90,10 @@ export async function POST(req: Request) {
           r.participants = data.people.map((person, index) => ({
             ...person,
             sex: person.sex ?? r.participants[index]?.sex,
+            skillCode:
+              person.name === r.participants[index]?.name
+                ? r.participants[index]?.skillCode
+                : undefined,
             id: participantId(r, index),
           }));
         }

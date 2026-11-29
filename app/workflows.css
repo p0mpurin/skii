@@ -584,9 +584,25 @@ button.mini-row:hover {
   gap: 8px;
   flex-wrap: wrap;
 }
-.planner-controls.search-controls {
+.planner-controls {
   justify-content: flex-start;
-  margin-top: 8px;
+}
+.planner-controls .searchbox {
+  flex: 1 1 150px;
+  max-width: 250px;
+}
+.planner-controls .heading-actions, .planner-pan {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+}
+.planner-scroll {
+  scrollbar-gutter: stable;
+}
+.plan-instructor .plan-shift {
+  font-size: 11px;
+  font-variant-numeric: tabular-nums;
+  font-weight: 650;
 }
 .date-controls {
   display: flex;
@@ -814,10 +830,10 @@ button.mini-row:hover {
   opacity: 1;
   background: repeating-linear-gradient(
     135deg,
-    #f4f6f9,
-    #f4f6f9 5px,
-    #eaf0f6 5px,
-    #eaf0f6 7px
+    #e9edf3,
+    #e9edf3 5px,
+    #dce3ed 5px,
+    #dce3ed 7px
   );
 }
 .lesson {
@@ -1054,3 +1070,28 @@ button.mini-row:hover {
     background: transparent;
   }
 }
+
+.ticket-barcode {
+  display: grid;
+  justify-items: start;
+  width: max-content;
+  max-width: 100%;
+  margin-top: 12px;
+  padding: 7px 11px;
+  background: #fff;
+  color: #111827;
+}
+.ticket-barcode small { justify-self: center; font-variant-numeric: tabular-nums; }
+.ticket-barcode img { max-width: 100%; width: auto; height: auto; }
+.planning-display { max-width: 1280px; padding: clamp(16px, 4vw, 48px); margin: 0 auto; }
+.planning-display td { font-size: clamp(14px, 2vw, 23px); }
+.display-filters { display: flex; gap: 12px; padding: 12px; align-items: end; flex-wrap: wrap; margin-bottom: 16px; }
+.display-filters label { display: grid; gap: 6px; }
+.display-empty { padding: 20px; }
+.queue-main .queue-conflict { color: #9b321e; }
+
+.customer-bookings { max-width: 930px; }
+.customer-signout { margin-top: 16px; }
+.sms-broadcast { margin-block: 0 14px; }
+.sms-broadcast summary { cursor: pointer; font-weight: 650; }
+.sms-broadcast[open] summary { margin-bottom: 12px; }

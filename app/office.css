@@ -998,3 +998,139 @@
 .meetup-pin.other {
   background: #087d64;
 }
+
+/* Browser and sign-in marks share the same artwork. */
+.office-logo.brand-icon, .auth-mark.office-logo {
+  background: #102742 url("/skioffice-mark.png") center / cover;
+  border-radius: 24%;
+}
+.pilot-brand > .pilot-logo, .auth-mark.pilot-logo {
+  background: #a4124c url("/ski-pilot-mark.png") center / cover;
+  border-radius: 24%;
+}
+
+.pilot-app {
+  --accent: #a4124c;
+  --accent-dark: #850d3c;
+  background: radial-gradient(ellipse at 2% -15%, #dbeaf7, transparent 40rem),
+    radial-gradient(ellipse at 95% 75%, #f6e6ed, transparent 31rem), #f3f7fa;
+  font-family: -apple-system, BlinkMacSystemFont, var(--font-geist-sans), sans-serif;
+}
+.pilot-header {
+  position: sticky;
+  top: 0;
+  z-index: 20;
+  background: rgb(255 255 255 / 86%);
+  border-color: rgb(255 255 255 / 70%);
+}
+.pilot-home-heading h1 { font-size: clamp(28px, 7vw, 45px); letter-spacing: -.055em; }
+.pilot-app .panel {
+  background: rgb(255 255 255 / 87%);
+  border: 1px solid #fff;
+  border-radius: 24px;
+  box-shadow: 0 12px 35px #282b6a0c, 0 1px 4px #282b6a0a;
+}
+.pilot-nav {
+  border: 1px solid rgb(255 255 255 / 95%);
+  border-radius: 999px;
+  background: rgb(255 255 255 / 91%);
+  box-shadow: inset 0 1px 0 #fff, 0 12px 29px #23214424, 0 1px 6px #23214419;
+}
+.pilot-nav button {
+  align-content: center;
+  min-width: 0;
+  border-radius: 999px;
+  line-height: 1.12;
+  padding-inline: 3px;
+}
+.pilot-nav button[aria-current="page"] {
+  color: #9a043e;
+  background: linear-gradient(#fff8fa, #ffdce8);
+  box-shadow: inset 0 1px 1px #fff;
+}
+.pilot-nav button[aria-current="page"] .pilot-nav-icon { background: transparent; }
+.pilot-week button.selected { background: #ae1148; border-color: #ae1148; }
+.pilot-lesson-card { border-radius: 17px; }
+.pilot-lesson-actions { display: flex; gap: 7px; flex-wrap: wrap; margin-bottom: 12px; }
+.pilot-attendance-row > span, .pilot-attendance-row .button { min-width: 0; }
+.pilot-attendance-row .button { white-space: normal; }
+.pilot-attendance-compact { display: none; }
+.pilot-lesson-detail p > svg { flex-shrink: 0; }
+.pilot-account .avatar { color: #74223f; background: #f5e2e9; }
+.pilot-profile-info dd { overflow-wrap: anywhere; }
+@supports (backdrop-filter: blur(16px)) {
+  .pilot-header { background: rgb(255 255 255 / 67%); backdrop-filter: blur(18px) saturate(145%); }
+  .pilot-nav { background: rgb(255 255 255 / 69%); backdrop-filter: blur(25px) saturate(170%); }
+}
+@media (max-width: 760px) {
+  .pilot-wrap { width: calc(100% - 24px); }
+  .pilot-top { min-height: calc(54px + env(safe-area-inset-top, 0px)); }
+  .pilot-header .pilot-brand strong { font-size: 17px; }
+  .pilot-header .pilot-brand small { font-size: 10px; }
+  .pilot-brand > .ski-app-logo { flex-basis: 34px; height: 34px; }
+  .pilot-page-heading { margin-bottom: 11px; }
+  .pilot-home-heading h1 { font-size: clamp(25px, 7vw, 36px); }
+  .pilot-home-heading time { margin-top: 3px; font-size: 12px; }
+  .pilot-app .panel { border-radius: 19px; }
+  .pilot-app .panel-header { padding: 10px 12px 8px; gap: 6px; }
+  .pilot-week { padding-bottom: 8px; }
+  .pilot-week button { min-height: 44px; }
+  .pilot-home-agenda { padding-top: 4px; }
+  .pilot-lessons { padding-bottom: 7px; }
+  .pilot-lesson { padding-block: 3px; }
+  .pilot-lesson-button { min-height: 45px; }
+  .pilot-lesson-card { border-radius: 12px; }
+  .pilot-metrics {
+    gap: 0;
+    margin: 9px 0 11px;
+    border: 1px solid #fff;
+    border-radius: 15px;
+    background: rgb(255 255 255 / 77%);
+    box-shadow: 0 5px 18px #203c5410;
+  }
+  .pilot-metrics > .panel {
+    flex-direction: row;
+    align-items: center;
+    padding: 7px;
+    background: transparent;
+    border: none;
+    box-shadow: none;
+    border-radius: 0;
+    min-width: 0;
+  }
+  .pilot-metrics > .panel + .panel { border-left: 1px solid #dfe9f1; }
+  .pilot-metrics small { font-size: 10px; line-height: 1.15; overflow-wrap: anywhere; }
+  .pilot-metrics strong { font-size: 17px; }
+  .pilot-roster .button, .pilot-lesson-actions .button { min-height: 44px; }
+  .pilot-attendance-row select { display: block; width: min(100%, 135px); min-height: 36px; margin-top: 3px; }
+  .pilot-nav button { font-size: 10.5px; }
+  .pilot-nav {
+    width: min(420px, calc(100% - 22px));
+    bottom: max(9px, env(safe-area-inset-bottom, 0px));
+    left: 50%;
+    translate: -50% 0;
+    padding: 5px;
+  }
+  .pilot-main { padding-bottom: calc(98px + env(safe-area-inset-bottom, 0px)); }
+  .pilot-nav button { min-height: 52px; }
+  .pilot-app .panel-header { align-items: center; }
+  .pilot-app .pilot-open-timetable {
+    flex-shrink: 0;
+    height: 44px;
+    width: 44px;
+    padding: 0;
+    border-radius: 50%;
+  }
+  .pilot-open-timetable span { display: none; }
+  .pilot-attendance-label { display: none; }
+  .pilot-attendance-compact { display: block; }
+  .pilot-main .pilot-schedule .heading-actions .icon-button { min-height: 44px; width: 44px; }
+}
+@media (max-width: 350px) {
+  .pilot-metrics .tile-icon { display: none; }
+  .pilot-lesson-button .badge { padding-inline: 4px; max-width: 73px; overflow-wrap: anywhere; white-space: normal; }
+  .pilot-nav button { font-size: 10px; }
+}
+@media (prefers-reduced-transparency: reduce) {
+  .pilot-nav, .pilot-header { background: #fff; backdrop-filter: none; }
+}

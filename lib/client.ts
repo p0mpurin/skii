@@ -31,7 +31,10 @@ export async function schoolRequest<T>(
   return data;
 }
 export const fetchAdmin = () => schoolRequest<DashboardData>();
-export const fetchPublic = () => schoolRequest<PublicSchool>("?view=public");
+export const fetchPublic = (partner = "") =>
+  schoolRequest<PublicSchool>(
+    "?view=public" + (partner ? "&partner=" + encodeURIComponent(partner) : ""),
+  );
 export const submitAdmin = (action: Mutation, key?: string) =>
   schoolRequest<Result>("", {
     method: "POST",

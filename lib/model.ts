@@ -51,11 +51,7 @@ export const statuses = [
 ] as const;
 export type Status = (typeof statuses)[number];
 export type PaymentStatus =
-  | "Unpaid"
-  | "Deposit paid"
-  | "Fully paid"
-  | "Refunded"
-  | "Partially refunded";
+  "Unpaid" | "Deposit paid" | "Fully paid" | "Refunded" | "Partially refunded";
 export const qualifications = [
   "Level 1",
   "Level 2",
@@ -81,12 +77,15 @@ export type Instructor = Name & {
   levels: Level[];
   locations: string[];
   specializations: string;
+  preferredLessonIds?: string[];
+  hourlyRate?: number;
   shifts: Shift[];
   blocks: Block[];
 };
 export type Person = Name & {
   id?: string;
   sex?: Sex;
+  skillCode?: string;
   age: number;
   level: Level;
   language: Language;
@@ -98,10 +97,16 @@ export type Customer = Name & {
   phone: string;
   language: Language;
   family: Person[];
+  skillCode?: string;
   notes: string;
 };
 export type Location = { id: string; name: string; meetingPoint: string };
-export type Product = {
+export type ChannelRates = {
+  onlineRate?: number;
+  partnerRate?: number;
+  promotion?: { start: string; end: string; percent: number };
+};
+export type Product = ChannelRates & {
   id: string;
   name: string;
   discipline: Discipline;
@@ -109,6 +114,7 @@ export type Product = {
   minAge?: number;
   maxAge?: number;
   durations: number[];
+  packageDays?: number;
   base: number;
   additional: number;
   earliest: number;
@@ -122,7 +128,7 @@ export type Session = {
   start: number;
   duration: number;
 };
-export type Course = {
+export type Course = ChannelRates & {
   id: string;
   name: string;
   discipline: Discipline;
@@ -145,7 +151,11 @@ export type Reservation = {
   voucher: string;
   customerId: string;
   contact?: Pick<Customer, "name" | "email" | "phone" | "language">;
+  smsOptIn?: boolean;
+  salesPartner?: { id: string; commissionPercent: number };
+  prepaid?: { id: string; cents: number; units: number; releasedAt?: string };
   productId: string | null;
+  packageDays?: number;
   courseId: string | null;
   discipline: Discipline;
   date: string;
@@ -154,6 +164,7 @@ export type Reservation = {
   locationId: string;
   participants: Person[];
   absences?: { sessionId: string; participantId: string }[];
+  checkIns?: { sessionId: string; date: string; start: number; at: string }[];
   source: Source;
   status: Status;
   instructorId: string | null;
@@ -169,14 +180,11 @@ export type Payment = {
   cents: number;
   kind: "Deposit" | "Payment" | "Refund";
   method:
-    | "Simulated card"
-    | "Card"
-    | "Cash"
-    | "Bank transfer"
-    | "Stripe Connect";
+    "Simulated card" | "Card" | "Cash" | "Bank transfer" | "Stripe Connect";
   allocation?: Allocation;
   at: string;
   businessDate: string;
+  fiscalReference?: string;
 };
 export type Activity = {
   id: string;
@@ -199,12 +207,16 @@ export type Settings = {
   onlineFeeCents?: number;
   legalName?: string;
   taxId?: string;
+  fiscalAddress?: import("./office-model").FiscalAddress;
   weekendMarkup: number;
   cancellation: string;
   confirmation: "Confirm automatically" | "Review online bookings";
   storefrontTitle: string;
   storefrontCopy: string;
   publicEnabled: boolean;
+  autoAssign?: boolean;
+  requireTaxCode?: boolean;
+  skillCodes?: string[];
   demoDate: string;
   roles: { name: string; role: "Owner" | "Scheduler" | "Finance" }[];
 };
@@ -242,12 +254,15 @@ export type BookingInput = {
   preferredInstructorId?: string | null;
   requiredLanguage?: Language | null;
   notes?: string;
+  smsOptIn?: boolean;
+  partnerId?: string;
+  prepaidCode?: string;
   checkout?: "Full";
   deskPaymentMethod?: "Card" | "Cash" | "Bank transfer";
   simulateFailure?: boolean;
 };
 export type PublicSchool = {
-  settings: Omit<Settings, "roles">;
+  settings: Omit<Settings, "roles" | "legalName" | "taxId" | "fiscalAddress">;
   products: Product[];
   courses: (Course & { seats: number })[];
   instructors: Pick<
@@ -306,6 +321,14 @@ export type Mutation =
   | { type: "course"; course: Course }
   | { type: "product"; product: Product }
   | { type: "settings"; settings: Settings }
+  | { type: "fiscal-reference"; paymentId: string; reference: string }
+  | { type: "issue-credit"; credit: import("./office-model").PrepaidCredit }
+  | { type: "partner"; partner: import("./office-model").SalesPartner }
+  | { type: "check-in"; code: string; date: string }
+  | {
+      type: "instructor-payment";
+      payment: import("./office-model").InstructorPayment;
+    }
   | { type: "invoice"; invoice: import("./office-model").FiscalInvoice }
   | { type: "request-info"; id: string; fields: ("phone" | "participants")[] }
   | { type: "reset" };
@@ -316,6 +339,17 @@ export function participantId(
 ) {
   return r.participants[index]?.id ?? r.id + ":" + index;
 }
+export function privateSessions(
+  r: Pick<Reservation, "id" | "date" | "start" | "duration" | "packageDays">,
+): Session[] {
+  return Array.from({ length: r.packageDays ?? 1 }, (_, index) => ({
+    id: index ? r.id + ":day:" + (index + 1) : r.id,
+    date: index ? shiftDate(r.date, index) : r.date,
+    start: r.start,
+    duration: r.duration,
+  }));
+}
+
 export function shiftDate(day: string, offset: number) {
   const value = new Date(day + "T12:00:00Z");
   value.setUTCDate(value.getUTCDate() + offset);
@@ -380,7 +414,8 @@ export function paymentInfo(state: Snapshot, r: Reservation) {
     (sum, p) => sum + (p.allocation?.fee ?? 0),
     0,
   );
-  const paid = Math.max(0, grossPaid - onlineFee);
+  const prepaid = r.prepaid && !r.prepaid.releasedAt ? r.prepaid.cents : 0;
+  const paid = Math.max(0, grossPaid - onlineFee + prepaid);
   const refund = entries.some((p) => p.kind === "Refund");
   const status: PaymentStatus =
     paid >= r.total
@@ -395,6 +430,7 @@ export function paymentInfo(state: Snapshot, r: Reservation) {
   return {
     paid,
     grossPaid,
+    prepaid,
     onlineFee,
     due: Math.max(0, r.total - paid),
     status,

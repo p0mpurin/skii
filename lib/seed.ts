@@ -141,6 +141,8 @@ export function seed(demo = true): Snapshot {
       i < 17
         ? ["seceda", "mont-seuc", ...(i % 2 === 0 ? ["danter"] : [])]
         : ["mont-seuc", "danter"],
+    hourlyRate: [4500, 4800, 4500, 5000][i % 4],
+    preferredLessonIds: i % 6 === 4 ? ["snowboard-private"] : ["ski-private"],
     specializations: [
       "Carving and family lessons",
       "Children and confidence building",
@@ -148,7 +150,13 @@ export function seed(demo = true): Snapshot {
       "All-mountain coaching",
       "Snowboard fundamentals",
     ][i % 5],
-    shifts: standardShifts(),
+    shifts: standardShifts().map((shift) =>
+      i === 4
+        ? { ...shift, end: 720, breaks: [] }
+        : i === 8
+          ? { ...shift, start: 810, breaks: [] }
+          : shift,
+    ),
     blocks:
       i === 5 || i === 14
         ? [
@@ -168,6 +176,7 @@ export function seed(demo = true): Snapshot {
       id: "c" + i,
       name: first[(i + 7) % 30] + " " + last[(Math.floor(i / 30) + i * 7) % 30],
       email: "guest" + (i + 1) + "@example.com",
+      taxCode: "DEMO" + String(i + 1).padStart(12, "0"),
       phone: "+39 340 770 " + String(1000 + i),
       language: languages[i % 3],
       family:
@@ -300,6 +309,8 @@ export function seed(demo = true): Snapshot {
       languages: [...languages],
       deposit: 30,
       onlineFeeCents: DEFAULT_ONLINE_FEE,
+      skillCodes: demo ? ["ISO 1", "ISO 2", "ISO 3", "ISO 4"] : [],
+      legalName: demo ? "Scuola Sci Seceda Demo" : undefined,
       weekendMarkup: 0,
       cancellation:
         "Cancel up to 48 hours before your lesson for a full refund.",
@@ -401,6 +412,7 @@ export function seed(demo = true): Snapshot {
     };
     const r: Reservation = {
       ...base,
+      smsOptIn: offset === 0 && i % 4 === 0,
       total:
         course?.price ?? price(product, base.duration, 1, day, data.settings),
     };

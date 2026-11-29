@@ -1,4 +1,7 @@
 "use client";
+import { SalesPartners } from "./sales-partners";
+import { SmsBroadcast } from "./sms-broadcast";
+import { CustomerImport } from "./customer-import";
 import { LanguagePicker, useUi } from "@/components/app-language";
 import { useState, type FormEvent } from "react";
 import {
@@ -301,6 +304,7 @@ export function Settings({
   const [roles, setRoles] = useState(s.roles);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
+  const [importOpen, setImportOpen] = useState(false);
   async function save(e: FormEvent<HTMLFormElement>) {
     e.preventDefault();
     const data = new FormData(e.currentTarget);
@@ -322,12 +326,34 @@ export function Settings({
           onlineFeeCents: Math.round(Number(read("onlineFee")) * 100),
           legalName: read("legalName"),
           taxId: read("taxId"),
+          fiscalAddress:
+            read("fiscalStreet") ||
+            read("fiscalZip") ||
+            read("fiscalCity") ||
+            read("fiscalProvince")
+              ? {
+                  street: read("fiscalStreet"),
+                  zip: read("fiscalZip"),
+                  city: read("fiscalCity"),
+                  province: read("fiscalProvince"),
+                }
+              : undefined,
           weekendMarkup: Number(read("weekend")),
           cancellation: read("cancellation"),
           confirmation: read("confirmation") as SettingsData["confirmation"],
           storefrontTitle: read("title"),
           storefrontCopy: read("copy"),
           publicEnabled: !!data.get("publicEnabled"),
+          autoAssign: !!data.get("autoAssign"),
+          requireTaxCode: !!data.get("requireTaxCode"),
+          skillCodes: [
+            ...new Set(
+              read("skillCodes")
+                .split(",")
+                .map((code) => code.trim())
+                .filter(Boolean),
+            ),
+          ],
           demoDate: school.demo ? read("demoDate") : s.demoDate,
           locations,
           roles,
@@ -351,9 +377,23 @@ export function Settings({
           </p>
         </div>
       </header>
+      <SmsBroadcast school={school} />
+      <SalesPartners school={school} mutate={mutate} />
+      {importOpen && (
+        <CustomerImport demo={school.demo} close={() => setImportOpen(false)} />
+      )}
       <form className="settings-grid" onSubmit={save}>
         <section className="panel settings-panel">
-          <h2>{tr("School identity")}</h2>
+          <div className="inline-heading">
+            <h2>{tr("School identity")}</h2>
+            <Button
+              variant="outline"
+              size="small"
+              onClick={() => setImportOpen(true)}
+            >
+              {tr("Import customer CSV")}
+            </Button>
+          </div>
           <div className="form-grid">
             <Field label={tr("School name")}>
               <input name="name" required defaultValue={s.name} />
@@ -363,6 +403,34 @@ export function Settings({
             </Field>
             <Field label={tr("Tax / VAT ID")}>
               <input name="taxId" defaultValue={s.taxId} />
+            </Field>
+            <Field label={tr("Fiscal street address")}>
+              <input
+                name="fiscalStreet"
+                maxLength={60}
+                defaultValue={s.fiscalAddress?.street}
+              />
+            </Field>
+            <Field label={tr("Postal code")}>
+              <input
+                name="fiscalZip"
+                pattern="[0-9]{5}"
+                defaultValue={s.fiscalAddress?.zip}
+              />
+            </Field>
+            <Field label={tr("Municipality")}>
+              <input
+                name="fiscalCity"
+                maxLength={60}
+                defaultValue={s.fiscalAddress?.city}
+              />
+            </Field>
+            <Field label={tr("Province (two letters)")}>
+              <input
+                name="fiscalProvince"
+                pattern="[A-Za-z]{2}"
+                defaultValue={s.fiscalAddress?.province}
+              />
             </Field>
             <Field label={tr("Logo URL (HTTPS)")}>
               <input name="logo" type="url" defaultValue={s.logoUrl} />
@@ -435,6 +503,29 @@ export function Settings({
                   labelOption,
                 )}
               </select>
+            </Field>
+            <label className="check">
+              <input
+                type="checkbox"
+                name="autoAssign"
+                defaultChecked={s.autoAssign}
+              />
+              {tr("Auto-assign new bookings")}
+            </label>
+            <label className="check">
+              <input
+                type="checkbox"
+                name="requireTaxCode"
+                defaultChecked={s.requireTaxCode}
+              />
+              {tr("Require codice fiscale at booking")}
+            </label>
+            <Field label={tr("Instructor skill codes (comma separated)")} wide>
+              <input
+                name="skillCodes"
+                defaultValue={s.skillCodes?.join(", ")}
+                placeholder="ISO 1, ISO 2, ISO 3"
+              />
             </Field>
             <Field label={tr("Cancellation policy")} wide>
               <textarea

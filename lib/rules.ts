@@ -7,7 +7,10 @@ import {
   romeDate,
   paymentInfo,
   bookingContact,
+  privateSessions,
   type BookingInput,
+  type ChannelRates,
+  type Source,
   type Course,
   type Instructor,
   type Product,
@@ -38,20 +41,55 @@ export const windowOf = (slot: {
   start: number;
   duration: number;
 }): Window => ({ start: slot.start, end: slot.start + slot.duration });
+export function channelRate(
+  lesson: ChannelRates,
+  deskRate: number,
+  source: Source,
+  date: string,
+) {
+  const rate =
+    source === "Online storefront"
+      ? (lesson.onlineRate ?? deskRate)
+      : source === "Hotel / agency"
+        ? (lesson.partnerRate ?? deskRate)
+        : deskRate;
+  const promotion = lesson.promotion;
+  return source === "Online storefront" &&
+    promotion &&
+    promotion.start <= date &&
+    date <= promotion.end
+    ? Math.max(1, Math.round((rate * (100 - promotion.percent)) / 100))
+    : rate;
+}
 export function price(
   product: Product,
   duration: number,
   people: number,
   date: string,
   settings: Pick<Settings, "weekendMarkup">,
+  source: Source = "Walk-in",
 ) {
-  const factor = [0, 6].includes(weekday(date))
-    ? 100 + settings.weekendMarkup
-    : 100;
-  return Math.round(
-    ((product.base + product.additional * (people - 1)) * duration * factor) /
-      6000,
-  );
+  return privateSessions({
+    id: "quote",
+    date,
+    start: 0,
+    duration,
+    packageDays: product.packageDays,
+  }).reduce((total, session) => {
+    const factor = [0, 6].includes(weekday(session.date))
+      ? 100 + settings.weekendMarkup
+      : 100;
+    return (
+      total +
+      Math.round(
+        ((channelRate(product, product.base, source, session.date) +
+          product.additional * (people - 1)) *
+          duration *
+          factor) /
+          6000,
+      )
+    );
+  }, 0);
 }
 export function groupSeats(s: Snapshot, c: Course) {
   return Math.max(
@@ -91,6 +129,7 @@ type Lesson = Pick<
   | "productId"
   | "participants"
   | "requiredLanguage"
+  | "packageDays"
 > & { qualification?: string };
 export function assignments(
   s: Snapshot,
@@ -99,14 +138,20 @@ export function assignments(
   ignoreId?: string,
 ) {
   return [
-    ...s.reservations.filter(
-      (r) =>
-        r.instructorId === instructorId &&
-        !r.courseId &&
-        r.date === date &&
-        active(r) &&
-        r.id !== ignoreId,
-    ),
+    ...s.reservations
+      .filter(
+        (r) =>
+          r.instructorId === instructorId &&
+          !r.courseId &&
+          r.date <= date &&
+          active(r) &&
+          r.id !== ignoreId,
+      )
+      .flatMap((r) =>
+        privateSessions(r)
+          .filter((slot) => slot.date === date)
+          .map((slot) => ({ ...slot, id: r.id })),
+      ),
     ...s.courses
       .filter(
         (c) =>
@@ -119,7 +164,16 @@ export function assignments(
       ),
   ];
 }
-export function conflict(s: Snapshot, i: Instructor, l: Lesson) {
+export function conflict(s: Snapshot, i: Instructor, l: Lesson): string | null {
+  if ((l.packageDays ?? 1) > 1) {
+    return (
+      privateSessions(l)
+        .map((slot) =>
+          conflict(s, i, { ...l, date: slot.date, packageDays: 1 }),
+        )
+        .find(Boolean) ?? null
+    );
+  }
   const w = windowOf(l);
   if (!i.active) return "This instructor is deactivated.";
   if (!i.disciplines.includes(l.discipline))
@@ -185,6 +239,11 @@ export function recommendations(s: Snapshot, r: Reservation) {
         return [];
       let score = 0;
       const reasons: string[] = [];
+      const lessonId = r.courseId ?? r.productId;
+      if (lessonId && i.preferredLessonIds?.includes(lessonId)) {
+        score += 36;
+        reasons.push("Preferred for this lesson");
+      }
       if (i.id === r.preferredInstructorId) {
         score += 45;
         reasons.push("Requested instructor");
@@ -289,6 +348,17 @@ export function fromBooking(
     "Enter at least one participant.",
   );
   const online = input.source === "Online storefront";
+  const partner =
+    input.partnerId &&
+    s.office.partners?.find(
+      (item) => item.active && item.id === input.partnerId,
+    );
+  requireRule(
+    !input.partnerId ||
+      (partner && (online || input.source === "Hotel / agency")),
+    "This booking partner is unavailable.",
+  );
+  const rateSource = partner ? "Hotel / agency" : input.source;
   requireRule(!online || s.settings.publicEnabled, "Online booking is closed.");
   const date = c?.sessions[0].date ?? input.date;
   requireRule(
@@ -330,9 +400,13 @@ export function fromBooking(
     discipline: c?.discipline ?? p!.discipline,
     courseId: c?.id ?? null,
     productId: p?.id ?? null,
+    packageDays: p?.packageDays,
     locationId,
     participants: input.participants,
     source: input.source,
+    salesPartner: partner
+      ? { id: partner.id, commissionPercent: partner.commissionPercent }
+      : undefined,
     status:
       online && s.settings.confirmation === "Review online bookings"
         ? "Pending"
@@ -341,8 +415,15 @@ export function fromBooking(
     preferredInstructorId: input.preferredInstructorId ?? null,
     requiredLanguage: input.requiredLanguage ?? null,
     total: c
-      ? c.price * input.participants.length
-      : price(p!, input.duration, input.participants.length, date, s.settings),
+      ? channelRate(c, c.price, rateSource, date) * input.participants.length
+      : price(
+          p!,
+          input.duration,
+          input.participants.length,
+          date,
+          s.settings,
+          rateSource,
+        ),
     notes: input.notes ?? "",
     createdAt,
   };
@@ -357,68 +438,97 @@ export function fromBooking(
         candidates.includes(i.id),
         "Assigning this instructor would overbook an existing request.",
       );
-    } else
+    } else {
       requireRule(
         candidates.length > 0,
         "This time is sold out. Choose another time or location.",
       );
+      if (s.settings.autoAssign) r.instructorId = candidates[0];
+    }
   }
   return r;
 }
 
 // Unassigned requests still claim capacity. Test whether they can fit beside the proposed booking.
 export function privateCandidates(s: Snapshot, r: Reservation): string[] {
-  const candidates = recommendations(s, r).map((x) => x.instructor.id);
-  const affected = s.reservations.filter(
-    (x) =>
-      x.id !== r.id &&
-      !x.courseId &&
-      !x.instructorId &&
-      active(x) &&
-      x.date === r.date,
+  return preservePrivateCapacity(
+    s,
+    privateSessions(r),
+    recommendations(s, r).map((x) => x.instructor.id),
+    r.id,
   );
-  if (!affected.length) return candidates;
-  const jobs = affected
-    .map((booking) => ({
-      booking,
-      options: recommendations(s, booking).map((x) => x.instructor.id),
+}
+
+export function preservePrivateCapacity(
+  s: Snapshot,
+  slots: Session[],
+  candidates: string[],
+  ignoreId?: string,
+) {
+  if (!candidates.length) return [];
+  const overlapsSession = (a: Session, b: Session) =>
+    a.date === b.date && overlaps(windowOf(a), windowOf(b));
+  const windows = [...slots];
+  const affected = s.reservations.filter(
+    (x) => x.id !== ignoreId && !x.courseId && !x.instructorId && active(x),
+  );
+  const connected = new Map<
+    string,
+    { booking: Reservation; sessions: Session[] }
+  >();
+  const possible = affected.map((booking) => ({
+    booking,
+    sessions: privateSessions(booking),
+  }));
+  for (let length = -1; length !== windows.length;) {
+    length = windows.length;
+    for (const job of possible) {
+      if (
+        connected.has(job.booking.id) ||
+        !job.sessions.some((slot) =>
+          windows.some((other) => overlapsSession(other, slot)),
+        )
+      )
+        continue;
+      connected.set(job.booking.id, job);
+      windows.push(...job.sessions);
+    }
+  }
+  const queue = [...connected.values()]
+    .map((job) => ({
+      ...job,
+      options: recommendations(s, job.booking).map(
+        (item) => item.instructor.id,
+      ),
     }))
-    .filter((x) => x.options.length);
-  const priority = (a: (typeof jobs)[number], b: (typeof jobs)[number]) =>
-    a.options.length - b.options.length || a.booking.start - b.booking.start;
+    .filter((job) => job.options.length)
+    .sort(
+      (a, b) =>
+        a.options.length - b.options.length ||
+        a.booking.start - b.booking.start,
+    );
   let steps = 0;
-  function fits(queue: typeof jobs, placed: Map<string, Window[]>): boolean {
-    if (!queue.length) return true;
+  function fits(index: number, placed: Map<string, Session[]>): boolean {
+    if (index === queue.length) return true;
     if (++steps > 4000) return false;
-    const [job, ...rest] = queue;
-    const window = windowOf(job.booking);
+    const job = queue[index];
     for (const id of job.options) {
       const periods = placed.get(id) ?? [];
-      if (periods.some((period) => overlaps(period, window))) continue;
-      placed.set(id, [...periods, window]);
-      if (fits(rest, placed)) return true;
+      if (
+        periods.some((period) =>
+          job.sessions.some((slot) => overlapsSession(period, slot)),
+        )
+      )
+        continue;
+      placed.set(id, [...periods, ...job.sessions]);
+      if (fits(index + 1, placed)) return true;
       placed.set(id, periods);
     }
     return false;
   }
-  // Start with requests connected to this time window, so an unrelated historical conflict cannot block a sale.
-  const connected = new Set<string>();
-  const windows = [windowOf(r)];
-  for (let length = -1; length !== windows.length; ) {
-    length = windows.length;
-    for (const { booking } of jobs)
-      if (
-        !connected.has(booking.id) &&
-        windows.some((w) => overlaps(w, windowOf(booking)))
-      ) {
-        connected.add(booking.id);
-        windows.push(windowOf(booking));
-      }
-  }
-  const queue = jobs.filter((j) => connected.has(j.booking.id)).sort(priority);
   return candidates.filter((id) => {
     steps = 0;
-    return fits(queue, new Map([[id, [windowOf(r)]]]));
+    return fits(0, new Map([[id, slots]]));
   });
 }
 export function schedulingUpdate(
@@ -459,6 +569,7 @@ export function availability(
     locationId,
     preferredInstructorId,
     quantity,
+    rateSource = "Online storefront",
   }: {
     productId: string;
     date: string;
@@ -466,6 +577,7 @@ export function availability(
     locationId: string;
     preferredInstructorId?: string;
     quantity: number;
+    rateSource?: Source;
   },
 ) {
   const p = s.products.find((p) => p.id === productId);
@@ -494,6 +606,7 @@ export function availability(
       discipline: p.discipline,
       courseId: null,
       productId: p.id,
+      packageDays: p.packageDays,
       locationId,
       participants: [],
       source: "Online storefront",
@@ -509,7 +622,7 @@ export function availability(
     if (options.length)
       times.push({
         start: time,
-        price: price(p, duration, quantity, date, s.settings),
+        price: price(p, duration, quantity, date, s.settings, rateSource),
         preferredAvailable:
           !!preferredInstructorId && options.includes(preferredInstructorId),
       });
@@ -529,11 +642,11 @@ export function voucher(s: Snapshot, r: Reservation): Voucher {
     paymentStatus: payment.status,
     paid: payment.paid,
     onlineFee: payment.onlineFee,
-    grossPaid: payment.grossPaid,
+    grossPaid: payment.grossPaid + payment.prepaid,
     receiptAvailable: payment.entries.length > 0,
-    sessions: s.courses.find((c) => c.id === r.courseId)?.sessions ?? [
-      { id: r.id, date: r.date, start: r.start, duration: r.duration },
-    ],
+    sessions:
+      s.courses.find((c) => c.id === r.courseId)?.sessions ??
+      privateSessions(r),
   };
 }
 
@@ -544,6 +657,10 @@ export function customerVoucher(s: Snapshot, r: Reservation): Voucher {
       ...r,
       notes: "",
       absences: undefined,
+      checkIns: undefined,
+      smsOptIn: undefined,
+      salesPartner: undefined,
+      prepaid: undefined,
       participants: r.participants.map(
         ({ name, firstName, lastName, age, sex, level, language }) => ({
           name,

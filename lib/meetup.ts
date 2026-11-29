@@ -1,4 +1,10 @@
-import { active, allocation, type Reservation, type Snapshot } from "./model";
+import {
+  active,
+  allocation,
+  privateSessions,
+  type Reservation,
+  type Snapshot,
+} from "./model";
 import {
   MEETUP_EXPIRY_MS,
   isAwaitingCheckout,
@@ -68,7 +74,8 @@ export function findMeetup(
 
 function windowFor(s: Snapshot, r: Reservation, now: number) {
   if (s.demo) return { available: true, opensAt: null };
-  const sessions = s.courses.find((c) => c.id === r.courseId)?.sessions ?? [r];
+  const sessions =
+    s.courses.find((c) => c.id === r.courseId)?.sessions ?? privateSessions(r);
   const sessionsWithTimes = sessions
     .map((session) => {
       const start = lessonUTC(session.date, session.start);

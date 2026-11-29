@@ -1,4 +1,5 @@
 "use client";
+import Image from "next/image";
 import { useUi } from "@/components/app-language";
 import { useState, type FormEvent } from "react";
 import {
@@ -47,6 +48,7 @@ import {
 } from "@/lib/model";
 import {
   groupSeats,
+  channelRate,
   price,
   recommendations,
   schedulingWarning,
@@ -148,9 +150,11 @@ export function NameFields({
 export function TaxCodeField({
   value,
   onChange,
+  required,
 }: {
   value?: string;
   onChange?: (value: string) => void;
+  required?: boolean;
 }) {
   const { tr } = useUi();
   return (
@@ -161,7 +165,8 @@ export function TaxCodeField({
         autoCapitalize="characters"
         spellCheck={false}
         pattern="[A-Za-z0-9]{16}|[0-9]{11}"
-        placeholder={tr("Optional")}
+        placeholder={required ? undefined : tr("Optional")}
+        required={required}
         {...(onChange
           ? {
               value: value ?? "",
@@ -286,9 +291,11 @@ export function BookingForm({
   });
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
+  const [source, setSource] = useState<Source>("Telephone");
+  const [useCredit, setUseCredit] = useState(false);
   const total = c
-    ? c.price * people.length
-    : price(p, duration, people.length, date, school.settings);
+    ? channelRate(c, c.price, source, c.sessions[0].date) * people.length
+    : price(p, duration, people.length, date, school.settings, source);
   const matches = query.trim()
     ? school.customers
         .filter((x) =>
@@ -317,9 +324,12 @@ export function BookingForm({
           participants: people,
           customer: contact,
           source: read("source") as Source,
-          deskPaymentMethod: read(
-            "deskPayment",
-          ) as BookingInput["deskPaymentMethod"],
+          partnerId: read("partner") || undefined,
+          smsOptIn: !!data.get("smsOptIn"),
+          prepaidCode: useCredit ? read("prepaidCode") : undefined,
+          deskPaymentMethod: useCredit
+            ? undefined
+            : (read("deskPayment") as BookingInput["deskPaymentMethod"]),
           instructorId: c ? null : read("instructor") || null,
           requiredLanguage: (read("requiredLanguage") ||
             null) as Language | null,
@@ -461,13 +471,35 @@ export function BookingForm({
               </Field>
             </>
           )}
+          <label className="check">
+            <input type="checkbox" name="smsOptIn" />
+            {tr("Customer agreed to receive booking SMS")}
+          </label>
           <Field label={tr("Booking source")} wide>
-            <select name="source" defaultValue="Telephone">
+            <select
+              name="source"
+              value={source}
+              onChange={(e) => setSource(e.target.value as Source)}
+            >
               {sources
                 .filter((x) => x !== "Online storefront")
                 .map(labelOption)}
             </select>
           </Field>
+          {source === "Hotel / agency" && !!school.office.partners?.length && (
+            <Field label={tr("Sales partner")} wide>
+              <select name="partner">
+                <option value="">{tr("Choose a sales partner")}</option>
+                {school.office.partners
+                  .filter((item) => item.active)
+                  .map((item) => (
+                    <option value={item.id} key={item.id}>
+                      {item.name}
+                    </option>
+                  ))}
+              </select>
+            </Field>
+          )}
         </div>
         <h3>{tr("Paying customer")}</h3>
         <div className="lookup">
@@ -534,6 +566,7 @@ export function BookingForm({
             />
             <TaxCodeField
               value={contact.taxCode}
+              required={school.settings.requireTaxCode}
               onChange={(taxCode) => setContact({ ...contact, taxCode })}
             />
             <Field label={tr("Email")}>
@@ -596,12 +629,32 @@ export function BookingForm({
             }
           />
         ))}
-        <Field label={tr("Full payment collected")} wide>
-          <select name="deskPayment" required defaultValue="">
-            <option value="">{tr("Choose how the customer paid")}</option>
-            {["Card", "Cash", "Bank transfer"].map(labelOption)}
-          </select>
-        </Field>
+        <label className="check">
+          <input
+            type="checkbox"
+            checked={useCredit}
+            onChange={(event) => setUseCredit(event.target.checked)}
+          />
+          {tr("Use a prepaid voucher or lesson pass")}
+        </label>
+        {useCredit ? (
+          <Field label={tr("Prepaid code")}>
+            <input
+              name="prepaidCode"
+              maxLength={20}
+              pattern="[A-Fa-f0-9]{20}"
+              autoCapitalize="characters"
+              required
+            />
+          </Field>
+        ) : (
+          <Field label={tr("Full payment collected")} wide>
+            <select name="deskPayment" required defaultValue="">
+              <option value="">{tr("Choose how the customer paid")}</option>
+              {["Card", "Cash", "Bank transfer"].map(labelOption)}
+            </select>
+          </Field>
+        )}
         <Field label={tr("Internal notes")}>
           <textarea name="notes" rows={2} />
         </Field>
@@ -711,6 +764,19 @@ export function VoucherView({
           </div>
         </span>
       </div>
+      {/^(?:SO|PS)-[0-9]{1,10}$/.test(value.id) && (
+        <div className="ticket-barcode">
+          <Image
+            unoptimized
+            loading="eager"
+            src={"/api/ticket?code=" + encodeURIComponent(value.id)}
+            width={190}
+            height={60}
+            alt={tr("Check-in barcode for {code}", { code: value.id })}
+          />
+          <small>{value.id}</small>
+        </div>
+      )}
       <div className="voucher-actions no-print">
         <Button onClick={() => window.print()}>
           <Printer size={16} /> {tr("Print / save PDF")}
@@ -769,7 +835,11 @@ export function ReservationDrawer({
   const [instructor, setInstructor] = useState(allocation(school, r) ?? "");
   const [people, setPeople] = useState(r.participants);
   const c = bookingContact(school, r);
+  const billingCustomer = school.customers.find(
+    (customer) => customer.id === r.customerId,
+  );
   const course = school.courses.find((c) => c.id === r.courseId);
+  const packageDays = r.packageDays ?? 1;
   const issue = schedulingWarning(school, r);
   const pay = paymentInfo(school, r);
   const matching = recommendations(school, {
@@ -818,6 +888,9 @@ export function ReservationDrawer({
           {formatDay(r.date, undefined, language)} · {clock(r.start)}–
           {clock(r.start + r.duration)}
         </span>
+        {packageDays > 1 && (
+          <span>{tr("{count} consecutive days", { count: packageDays })}</span>
+        )}
         <strong>{euro(r.total, language)}</strong>
       </div>
       <nav className="tabs" aria-label={tr("Reservation details")}>
@@ -840,6 +913,9 @@ export function ReservationDrawer({
         <ErrorText error={error} />
         {tab === "Details" && (
           <>
+            {(r.checkIns?.length ?? 0) > 0 && (
+              <p className="notice">{tr("Checked in")}</p>
+            )}
             {issue && (
               <div className="notice warning">
                 <TriangleAlert size={16} />
@@ -871,6 +947,13 @@ export function ReservationDrawer({
               </Field>
               <Field label={tr("Paying customer")}>
                 <input readOnly value={c?.email ?? ""} />
+              </Field>
+              <Field label={tr("Codice fiscale")}>
+                <input
+                  readOnly
+                  value={billingCustomer?.taxCode ?? ""}
+                  placeholder="—"
+                />
               </Field>
             </div>
             <form
@@ -941,7 +1024,12 @@ export function ReservationDrawer({
                             c.published &&
                             c.level === course.level &&
                             c.discipline === course.discipline &&
-                            c.price === course.price,
+                            channelRate(
+                              c,
+                              c.price,
+                              r.salesPartner ? "Hotel / agency" : r.source,
+                              c.sessions[0].date,
+                            ) === Math.trunc(r.total / r.participants.length),
                         )
                         .map((c) => (
                           <option key={c.id} value={c.id}>

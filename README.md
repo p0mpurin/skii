@@ -39,7 +39,7 @@ In live mode, browsers need HTTPS and location permission. The map accepts updat
 
 A configurable fixed online service fee defaults to **€1.50** per checkout. For a €130 lesson the customer pays €131.50, the school receives €130 in its Stripe balance, and the platform receives a €1.50 gross application fee. Stripe processing costs and refunds can affect platform margin. Bank payouts are separate Stripe events. Front-desk transactions carry no platform fee. Seasonal tiers and subscription billing are business options outside the checkout.
 
-Payment receipts and CSV exports support reconciliation. The invoice register stores the official document link, amounts, status and SdI reference supplied by the school. The app records the VAT supplied with each invoice. The app does not issue commercial documents or transmit fiscal invoices to SdI. Refer to [Agenzia delle Entrate’s electronic invoicing services](https://agenziaentrate.gov.it/portale/web/english/electronic-invoicing) for fiscal document handling.
+Payment receipts and CSV exports support reconciliation. The invoice register stores external document links, amounts, status and SdI references. Finance can download single-line domestic FatturaPA drafts with the school's configured identity and the accountant's chosen VAT treatment. Upload verified XML through the fiscal provider. Desk payment rows can store references returned by an existing fiscal register or the Agenzia delle Entrate portal. Direct fiscal-register or terminal operation requires a hardware/provider integration. Refer to [Agenzia delle Entrate’s electronic invoicing services](https://agenziaentrate.gov.it/portale/web/english/electronic-invoicing) for fiscal document handling.
 
 ## Live integrations
 
@@ -73,6 +73,15 @@ Use Stripe-hosted Checkout with destination charges and an application fee. Conf
 
 The app holds capacity before opening Stripe Checkout. Only a verified Stripe session can settle or release a hold. Refunds originate in Stripe, with transfer reversal and application-fee refund selected when required by the agreed refund policy. Finance reflects the charge, reversal and fee updates as received. Validate the complete lifecycle with the school’s test Connect account before enabling live keys.
 
+### Customer, partner and front-desk tools
+
+- **Customer import.** Settings accepts comma-, semicolon- and tab-separated exports with separate first name, surname and email columns. Preview deduplication before saving. Reservation, payment and invoice history require a mapped Skiwork export.
+- **Customer portal.** `/bookings` uses verified email addresses. Set the Supabase email OTP template to include the code and configure its email delivery before inviting customers.
+- **Booking SMS.** In live mode, set `TWILIO_ACCOUNT_SID`, `TWILIO_AUTH_TOKEN` and `TWILIO_MESSAGING_SERVICE_SID`. Use a messaging service with opt-out handling. Owners preview recipients who opted in for the selected booking date and location.
+- **Sales partners.** Settings generates tracked hotel/agency links and a booking button for a WordPress Custom HTML block. Each lesson has desk, online and hotel/agency pricing. The partner register reports commission accrued from net payments.
+- **Check-in and settlements.** Staff can scan a booking voucher with a keyboard-style barcode reader or enter the voucher ID manually. Set the instructor's hourly rate before they confirm delivered lessons. The settlement report records advances and actual payments.
+- **Prepaid credit.** Issue gift balances and lesson passes in Finance after collecting payment at the desk. Each redemption covers the entire lesson amount from the prepaid balance.
+
 ### Email and reconciliation
 
 Schedule an HTTPS GET to `/api/jobs/notifications` every few minutes with `Authorization: Bearer <CRON_SECRET>`. It delivers queued Resend messages, retries failures and reconciles expired Stripe sessions. New confirmations also trigger a delivery attempt after the reservation or payment response. Reminders use Europe/Rome lesson times. The worker's UI is simulated in demo mode. Review failed notifications in Email activity. The reconciliation worker checks Stripe for a matching session before releasing an expired hold whose creation response was lost.
@@ -90,4 +99,4 @@ npm run test:e2e
 npm run build
 ```
 
-Set `PISTE_BROWSER=msedge` to use an installed Microsoft Edge browser. Browser tests use a separate snapshot. The Alpine hero uses the project’s generated photo in `public/seceda.webp`.
+Set `PISTE_BROWSER=msedge` to use an installed Microsoft Edge browser. Browser tests use a separate snapshot. The office overview and storefront use the supplied Val Gardena photographs. The generated app marks are in `public/skioffice-mark.png` and `public/ski-pilot-mark.png`.

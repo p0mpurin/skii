@@ -8,7 +8,6 @@ import {
   CalendarDays,
   LockKeyhole,
   MountainSnow,
-  Waypoints,
 } from "lucide-react";
 import { Button, ErrorText, Field } from "./ui";
 
@@ -76,9 +75,10 @@ export function Login({
           <div className="auth-language">
             <LanguagePicker />
           </div>
-          <div className="auth-mark">
-            {pilot ? <Waypoints size={28} /> : <MountainSnow size={28} />}
-          </div>
+          <div
+            className={"auth-mark " + (pilot ? "pilot-logo" : "office-logo")}
+            aria-hidden="true"
+          />
           <h1>{pilot ? "Ski Pilot" : "SkiOffice"}</h1>
           <p>
             {pilot

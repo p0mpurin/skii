@@ -14,7 +14,10 @@ import {
   type DragEndEvent,
 } from "@dnd-kit/core";
 import {
+  ScanLine,
+  Monitor,
   ChevronLeft,
+  Check,
   ChevronRight,
   CalendarDays,
   GripVertical,
@@ -34,15 +37,26 @@ import {
   languages,
   lessonName,
   qualifications,
+  privateSessions,
   shiftDate,
   weekday,
   type Instructor,
   type Snapshot,
   type Reservation,
 } from "@/lib/model";
-import { schedulingWarning } from "@/lib/rules";
+import { isAwaitingCheckout } from "@/lib/office-model";
+import { recommendations, schedulingWarning } from "@/lib/rules";
 import { errorMessage, type Mutate } from "@/lib/client";
-import { Avatar, Button, Empty, Searchbox, cn } from "./ui";
+import {
+  Avatar,
+  Button,
+  Dialog,
+  Empty,
+  ErrorText,
+  Field,
+  Searchbox,
+  cn,
+} from "./ui";
 import type { Draft } from "./booking";
 type Slot = { instructorId: string; start: number; date: string };
 type Entry = {
@@ -53,8 +67,10 @@ type Entry = {
   duration: number;
   kind: string;
   draggable: boolean;
+  delivered?: boolean;
   warning?: string | null;
   courseId?: string;
+  reservationId?: string;
 };
 function DropCell({
   slot,
@@ -72,6 +88,7 @@ function DropCell({
   const { setNodeRef, isOver } = useDroppable({
     id: `${slot.instructorId}|${slot.date}|${slot.start}`,
     data: slot,
+    disabled: blocked || covered,
   });
   return (
     <button
@@ -133,7 +150,11 @@ function Lesson({
     >
       <button className="lesson-main" onClick={onOpen}>
         <strong>
-          {entry.warning && <TriangleAlert size={11} />} {entry.label}
+          {entry.warning && <TriangleAlert size={11} />}
+          {entry.delivered && (
+            <Check size={13} aria-label={tr("Completed")} />
+          )}{" "}
+          {entry.label}
         </strong>
         <small>
           {clock(entry.start)} · {entry.subtitle}
@@ -232,6 +253,12 @@ export function Planner({
   const [qualification, setQualification] = useState("");
   const [location, setLocation] = useState("");
   const [busy, setBusy] = useState(false);
+  const [checkingIn, setCheckingIn] = useState(false);
+  const scrollPane = useRef<HTMLElement>(null);
+  const customers = useMemo(
+    () => new Map(school.customers.map((c) => [c.id, c.name])),
+    [school.customers],
+  );
   const instructors = school.instructors.filter(
     (i) =>
       i.active &&
@@ -248,7 +275,8 @@ export function Planner({
         !r.instructorId &&
         active(r) &&
         r.status !== "Completed" &&
-        r.date >= school.settings.demoDate,
+        privateSessions(r).at(-1)!.date >= school.settings.demoDate &&
+        !isAwaitingCheckout(school, r.id),
     )
     .sort((a, b) => a.date.localeCompare(b.date) || a.start - b.start);
   const days =
@@ -277,23 +305,33 @@ export function Planner({
     }
     for (const r of school.reservations)
       if (r.instructorId && active(r) && !r.courseId) {
-        const customer =
-          school.customers.find((c) => c.id === r.customerId)?.name ?? r.id;
-        add(r.instructorId + "|" + r.date, {
-          id: r.id,
-          label: customer,
-          subtitle: r.discipline,
-          start: r.start,
-          duration: r.duration,
-          kind:
-            r.status === "Pending"
-              ? "pending"
-              : r.discipline === "Snowboard"
-                ? "snowboard"
-                : "private",
-          draggable: r.status !== "Completed",
-          warning: schedulingWarning(school, r),
-        });
+        const customer = customers.get(r.customerId) ?? r.id;
+        const packageDays = r.packageDays ?? 1;
+        for (const slot of privateSessions(r))
+          add(r.instructorId + "|" + slot.date, {
+            id: slot.id,
+            label: customer,
+            subtitle: r.discipline,
+            start: slot.start,
+            duration: slot.duration,
+            reservationId: r.id,
+            kind:
+              r.status === "Pending"
+                ? "pending"
+                : r.discipline === "Snowboard"
+                  ? "snowboard"
+                  : "private",
+            delivered:
+              r.status === "Completed" ||
+              school.office.deliveries?.some(
+                (item) =>
+                  item.sessionId === slot.id &&
+                  item.date === slot.date &&
+                  item.start === slot.start,
+              ),
+            draggable: r.status !== "Completed" && packageDays === 1,
+            warning: schedulingWarning(school, r),
+          });
       }
     for (const c of school.courses)
       if (c.instructorId && c.published)
@@ -305,6 +343,12 @@ export function Planner({
             start: slot.start,
             duration: slot.duration,
             kind: "group",
+            delivered: school.office.deliveries?.some(
+              (delivery) =>
+                delivery.sessionId === slot.id &&
+                delivery.date === slot.date &&
+                delivery.start === slot.start,
+            ),
             draggable: false,
             courseId: c.id,
             warning: school.reservations
@@ -313,7 +357,7 @@ export function Planner({
               .find(Boolean),
           });
     return result;
-  }, [school]);
+  }, [school, customers]);
   async function run(action: Parameters<Mutate>[0]) {
     setBusy(true);
     try {
@@ -368,7 +412,13 @@ export function Planner({
               start < shift.start ||
               start + 30 > shift.end ||
               [...shift.breaks, ...blocks].some(intersects);
-            const reason = blocks.find(intersects)?.reason;
+            const reason =
+              blocks.find(intersects)?.reason ??
+              (!shift || start < shift.start || start + 30 > shift.end
+                ? "Outside working hours"
+                : blocked
+                  ? "Scheduled break"
+                  : undefined);
             return (
               <div
                 key={start}
@@ -377,10 +427,14 @@ export function Planner({
               >
                 <DropCell
                   slot={{ instructorId: i.id, start, date: d }}
-                  ariaLabel={tr("New reservation at {time} on {date}", {
-                    time: clock(start),
-                    date: dateLabels.get(d) ?? d,
-                  })}
+                  ariaLabel={
+                    reason
+                      ? clock(start) + " · " + tr(reason)
+                      : tr("New reservation at {time} on {date}", {
+                          time: clock(start),
+                          date: dateLabels.get(d) ?? d,
+                        })
+                  }
                   blocked={blocked}
                   covered={covered}
                   onNew={() =>
@@ -403,7 +457,9 @@ export function Planner({
             min={min}
             max={max}
             onOpen={() =>
-              entry.courseId ? onCourse(entry.courseId) : onOpen(entry.id)
+              entry.courseId
+                ? onCourse(entry.courseId)
+                : onOpen(entry.reservationId ?? entry.id)
             }
             onResize={(duration) =>
               change(
@@ -425,11 +481,27 @@ export function Planner({
           <p>{tr("Manage the instructor calendar and assign reservations.")}</p>
         </div>
         <div className="heading-actions">
+          <Button asChild variant="outline">
+            <a href={"/planning-display?date=" + day}>
+              <Monitor size={16} /> {tr("Display")}
+            </a>
+          </Button>
+          <Button variant="outline" onClick={() => setCheckingIn(true)}>
+            <ScanLine size={16} /> {tr("Check in")}
+          </Button>
           <Button onClick={() => onNew({ date: day })}>
             <Plus size={17} /> {tr("New booking")}
           </Button>
         </div>
       </header>
+      {checkingIn && (
+        <TicketCheckIn
+          day={day}
+          mutate={mutate}
+          onOpen={onOpen}
+          onClose={() => setCheckingIn(false)}
+        />
+      )}
       <div className="panel planning-controls">
         <div className="planner-controls">
           <div className="date-controls">
@@ -472,14 +544,21 @@ export function Planner({
             >
               <ChevronRight size={17} />
             </Button>
-            <Button
-              variant="ghost"
-              size="small"
-              onClick={() => setDay(school.settings.demoDate)}
-            >
-              {school.demo ? tr("Demo date") : tr("Today")}
-            </Button>
+            {!school.demo && (
+              <Button
+                variant="ghost"
+                size="small"
+                onClick={() => setDay(school.settings.demoDate)}
+              >
+                {tr("Today")}
+              </Button>
+            )}
           </div>
+          <Searchbox
+            value={search}
+            onChange={setSearch}
+            placeholder={tr("Search instructors…")}
+          />
           <div className="heading-actions">
             <div className="segmented">
               {(["Day", "Week"] as const).map((x) => (
@@ -505,13 +584,6 @@ export function Planner({
               {tr("Queue")}
             </Button>
           </div>
-        </div>
-        <div className="planner-controls search-controls">
-          <Searchbox
-            value={search}
-            onChange={setSearch}
-            placeholder={tr("Search instructors…")}
-          />
           <Button
             size="small"
             variant={filters ? "default" : "outline"}
@@ -526,6 +598,36 @@ export function Planner({
                 ")"
               : ""}
           </Button>
+          {mode === "Week" && (
+            <div className="planner-pan">
+              <Button
+                size="icon"
+                variant="outline"
+                aria-label={tr("Scroll timetable left")}
+                onClick={() =>
+                  scrollPane.current?.scrollBy({
+                    left: -350,
+                    behavior: "smooth",
+                  })
+                }
+              >
+                <ChevronLeft size={16} />
+              </Button>
+              <Button
+                size="icon"
+                variant="outline"
+                aria-label={tr("Scroll timetable right")}
+                onClick={() =>
+                  scrollPane.current?.scrollBy({
+                    left: 350,
+                    behavior: "smooth",
+                  })
+                }
+              >
+                <ChevronRight size={16} />
+              </Button>
+            </div>
+          )}
           <div className="planner-legend">
             <span>
               <i className="private" /> {tr("Private")}
@@ -603,7 +705,23 @@ export function Planner({
           }}
           onDragEnd={drop}
         >
-          <section className="panel planner-scroll">
+          <section
+            ref={scrollPane}
+            className="panel planner-scroll"
+            aria-label={tr("Instructor timetable")}
+            tabIndex={0}
+            onKeyDown={(event) => {
+              if (
+                event.target !== event.currentTarget ||
+                !["ArrowLeft", "ArrowRight"].includes(event.key)
+              )
+                return;
+              event.preventDefault();
+              event.currentTarget.scrollBy({
+                left: event.key === "ArrowLeft" ? -120 : 120,
+              });
+            }}
+          >
             <div
               className={cn("planner-grid", mode === "Week" && "week")}
               style={{
@@ -653,10 +771,23 @@ export function Planner({
                     <Avatar name={i.name} color={i.color} size="small" />
                     <div>
                       <strong>{i.name}</strong>
-                      <small>
-                        {i.disciplines.map((item) => tr(item)).join(" / ")} ·{" "}
-                        {i.languages.map((l) => l.toUpperCase()).join(" ")}
-                      </small>
+                      {mode === "Day" ? (
+                        <small className="plan-shift">
+                          {(() => {
+                            const shift = i.shifts.find(
+                              (item) => item.weekday === weekday(day),
+                            );
+                            return shift
+                              ? clock(shift.start) + "–" + clock(shift.end)
+                              : tr("Off duty");
+                          })()}
+                        </small>
+                      ) : (
+                        <small>
+                          {i.disciplines.map((item) => tr(item)).join(" / ")} ·{" "}
+                          {i.languages.map((l) => l.toUpperCase()).join(" ")}
+                        </small>
+                      )}
                     </div>
                   </div>
                   {days.map((d) => track(i, d))}
@@ -738,6 +869,11 @@ function QueueCard({
           {formatDay(r.date, undefined, uiLocale)} · {clock(r.start)} ·{" "}
           {r.duration} {tr("min")}
         </span>
+        {!recommendations(school, r).length && (
+          <span className="queue-conflict">
+            {tr("No eligible instructor at this time")}
+          </span>
+        )}
       </button>
       <button
         className="queue-grip"
@@ -748,5 +884,91 @@ function QueueCard({
         <GripVertical size={16} />
       </button>
     </div>
+  );
+}
+
+function TicketCheckIn({
+  day,
+  mutate,
+  onOpen,
+  onClose,
+}: {
+  day: string;
+  mutate: Mutate;
+  onOpen: (id: string) => void;
+  onClose: () => void;
+}) {
+  const { tr, language } = useUi();
+  const [code, setCode] = useState("");
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState("");
+  const [result, setResult] = useState<{ id?: string; message: string } | null>(
+    null,
+  );
+  const field = useRef<HTMLInputElement>(null);
+  return (
+    <Dialog
+      title={tr("Ticket check-in")}
+      subtitle={formatDay(day, undefined, language)}
+      onClose={onClose}
+    >
+      <form
+        className="dialog-form"
+        onSubmit={async (event) => {
+          event.preventDefault();
+          setError("");
+          setResult(null);
+          setBusy(true);
+          try {
+            const { id, message } = await mutate({
+              type: "check-in",
+              code,
+              date: day,
+            });
+            setResult({ id, message });
+            setCode("");
+          } catch (error) {
+            setError(errorMessage(error));
+          } finally {
+            setBusy(false);
+            field.current?.focus();
+          }
+        }}
+      >
+        <Field label={tr("Scan a voucher or enter its booking ID")}>
+          <input
+            ref={field}
+            required
+            autoFocus
+            autoComplete="off"
+            placeholder="SO-1042"
+            pattern="([Ss][Oo]|[Pp][Ss])-[0-9]{1,10}"
+            value={code}
+            onChange={(e) => setCode(e.target.value)}
+          />
+        </Field>
+        <ErrorText error={error} />
+        {result && (
+          <div role="status" className="notice">
+            {tr(result.message)} ·{" "}
+            <button
+              type="button"
+              className="text-link"
+              onClick={() => {
+                onClose();
+                if (result.id) onOpen(result.id);
+              }}
+            >
+              {result.id}
+            </button>
+          </div>
+        )}
+        <footer className="dialog-actions">
+          <Button type="submit" disabled={busy}>
+            {tr("Check in")}
+          </Button>
+        </footer>
+      </form>
+    </Dialog>
   );
 }

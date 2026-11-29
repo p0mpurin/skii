@@ -13,7 +13,7 @@ import { Slot } from "@radix-ui/react-slot";
 import { cva, type VariantProps } from "class-variance-authority";
 import { clsx, type ClassValue } from "clsx";
 import { twMerge } from "tailwind-merge";
-import { X, MountainSnow, Search, LoaderCircle, Inbox } from "lucide-react";
+import { X, Search, LoaderCircle, Inbox } from "lucide-react";
 import { initials } from "@/lib/model";
 export function cn(...values: ClassValue[]) {
   return twMerge(clsx(values));
@@ -51,9 +51,7 @@ export function Button({
 export function Brand() {
   return (
     <span className="brand">
-      <span className="brand-icon">
-        <MountainSnow size={21} strokeWidth={2.2} />
-      </span>
+      <span className="brand-icon office-logo" aria-hidden="true" />
       <span>
         SkiOffice<span className="brand-dot">.</span>
       </span>

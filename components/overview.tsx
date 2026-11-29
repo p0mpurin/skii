@@ -429,9 +429,11 @@ export function ReservationTable({
   school,
   rows,
   onOpen,
+  showPayment = true,
 }: {
   school: Snapshot;
   rows: Reservation[];
+  showPayment?: boolean;
   onOpen: (id: string) => void;
 }) {
   const { tr, language } = useUi();
@@ -451,7 +453,7 @@ export function ReservationTable({
             <th>{tr("Date & time")}</th>
             <th>{tr("Instructor")}</th>
             <th>{tr("Status")}</th>
-            <th>{tr("Payment")}</th>
+            {showPayment && <th>{tr("Payment")}</th>}
             <th className="align-right">{tr("Total")}</th>
           </tr>
         </thead>
@@ -496,9 +498,11 @@ export function ReservationTable({
                 <td>
                   <Badge value={r.status} />
                 </td>
-                <td>
-                  <Badge value={paymentInfo(school, r).status} />
-                </td>
+                {showPayment && (
+                  <td>
+                    <Badge value={paymentInfo(school, r).status} />
+                  </td>
+                )}
                 <td className="align-right">
                   <strong>{euro(r.total, language)}</strong>
                 </td>

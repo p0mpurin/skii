@@ -85,7 +85,13 @@ test("customer pays in full, admin assigns an instructor and checks the receipt"
   await page.reload();
   await page.getByPlaceholder("Search name, ID or email…").fill("Dana Booking");
   await expect(
-    page.getByRole("table").getByText("Fully paid", { exact: true }),
+    page
+      .getByRole("table")
+      .getByRole("columnheader", { name: "Payment", exact: true }),
+  ).toHaveCount(0);
+  await page.getByRole("button", { name: /Dana Booking/ }).click();
+  await expect(
+    page.getByRole("dialog").getByText("Fully paid", { exact: true }),
   ).toBeVisible();
 });
 
@@ -346,7 +352,8 @@ test("Ski Pilot keeps chats and meet-up pins scoped to the current assignment", 
     ).toHaveAttribute("aria-current", "page");
     const dockBox = await dock.boundingBox();
     expect(dockBox?.y).toBeGreaterThan(740);
-    expect(dockBox?.width).toBe(390);
+    expect(dockBox?.width).toBeGreaterThan(320);
+    expect(dockBox?.width).toBeLessThan(390);
     await expect(
       instructorPage.getByRole("heading", { name: "Today’s timetable" }),
     ).toBeVisible();
@@ -685,4 +692,132 @@ test("Italian and German are shared across office, Ski Pilot, sign-in and guest 
   await expect(
     page.getByRole("button", { name: "Apri la demo maestri" }),
   ).toBeVisible();
+});
+
+test("office checks in a paid booking and Ski Pilot confirms delivered hours", async ({
+  page,
+  browser,
+  request,
+}) => {
+  const { snapshot }: { snapshot: Snapshot } = await (
+    await request.get("/api/school")
+  ).json();
+  const booking = snapshot.reservations.find(
+    (r) =>
+      r.date === snapshot.settings.demoDate &&
+      !r.courseId &&
+      r.instructorId &&
+      r.status === "Confirmed" &&
+      snapshot.payments.some(
+        (p) => p.reservationId === r.id && p.cents === r.total,
+      ),
+  )!;
+  expect(booking).toBeTruthy();
+  await page.goto("/?view=planner");
+  await page.getByRole("button", { name: "Check in", exact: true }).click();
+  const dialog = page.getByRole("dialog");
+  await dialog
+    .getByLabel("Scan a voucher or enter its booking ID")
+    .fill(booking.id);
+  await dialog.getByRole("button", { name: "Check in", exact: true }).click();
+  await expect(dialog.getByRole("status")).toContainText("Ticket checked in");
+  const voucherImage = await request.get("/api/ticket?code=" + booking.id);
+  expect(voucherImage.ok()).toBeTruthy();
+  expect(voucherImage.headers()["content-type"]).toContain("image/png");
+
+  const pilot = await browser.newContext({
+    viewport: { width: 390, height: 844 },
+    isMobile: true,
+    hasTouch: true,
+  });
+  try {
+    const auth = await pilot.request.post("/api/session", {
+      data: { demoRole: "instructor", instructorId: booking.instructorId },
+    });
+    expect(auth.ok()).toBeTruthy();
+    const mobile = await pilot.newPage();
+    await mobile.goto("/instructor");
+    const customer = snapshot.customers.find(
+      (c) => c.id === booking.customerId,
+    )!;
+    const assigned = mobile
+      .locator(".pilot-lesson")
+      .filter({
+        has: mobile.locator(".pilot-start strong", {
+          hasText: new RegExp(
+            "^" +
+              String(Math.floor(booking.start / 60)).padStart(2, "0") +
+              ":" +
+              String(booking.start % 60).padStart(2, "0") +
+              "$",
+          ),
+        }),
+      })
+      .first();
+    await assigned.getByRole("button").first().click();
+    await expect(
+      assigned.getByText(customer.name, { exact: false }).first(),
+    ).toBeVisible();
+    await expect(
+      assigned.getByText("Checked in", { exact: true }),
+    ).toBeVisible();
+    await assigned
+      .getByRole("button", { name: "Mark lesson delivered" })
+      .click();
+    await expect(
+      assigned.getByText("Completed", { exact: true }),
+    ).toBeVisible();
+    const current = await (await request.get("/api/school")).json();
+    expect(current.snapshot.office.deliveries).toEqual(
+      expect.arrayContaining([
+        expect.objectContaining({
+          sessionId: booking.id,
+          instructorId: booking.instructorId,
+        }),
+      ]),
+    );
+  } finally {
+    await pilot.close();
+  }
+});
+
+test("CSV import previews and commits a 500-customer file once", async ({
+  request,
+}) => {
+  const fixture = [
+    "Nome;Cognome;Email;Telefono;Codice Fiscale",
+    ...Array.from(
+      { length: 500 },
+      (_, index) =>
+        "Sample;Customer " + index + ";migration-" + index + "@example.com;;",
+    ),
+  ].join("\r\n");
+  const initial = (await (await request.get("/api/school")).json()).snapshot
+    .customers.length;
+  const post = (commit: boolean) =>
+    request.post("/api/migration/customers?commit=" + commit, {
+      data: fixture,
+      headers: { "Content-Type": "text/csv" },
+    });
+  expect(await (await post(false)).json()).toMatchObject({
+    count: 500,
+    duplicates: 0,
+    invalid: 0,
+  });
+  expect(
+    (await (await request.get("/api/school")).json()).snapshot.customers,
+  ).toHaveLength(initial);
+  expect(await (await post(true)).json()).toMatchObject({
+    count: 500,
+    duplicates: 0,
+    invalid: 0,
+  });
+  expect(await (await post(true)).json()).toMatchObject({
+    count: 0,
+    duplicates: 500,
+    invalid: 0,
+  });
+  expect(
+    (await (await request.get("/api/school")).json()).snapshot.customers,
+  ).toHaveLength(initial + 500);
 });
