@@ -65,7 +65,7 @@ import { Courses, CourseEditor, ProductEditor } from "./courses";
 import { Analytics, Settings } from "./reports";
 import { FinanceCenter } from "./finance-center";
 import { SignOut } from "./login";
-import type { Identity } from "@/lib/office-model";
+import { isAwaitingCheckout, type Identity } from "@/lib/office-model";
 import { EmailCenter } from "./email-center";
 import { OfficeAbsenceReports } from "./office-absence-reports";
 import {
@@ -810,6 +810,7 @@ function Reservations({
   const [busy, setBusy] = useState(false);
   const rows = school.reservations
     .filter((r) => {
+      if (isAwaitingCheckout(school, r.id)) return false;
       const c = school.customers.find((c) => c.id === r.customerId);
       const match = [
         r.id,
@@ -1007,6 +1008,7 @@ function GlobalSearch({
     ...(q
       ? (school?.reservations
           .filter((x) =>
+            !isAwaitingCheckout(school, x.id) &&
             (x.id + " " + x.participants.map((p) => p.name).join(" "))
               .toLowerCase()
               .includes(q),

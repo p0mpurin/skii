@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { seed } from "../lib/seed";
+import { seed, upgradeDemoPayments } from "../lib/seed";
 import {
   pilotSchedule,
   setPilotAbsence,
@@ -316,9 +316,8 @@ test("unassigned online requests claim the last instructor slot", () => {
 });
 test("recording a legacy balance requires its full amount and preserves booking status", () => {
   const s = seed();
-  const r = s.reservations.find(
-    (r) => r.status === "Confirmed" && paymentInfo(s, r).due > 0,
-  )!;
+  const r = s.reservations.find((r) => r.status === "Confirmed")!;
+  s.payments = s.payments.filter((p) => p.reservationId !== r.id);
   const due = paymentInfo(s, r).due;
   const count = s.payments.length;
   assert.throws(
@@ -342,6 +341,36 @@ test("recording a legacy balance requires its full amount and preserves booking 
   assert.equal(s.payments.length, count + 1);
   assert.equal(paymentInfo(s, r).status, "Fully paid");
   assert.equal(r.status, "Confirmed");
+});
+
+test("demo bookings pay in full upfront and only legacy demo fixtures are repaired", () => {
+  const s = seed();
+  for (const r of s.reservations.filter((r) => r.status !== "Cancelled")) {
+    const payment = paymentInfo(s, r);
+    assert.equal(payment.status, "Fully paid", r.id);
+    assert.equal(payment.entries.length, 1, r.id);
+    assert.equal(payment.entries[0].at, r.createdAt, r.id);
+    assert.ok(payment.entries[0].businessDate <= s.settings.demoDate, r.id);
+  }
+
+  const missing = s.reservations.find((r) => r.id === "PS-1002")!;
+  const partial = s.reservations.find((r) => r.id === "PS-1058")!;
+  s.payments = s.payments.filter((p) => p.reservationId !== missing.id);
+  Object.assign(s.payments.find((p) => p.reservationId === partial.id)!, {
+    kind: "Deposit",
+    cents: Math.round(partial.total * 0.3),
+    allocation: undefined,
+  });
+  const live = structuredClone(s);
+  live.demo = false;
+  assert.deepEqual(upgradeDemoPayments(live).payments, s.payments);
+
+  upgradeDemoPayments(s);
+  assert.equal(paymentInfo(s, missing).status, "Fully paid");
+  assert.equal(paymentInfo(s, partial).status, "Fully paid");
+  const count = s.payments.length;
+  upgradeDemoPayments(s);
+  assert.equal(s.payments.length, count);
 });
 
 test("fiscal codes are normalized and distinguish people who share a name and email", () => {

@@ -625,6 +625,12 @@ export function applyMutation(
         "Cancel the booking to return unused credit to its voucher.",
       );
       requireRule(
+        mutation.kind === "Refund" ||
+          (active(r) &&
+            (info.status === "Unpaid" || info.status === "Deposit paid")),
+        "This reservation cannot accept another payment.",
+      );
+      requireRule(
         mutation.kind === "Refund" || mutation.cents === info.due,
         "Record the full outstanding amount.",
       );

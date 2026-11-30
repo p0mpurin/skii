@@ -733,11 +733,6 @@ export function VoucherView({
           <div>
             <strong>
               {euro(value.grossPaid ?? value.paid, language)} {tr("paid")}
-              {value.reservation.total > value.paid &&
-                " · " +
-                  euro(value.reservation.total - value.paid, language) +
-                  " " +
-                  tr("due")}
             </strong>
             <small>{tr(value.paymentStatus)}</small>
           </div>
@@ -842,6 +837,13 @@ export function ReservationDrawer({
   const packageDays = r.packageDays ?? 1;
   const issue = schedulingWarning(school, r);
   const pay = paymentInfo(school, r);
+  const stripePayment = pay.entries.some((p) => p.method === "Stripe Connect");
+  const canRecordPayment =
+    !stripePayment &&
+    !r.prepaid &&
+    active(r) &&
+    (pay.status === "Unpaid" || pay.status === "Deposit paid");
+  const canRefund = !stripePayment && !r.prepaid && pay.paid > 0;
   const matching = recommendations(school, {
     ...r,
     date: date || r.date,
@@ -1245,58 +1247,68 @@ export function ReservationDrawer({
                 <small>{tr("Paid")}</small>
                 <strong>{euro(pay.paid, language)}</strong>
               </div>
-              <div>
-                <small>{tr("Due")}</small>
-                <strong>{euro(pay.due, language)}</strong>
-              </div>
+              {canRecordPayment && (
+                <div>
+                  <small>{tr("Unrecorded payment")}</small>
+                  <strong>{euro(pay.due, language)}</strong>
+                </div>
+              )}
             </div>
-            <form
-              className="stack"
-              onSubmit={(e) => {
-                e.preventDefault();
-                const data = new FormData(e.currentTarget);
-                void run({
-                  type: "payment",
-                  id: r.id,
-                  cents: Math.round(Number(data.get("amount")) * 100),
-                  kind: data.get(
-                    "kind",
-                  ) as Snapshot["payments"][number]["kind"],
-                  method: data.get(
-                    "method",
-                  ) as Snapshot["payments"][number]["method"],
-                });
-              }}
-            >
-              <div className="form-grid">
-                <Field label={tr("Transaction")}>
-                  <select name="kind">
-                    {["Payment", "Refund"].map(labelOption)}
-                  </select>
-                </Field>
-                <Field label={tr("Amount (€)")}>
-                  <input
-                    name="amount"
-                    key={pay.due}
-                    type="number"
-                    min=".01"
-                    step=".01"
-                    required
-                    defaultValue={pay.due ? pay.due / 100 : ""}
-                  />
-                </Field>
-                <Field label={tr("Payment method")} wide>
-                  <select name="method">
-                    {["Card", "Cash", "Bank transfer", "Simulated card"].map(
-                      labelOption,
-                    )}
-                  </select>
-                </Field>
-              </div>
-              <Button type="submit" disabled={busy}>
-                {tr("Record transaction")}
-              </Button>
-            </form>
+            {stripePayment && (
+              <p className="notice">
+                {tr("Manage Stripe payments and refunds in Stripe.")}
+              </p>
+            )}
+            {(canRecordPayment || canRefund) && (
+              <form
+                className="stack"
+                onSubmit={(e) => {
+                  e.preventDefault();
+                  const data = new FormData(e.currentTarget);
+                  void run({
+                    type: "payment",
+                    id: r.id,
+                    cents: Math.round(Number(data.get("amount")) * 100),
+                    kind: data.get(
+                      "kind",
+                    ) as Snapshot["payments"][number]["kind"],
+                    method: data.get(
+                      "method",
+                    ) as Snapshot["payments"][number]["method"],
+                  });
+                }}
+              >
+                <div className="form-grid">
+                  <Field label={tr("Transaction")}>
+                    <select name="kind">
+                      {canRecordPayment && labelOption("Payment")}
+                      {canRefund && labelOption("Refund")}
+                    </select>
+                  </Field>
+                  <Field label={tr("Amount (€)")}>
+                    <input
+                      name="amount"
+                      key={pay.due}
+                      type="number"
+                      min=".01"
+                      step=".01"
+                      required
+                      defaultValue={canRecordPayment ? pay.due / 100 : ""}
+                    />
+                  </Field>
+                  <Field label={tr("Payment method")} wide>
+                    <select name="method">
+                      {["Card", "Cash", "Bank transfer", "Simulated card"].map(
+                        labelOption,
+                      )}
+                    </select>
+                  </Field>
+                </div>
+                <Button type="submit" disabled={busy}>
+                  {tr("Record transaction")}
+                </Button>
+              </form>
+            )}
             <h3>{tr("Transaction history")}</h3>
             {pay.entries.length ? (
               pay.entries.map((p) => (

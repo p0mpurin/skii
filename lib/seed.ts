@@ -8,6 +8,7 @@ import {
   type Instructor,
   type Snapshot,
   type Reservation,
+  type Payment,
   type Person,
   type Course,
   ageGroups,
@@ -18,6 +19,62 @@ import {
   romeDate,
 } from "./model";
 import { groupSeats, price, recommendations } from "./rules";
+
+function demoPayment(s: Snapshot, r: Reservation, index: number): Payment {
+  const online = r.source === "Online storefront";
+  const at =
+    r.createdAt.slice(0, 10) <= s.settings.demoDate
+      ? r.createdAt
+      : s.settings.demoDate + "T10:30:00Z";
+  return {
+    id: "p" + index,
+    reservationId: r.id,
+    cents: r.total,
+    kind: "Payment",
+    method: online ? "Simulated card" : index % 4 === 0 ? "Cash" : "Card",
+    allocation: bookingAmounts(s, r, online ? "Simulation" : "Desk"),
+    at,
+    businessDate: at.slice(0, 10),
+  };
+}
+
+export function upgradeDemoPayments(s: Snapshot) {
+  if (!s.demo) return s;
+  const entriesByReservation = new Map<string, Payment[]>();
+  for (const payment of s.payments) {
+    const entries = entriesByReservation.get(payment.reservationId) ?? [];
+    entries.push(payment);
+    entriesByReservation.set(payment.reservationId, entries);
+  }
+  for (const r of s.reservations) {
+    const number = Number(r.id.slice(3));
+    const index = number - 1001;
+    if (
+      !Number.isInteger(index) ||
+      index < 0 ||
+      index >= 200 ||
+      r.id !== "PS-" + number ||
+      r.voucher !== "demo-" + number ||
+      r.prepaid ||
+      r.status === "Cancelled" ||
+      r.status === "No-show"
+    )
+      continue;
+    const entries = entriesByReservation.get(r.id) ?? [];
+    if (!entries.length && index % 5 === 1) {
+      s.payments.push(demoPayment(s, r, index));
+    } else if (
+      entries.length === 1 &&
+      entries[0].id === "p" + index &&
+      entries[0].kind === "Deposit" &&
+      !entries[0].allocation &&
+      entries[0].cents === Math.round(r.total * 0.3)
+    ) {
+      Object.assign(entries[0], demoPayment(s, r, index));
+    }
+  }
+  return s;
+}
 const first = [
   "Luca",
   "Sofia",
@@ -307,7 +364,7 @@ export function seed(demo = true): Snapshot {
       open: 540,
       close: 990,
       languages: [...languages],
-      deposit: 30,
+      deposit: 100,
       onlineFeeCents: DEFAULT_ONLINE_FEE,
       skillCodes: demo ? ["ISO 1", "ISO 2", "ISO 3", "ISO 4"] : [],
       legalName: demo ? "Scuola Sci Seceda Demo" : undefined,
@@ -361,6 +418,7 @@ export function seed(demo = true): Snapshot {
     nextNumber: 1201,
   };
   if (!demo) return data;
+  const fullCourseCandidates: Reservation[] = [];
   for (let i = 0; i < 200; i++) {
     const customer = customers[(i * 7 + 11) % 500];
     const course = i < 23 ? courses[i % 4] : null;
@@ -408,7 +466,7 @@ export function seed(demo = true): Snapshot {
       total: 0,
       notes:
         i % 17 === 0 ? "Please meet the guest at the ski school flag." : "",
-      createdAt: shiftDate(day, -(i % 9)) + "T10:30:00Z",
+      createdAt: shiftDate(day > date ? date : day, -(i % 9)) + "T10:30:00Z",
     };
     const r: Reservation = {
       ...base,
@@ -420,30 +478,13 @@ export function seed(demo = true): Snapshot {
     if (!course && i % 9 !== 0 && i % 19 !== 0)
       r.instructorId = recommendations(data, r)[0]?.instructor.id ?? null;
     data.reservations.push(r);
-    if (i % 5 !== 1 && r.status !== "Cancelled") {
-      const deposit = offset < 0 && i % 5 === 2;
-      const online = r.source === "Online storefront" && !deposit;
-      data.payments.push({
-        id: "p" + i,
-        reservationId: r.id,
-        cents: deposit ? Math.round(r.total * 0.3) : r.total,
-        kind: deposit ? "Deposit" : "Payment",
-        method: online ? "Simulated card" : i % 4 === 0 ? "Cash" : "Card",
-        allocation: deposit
-          ? undefined
-          : bookingAmounts(data, r, online ? "Simulation" : "Desk"),
-        at: r.createdAt,
-        businessDate: i < 56 ? date : day,
-      });
-    }
+    if (!course && day === date && !r.instructorId && i % 5 === 1)
+      fullCourseCandidates.push(r);
   }
   // Bring one course to capacity while retaining the promised reservation count.
   const full = data.courses[2];
-  for (const r of data.reservations.filter(
-    (r) => r.courseId === null && r.date === date && r.instructorId === null,
-  )) {
+  for (const r of fullCourseCandidates) {
     if (groupSeats(data, full) === 0) break;
-    if (data.payments.some((p) => p.reservationId === r.id)) continue;
     Object.assign(r, {
       courseId: full.id,
       productId: null,
@@ -459,6 +500,9 @@ export function seed(demo = true): Snapshot {
       total: full.price,
     });
   }
+  data.payments = data.reservations
+    .filter((r) => r.status !== "Cancelled")
+    .map((r) => demoPayment(data, r, Number(r.id.slice(3)) - 1001));
   data.office.invoices = data.reservations
     .filter(
       (r) =>

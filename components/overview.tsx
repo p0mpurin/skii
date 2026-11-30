@@ -15,7 +15,6 @@ import {
   MapPin,
   Check,
   Plus,
-  Wallet,
   ClipboardList,
 } from "lucide-react";
 import {
@@ -317,18 +316,6 @@ export function Overview({
                         count: d.unassigned.length,
                       })}
                 </small>
-              </span>
-              <ArrowRight size={15} />
-            </button>
-            <button onClick={onReservations}>
-              <span className="tile-icon violet">
-                <Wallet size={17} />
-              </span>
-              <span>
-                <strong>
-                  {euro(d.due, language)} {tr("outstanding")}
-                </strong>
-                <small>{tr("Open balances across reservations")}</small>
               </span>
               <ArrowRight size={15} />
             </button>

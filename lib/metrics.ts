@@ -2,7 +2,6 @@ import {
   active,
   allocation,
   formatDay,
-  paymentInfo,
   shiftDate,
   weekday,
   paymentDay,
@@ -49,14 +48,11 @@ export function ops(s: Snapshot, day = paymentDay(s)) {
   const onSnow = available.filter(
     (i) => assignments(s, i.id, day).length > 0,
   ).length;
-  const due = s.reservations
-    .filter((r) => active(r) && !isAwaitingCheckout(s, r.id))
-    .reduce((sum, r) => sum + paymentInfo(s, r).due, 0);
   const revenue = s.payments
     .filter((p) => p.businessDate === day)
     .reduce((sum, p) => sum + p.cents, 0);
   const upcoming = s.reservations.filter(
-    (r) => r.date > day && active(r),
+    (r) => r.date > day && active(r) && !isAwaitingCheckout(s, r.id),
   ).length;
   return {
     reservations,
@@ -66,7 +62,6 @@ export function ops(s: Snapshot, day = paymentDay(s)) {
     warnings,
     available,
     onSnow,
-    due,
     revenue,
     upcoming,
     lessons: privateLessons.length + courses.length,

@@ -6,7 +6,7 @@ import { randomUUID } from "node:crypto";
 import postgres from "postgres";
 import { get, put, BlobPreconditionFailedError } from "@vercel/blob";
 import type { Snapshot } from "./model";
-import { seed } from "./seed";
+import { seed, upgradeDemoPayments } from "./seed";
 import {
   SCHOOL_TENANT,
   pruneMeetupLocations,
@@ -30,10 +30,11 @@ const shared = globalThis as typeof globalThis & {
 };
 let initial: Snapshot | undefined;
 const initialSnapshot = () => structuredClone((initial ??= seed(demo)));
+const restoreSnapshot = (s: Snapshot) => upgradeDemoPayments(upgradeSnapshot(s));
 const file: SchoolRepository = {
   async read() {
     try {
-      return upgradeSnapshot(
+      return restoreSnapshot(
         JSON.parse(await readFile(filename, "utf8")) as Snapshot,
       );
     } catch (error) {
@@ -90,7 +91,7 @@ function postgresRepository(
       const [row] = await sql<
         { state: Snapshot }[]
       >`select state from piste_demo_snapshots where tenant_id = ${tenant}`;
-      return upgradeSnapshot(row.state);
+      return restoreSnapshot(row.state);
     },
     async transact(operation) {
       await init();
@@ -98,7 +99,7 @@ function postgresRepository(
         const [row] = await tx<
           { state: Snapshot }[]
         >`select state from piste_demo_snapshots where tenant_id = ${tenant} for update`;
-        const result = operation(upgradeSnapshot(row.state));
+        const result = operation(restoreSnapshot(row.state));
         pruneMeetupLocations(row.state);
         await tx`update piste_demo_snapshots set state = ${tx.json(JSON.parse(JSON.stringify(row.state)))} where tenant_id = ${tenant}`;
         return result;
@@ -118,7 +119,7 @@ function blobRepository(token: string): SchoolRepository {
     });
     if (!blob || blob.statusCode !== 200) return null;
     return {
-      state: upgradeSnapshot(
+      state: restoreSnapshot(
         (await new Response(blob.stream).json()) as Snapshot,
       ),
       etag: blob.blob.etag,

@@ -258,6 +258,11 @@ export function Planner({
   const [checkingIn, setCheckingIn] = useState(false);
   const scrollPane = useRef<HTMLDivElement>(null);
   const viewportId = useId();
+  const filtersId = useId();
+  const queueId = useId();
+  const activeFilters = [discipline, language, qualification, location].filter(
+    Boolean,
+  ).length;
   const customers = useMemo(
     () => new Map(school.customers.map((c) => [c.id, c.name])),
     [school.customers],
@@ -506,64 +511,69 @@ export function Planner({
         />
       )}
       <div className="panel planning-controls">
-        <div className="planner-controls">
-          <div className="date-controls">
-            <Button
-              size="icon"
-              variant="outline"
-              aria-label={tr("Previous date")}
-              onClick={() => setDay(shiftDate(day, mode === "Day" ? -1 : -7))}
+        <div
+          className="planner-controls"
+          role="group"
+          aria-label={tr("Planning")}
+        >
+          <div className="planner-navigation">
+            <div className="planner-date">
+              <div className="date-controls">
+                <Button
+                  size="icon"
+                  variant="outline"
+                  aria-label={tr("Previous date")}
+                  onClick={() => setDay(shiftDate(day, mode === "Day" ? -1 : -7))}
+                >
+                  <ChevronLeft size={17} aria-hidden />
+                </Button>
+                <label className="date-picker">
+                  <CalendarDays size={17} aria-hidden />
+                  <time dateTime={day} aria-hidden>
+                    {formatDay(
+                      day,
+                      {
+                        weekday: "short",
+                        day: "numeric",
+                        month: "short",
+                        year: "numeric",
+                      },
+                      uiLocale,
+                    )}
+                  </time>
+                  <input
+                    type="date"
+                    aria-label={tr("Planner date")}
+                    value={day}
+                    onChange={(e) => {
+                      if (e.target.value) setDay(e.target.value);
+                    }}
+                  />
+                </label>
+                <Button
+                  size="icon"
+                  variant="outline"
+                  aria-label={tr("Next date")}
+                  onClick={() => setDay(shiftDate(day, mode === "Day" ? 1 : 7))}
+                >
+                  <ChevronRight size={17} aria-hidden />
+                </Button>
+              </div>
+              {!school.demo && (
+                <Button
+                  variant="ghost"
+                  size="small"
+                  onClick={() => setDay(school.settings.demoDate)}
+                >
+                  {tr("Today")}
+                </Button>
+              )}
+            </div>
+            <div
+              className="segmented planner-view"
+              role="group"
+              aria-label={tr("Calendar view")}
             >
-              <ChevronLeft size={17} />
-            </Button>
-            <label className="date-picker">
-              <CalendarDays size={15} />
-              <span>
-                {formatDay(
-                  day,
-                  {
-                    weekday: "short",
-                    day: "numeric",
-                    month: "short",
-                    year: "numeric",
-                  },
-                  uiLocale,
-                )}
-              </span>
-              <input
-                type="date"
-                aria-label={tr("Planner date")}
-                value={day}
-                onChange={(e) => {
-                  if (e.target.value) setDay(e.target.value);
-                }}
-              />
-            </label>
-            <Button
-              size="icon"
-              variant="outline"
-              aria-label={tr("Next date")}
-              onClick={() => setDay(shiftDate(day, mode === "Day" ? 1 : 7))}
-            >
-              <ChevronRight size={17} />
-            </Button>
-            {!school.demo && (
-              <Button
-                variant="ghost"
-                size="small"
-                onClick={() => setDay(school.settings.demoDate)}
-              >
-                {tr("Today")}
-              </Button>
-            )}
-          </div>
-          <Searchbox
-            value={search}
-            onChange={setSearch}
-            placeholder={tr("Search instructors…")}
-          />
-          <div className="heading-actions">
-            <div className="segmented">
               {(["Day", "Week"] as const).map((x) => (
                 <button
                   key={x}
@@ -580,41 +590,49 @@ export function Planner({
                 </button>
               ))}
             </div>
+          </div>
+          <div className="planner-tools">
+            <Searchbox
+              value={search}
+              onChange={setSearch}
+              placeholder="Search instructors…"
+            />
             <Button
+              className="planner-tool"
               variant="outline"
-              size="small"
+              aria-expanded={filters}
+              aria-controls={filters ? filtersId : undefined}
+              title={tr("Filters")}
+              onClick={() => setFilters(!filters)}
+            >
+              <SlidersHorizontal size={16} aria-hidden />
+              <span className="planner-tool-label">{tr("Filters")}</span>
+              {!!activeFilters && (
+                <span className="planner-control-count">{activeFilters}</span>
+              )}
+            </Button>
+            <Button
+              className="planner-tool planner-queue-toggle"
+              variant="outline"
               aria-expanded={queue}
+              aria-controls={queue ? queueId : undefined}
+              title={tr("Queue")}
               onClick={() => setQueue(!queue)}
             >
               {queue ? (
-                <PanelRightClose size={16} />
+                <PanelRightClose size={16} aria-hidden />
               ) : (
-                <PanelRightOpen size={16} />
-              )}{" "}
-              {tr("Queue")}{" "}
+                <PanelRightOpen size={16} aria-hidden />
+              )}
+              <span className="planner-tool-label">{tr("Queue")}</span>
               {pending.length > 0 && (
                 <span className="planner-control-count">{pending.length}</span>
               )}
             </Button>
           </div>
-          <Button
-            size="small"
-            variant={filters ? "default" : "outline"}
-            aria-expanded={filters}
-            onClick={() => setFilters(!filters)}
-          >
-            <SlidersHorizontal size={15} /> {tr("Filters")}
-            {[discipline, language, qualification, location].filter(Boolean)
-              .length
-              ? " (" +
-                [discipline, language, qualification, location].filter(Boolean)
-                  .length +
-                ")"
-              : ""}
-          </Button>
         </div>
         {filters && (
-          <div className="filter-grid">
+          <div className="filter-grid" id={filtersId}>
             <select
               aria-label={tr("Discipline")}
               value={discipline}
@@ -815,7 +833,7 @@ export function Planner({
             </div>
           </section>
           {queue && (
-            <section className="panel queue">
+            <section className="panel queue" id={queueId}>
               <header>
                 <h2>
                   {tr("Unassigned")} <span>{pending.length}</span>

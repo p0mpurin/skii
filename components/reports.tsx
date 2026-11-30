@@ -26,6 +26,7 @@ import {
 } from "@/lib/model";
 import { assignments } from "@/lib/rules";
 import { capacity, ops, revenueSeries } from "@/lib/metrics";
+import { isAwaitingCheckout } from "@/lib/office-model";
 import { errorMessage, type Mutate } from "@/lib/client";
 import { Button, ErrorText, Field, labelOption } from "./ui";
 
@@ -66,7 +67,7 @@ export function Analytics({ school }: { school: Snapshot }) {
   const { tr, language } = useUi();
   const [period, setPeriod] = useState(7);
   const all = school.reservations;
-  const valid = all.filter(active);
+  const valid = all.filter((r) => active(r) && !isAwaitingCheckout(school, r.id));
   const d = ops(school);
   const course = capacity(school);
   const stats = breakdown(school, school.payments);
@@ -143,8 +144,8 @@ export function Analytics({ school }: { school: Snapshot }) {
           icon={Percent}
         />
         <SmallMetric
-          name="Outstanding balances"
-          value={euro(d.due, language)}
+          name="Net payments received"
+          value={euro(stats.net, language)}
           icon={Wallet}
         />
       </div>

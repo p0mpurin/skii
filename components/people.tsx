@@ -32,6 +32,7 @@ import {
   type Snapshot,
 } from "@/lib/model";
 import { assignments } from "@/lib/rules";
+import { isAwaitingCheckout } from "@/lib/office-model";
 import { errorMessage, type Mutate } from "@/lib/client";
 import {
   Avatar,
@@ -91,7 +92,8 @@ export function Customers({
     );
   const bookings = new Map<string, number>();
   for (const r of school.reservations)
-    bookings.set(r.customerId, (bookings.get(r.customerId) ?? 0) + 1);
+    if (!isAwaitingCheckout(school, r.id))
+      bookings.set(r.customerId, (bookings.get(r.customerId) ?? 0) + 1);
   return (
     <>
       <header className="page-heading">
@@ -110,7 +112,9 @@ export function Customers({
               {tr("Customer directory")}{" "}
               <span className="count">{school.customers.length}</span>
             </h2>
-            <p>{tr("Search by guest, family member, email or phone")}</p>
+            <p>
+              {tr("Search by guest, family member, email, phone or Codice fiscale")}
+            </p>
           </div>
           <span className="tile-icon blue">
             <Users size={18} />
@@ -147,6 +151,9 @@ export function Customers({
               <thead>
                 <tr>
                   <th>{tr("Customer")}</th>
+                  <th className="customer-tax-heading">
+                    {tr("Codice fiscale")}
+                  </th>
                   <th>{tr("Phone")}</th>
                   <th>{tr("Language")}</th>
                   <th>{tr("Family members")}</th>
@@ -173,6 +180,13 @@ export function Customers({
                             <small>{c.email}</small>
                           </span>
                         </button>
+                      </td>
+                      <td>
+                        {c.taxCode ? (
+                          <code className="customer-tax-code">{c.taxCode}</code>
+                        ) : (
+                          "—"
+                        )}
                       </td>
                       <td>{c.phone || "—"}</td>
                       <td>{tr(languageNames[c.language])}</td>
@@ -219,7 +233,9 @@ export function CustomerEditor({
   const [busy, setBusy] = useState(false);
   const [tab, setTab] = useState("Profile");
   const history = school.reservations
-    .filter((r) => r.customerId === customer?.id)
+    .filter(
+      (r) => r.customerId === customer?.id && !isAwaitingCheckout(school, r.id),
+    )
     .toSorted((a, b) => b.date.localeCompare(a.date));
   const payments = school.payments.filter((p) =>
     history.some((r) => r.id === p.reservationId),
@@ -398,6 +414,7 @@ export function Instructors({
   const [search, setSearch] = useState("");
   const [discipline, setDiscipline] = useState("");
   const [activeOnly, setActive] = useState(true);
+  const activeCount = school.instructors.filter((i) => i.active).length;
   const list = school.instructors.filter(
     (i) =>
       (!activeOnly || i.active) &&
@@ -439,6 +456,12 @@ export function Instructors({
           />{" "}
           {tr("Active only")}
         </label>
+        <span className="instructor-active-count">
+          {tr("{active} of {total} active", {
+            active: activeCount,
+            total: school.instructors.length,
+          })}
+        </span>
       </div>
       <div className="people-grid">
         {list.map((i) => {

@@ -814,6 +814,7 @@ td strong {
 }
 @media (max-width: 590px) {
   .topbar {
+    gap: 8px;
     padding: 0 12px;
   }
   .topbar-actions {
@@ -821,6 +822,12 @@ td strong {
   }
   .breadcrumb {
     gap: 6px;
+    min-width: 0;
+  }
+  .breadcrumb strong {
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
   }
   .breadcrumb > span:not(.breadcrumb-slash) {
     display: none;
