@@ -6,9 +6,11 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import {
   ArrowRight,
-  CalendarDays,
+  Building2,
+  Compass,
+  Info,
   LockKeyhole,
-  MountainSnow,
+  MapPin,
 } from "lucide-react";
 import { Button, ErrorText, Field } from "./ui";
 
@@ -57,88 +59,72 @@ export function Login({
     }
   }
   return (
-    <main className="auth-layout">
+    <main className="auth-layout" data-workspace={pilot ? "pilot" : "office"}>
       <div className="auth-shell">
-        <div className="auth-picture">
-          <figure className="auth-photo">
-            <Image
-              src="/ski-instructors.webp"
-              alt={tr("Ski instructors in the Dolomites")}
-              width={1500}
-              height={1124}
-              sizes="(max-width: 780px) 100vw, 620px"
-              loading="eager"
-            />
-            <figcaption>
-              <span className="auth-picture-kicker">
-                <MountainSnow size={18} aria-hidden /> SCUOLA SCI SECEDA
-              </span>
-              <p>{tr("Val Gardena · Dolomites")}</p>
-            </figcaption>
-          </figure>
-        </div>
-        <section className="auth-content">
+        <section className="auth-content" aria-labelledby="auth-title">
           <div className="auth-card">
-            <div className="auth-language">
-              <LanguagePicker />
+            <header className="auth-card-header">
+              <span
+                className={"auth-mark " + (pilot ? "pilot-logo" : "office-logo")}
+                aria-hidden="true"
+              />
+              <LanguagePicker className="auth-language-picker" />
+            </header>
+            <div className="auth-intro">
+              <p className="auth-access">
+                <LockKeyhole size={14} aria-hidden /> {tr("Staff access")}
+              </p>
+              <h1 id="auth-title">{pilot ? "Ski Pilot" : "SkiOffice"}</h1>
+              <p className="auth-description">
+                {pilot
+                  ? tr("Your lessons, meeting points and conversations.")
+                  : tr("Manage reservations, instructors and school finances.")}
+              </p>
             </div>
-            <div
-              className={"auth-mark " + (pilot ? "pilot-logo" : "office-logo")}
-              aria-hidden="true"
-            />
-            <h1>{pilot ? "Ski Pilot" : "SkiOffice"}</h1>
-            <p>
-              {pilot
-                ? tr("Your lessons, meeting points and conversations.")
-                : tr("Manage reservations, instructors and school finances.")}
-            </p>
-            <div className="segmented auth-switch">
-              <button
-                type="button"
-                className={!pilot ? "selected" : ""}
-                aria-pressed={!pilot}
-                onClick={() => {
-                  setPilot(false);
-                  setError("");
-                }}
-              >
-                {tr("School office")}
-              </button>
-              <button
-                type="button"
-                className={pilot ? "selected" : ""}
-                aria-pressed={pilot}
-                onClick={() => {
-                  setPilot(true);
-                  setError("");
-                }}
-              >
-                Ski Pilot
-              </button>
-            </div>
-            <form onSubmit={submit} className="stack auth-form">
+            <fieldset className="auth-workspace" disabled={busy}>
+              <legend>{tr("Workspace")}</legend>
+              <div className="auth-switch">
+                <button
+                  type="button"
+                  aria-pressed={!pilot}
+                  onClick={() => {
+                    setPilot(false);
+                    setError("");
+                  }}
+                >
+                  <Building2 size={18} aria-hidden />
+                  {tr("School office")}
+                </button>
+                <button
+                  type="button"
+                  aria-pressed={pilot}
+                  onClick={() => {
+                    setPilot(true);
+                    setError("");
+                  }}
+                >
+                  <Compass size={18} aria-hidden />
+                  Ski Pilot
+                </button>
+              </div>
+            </fieldset>
+            <form onSubmit={submit} className="auth-form">
               {demo ? (
-                <>
-                  {pilot && (
-                    <Field label={tr("Demo instructor")}>
-                      <select
-                        name="instructor"
-                        defaultValue={instructors[0]?.id}
-                        required
-                      >
-                        {instructors.map((i) => (
-                          <option key={i.id} value={i.id}>
-                            {i.name}
-                          </option>
-                        ))}
-                      </select>
-                    </Field>
-                  )}
-                  <div className="notice">
-                    <CalendarDays size={16} />{" "}
-                    {tr("Demo access with fictional school data")}
-                  </div>
-                </>
+                pilot && (
+                  <Field label={tr("Demo instructor")}>
+                    <select
+                      name="instructor"
+                      defaultValue={instructors[0]?.id}
+                      required
+                    >
+                      {instructors.map((i) => (
+                        <option key={i.id} value={i.id}>
+                          {i.name}
+                        </option>
+                      ))}
+                    </select>
+                  </Field>
+                )
               ) : (
                 <>
                   <Field label={tr("Work email")}>
@@ -171,17 +157,41 @@ export function Login({
                       ? tr("Open instructor demo")
                       : tr("Open school demo")
                     : tr("Sign in")}{" "}
-                <ArrowRight size={16} />
+                <ArrowRight size={17} aria-hidden />
               </Button>
+              {demo && (
+                <p className="auth-demo-note">
+                  <Info size={15} aria-hidden />
+                  {tr("Demo access with fictional school data")}
+                </p>
+              )}
             </form>
-            <div className="auth-footer">
-              <Link href="/storefront">{tr("Customer booking site")}</Link>
-              <span>
-                <LockKeyhole size={13} /> {tr("Staff access")}
-              </span>
-            </div>
+            <footer className="auth-footer">
+              <Link href="/storefront">
+                {tr("Customer booking site")} <ArrowRight size={15} aria-hidden />
+              </Link>
+            </footer>
           </div>
         </section>
+        <div className="auth-picture">
+          <figure className="auth-photo">
+            <Image
+              src="/ski-instructors.webp"
+              alt={tr("Ski instructors in the Dolomites")}
+              width={1500}
+              height={1124}
+              sizes="(max-width: 540px) calc(100vw - 44px), (max-width: 830px) 506px, (max-width: 1240px) 49vw, 630px"
+              loading="eager"
+            />
+            <figcaption>
+              <MapPin size={18} aria-hidden />
+              <div>
+                <strong>Scuola Sci Seceda</strong>
+                <p>{tr("Val Gardena · Dolomites")}</p>
+              </div>
+            </figcaption>
+          </figure>
+        </div>
       </div>
     </main>
   );

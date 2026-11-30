@@ -438,7 +438,6 @@ kbd {
   background: white;
   color: var(--ink);
 }
-.auth-language,
 .app-language-page {
   display: flex;
   justify-content: flex-end;
