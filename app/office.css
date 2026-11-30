@@ -1,17 +1,45 @@
 .auth-layout {
   display: grid;
-  grid-template-columns: minmax(0, 1fr) minmax(460px, 0.8fr);
+  place-items: center;
   min-height: 100dvh;
+  padding: clamp(12px, 4vw, 52px);
+  background: linear-gradient(145deg, #f6f9fc, #e7eef7);
+}
+.auth-shell {
+  display: grid;
+  grid-template-columns: minmax(0, 1.16fr) minmax(360px, 0.84fr);
+  width: min(100%, 1120px);
+  border: 1px solid #dce7f2;
+  border-radius: 26px;
+  overflow: hidden;
   background: #fff;
+  box-shadow: 0 25px 65px #112e4c12;
 }
 .auth-picture {
-  background:
-    linear-gradient(0deg, #0d2943e8, #13324b45 70%),
-    url("/seceda.webp") center/cover;
-  display: flex;
-  align-items: flex-end;
-  padding: clamp(28px, 5vw, 78px);
+  display: grid;
+  align-items: center;
+  min-width: 0;
+  padding: 16px;
+  background: linear-gradient(155deg, #183752, #0f253c);
+}
+.auth-photo {
+  position: relative;
+  min-width: 0;
+  overflow: hidden;
+  border-radius: 16px;
+  background: #152c45;
   color: #fff;
+}
+.auth-photo img {
+  display: block;
+  width: 100%;
+  height: auto;
+}
+.auth-photo figcaption {
+  position: absolute;
+  inset: auto 0 0;
+  padding: 28px 20px 16px;
+  background: linear-gradient(0deg, #0d223cef, #0d223c8a 55%, transparent);
 }
 .auth-picture-kicker {
   display: flex;
@@ -22,18 +50,12 @@
   font-weight: 700;
   color: #dfedfa;
 }
-.auth-picture h2 {
-  font-family: Georgia, serif;
-  font-size: clamp(48px, 6vw, 92px);
-  font-weight: 500;
-  line-height: 0.93;
-  letter-spacing: -0.06em;
-  margin: 15px 0;
-}
 .auth-picture p {
   font-size: 14px;
-  color: #dae9f8;
+  color: #f0f6ff;
+  margin-top: 4px;
 }
+.auth-picture-kicker svg { flex-shrink: 0; }
 .auth-content {
   display: grid;
   place-items: center;
@@ -78,7 +100,10 @@
 }
 .auth-form .button {
   margin-top: 3px;
+  min-height: 45px;
 }
+.auth-switch button { min-height: 40px; }
+.auth-footer { flex-wrap: wrap; }
 .auth-footer {
   display: flex;
   justify-content: space-between;
@@ -743,30 +768,20 @@
   font-size: 11px;
 }
 @media (max-width: 780px) {
-  .auth-layout {
-    grid-template-columns: 1fr;
-  }
-  .auth-picture {
-    min-height: 210px;
-    padding: 24px;
-  }
-  .auth-picture h2 {
-    font-size: 42px;
-  }
-  .auth-content {
-    padding: 25px;
-  }
+  .auth-layout { padding: 12px; }
+  .auth-shell { grid-template-columns: minmax(0, 1fr); max-width: 520px; border-radius: 19px; }
+  .auth-picture { padding: 10px 10px 0; background: #fff; }
+  .auth-photo { border-radius: 12px; }
+  .auth-photo figcaption { padding: 22px 14px 10px; }
+  .auth-content { padding: 23px; }
 }
 @media (max-width: 530px) {
-  .auth-picture {
-    min-height: 145px;
-  }
-  .auth-picture h2 {
-    font-size: 31px;
-  }
-  .auth-picture-kicker {
-    font-size: 9px;
-  }
+  .auth-content { padding: 16px 18px 20px; }
+  .auth-card { gap: 10px; }
+  .auth-mark { width: 45px; height: 45px; }
+  .auth-card h1 { font-size: 32px; }
+  .auth-switch button { min-height: 44px; }
+  .auth-picture-kicker { font-size: 10px; }
   .store-lesson-filters {
     grid-template-columns: 1fr 1fr;
   }

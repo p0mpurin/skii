@@ -1040,5 +1040,11 @@
   "This lesson no longer needs a replacement.": "Für diesen Unterricht ist keine Vertretung mehr erforderlich.",
   "That instructor is no longer available for this assignment.": "Diese Lehrkraft ist für den Unterricht nicht mehr verfügbar.",
   "Replacement assigned": "Vertretung zugewiesen",
-  "1 new absence report": "1 neue Abwesenheitsmeldung"
+  "1 new absence report": "1 neue Abwesenheitsmeldung",
+  "{start}–{end} visible": "{start}–{end} sichtbar",
+  "Timetable scale": "Stundenplanansicht",
+  "Timetable position": "Position im Stundenplan",
+  "Fit day": "Ganzer Tag",
+  "Larger slots": "Größere Zeitfelder",
+  "Ski instructors in the Dolomites": "Skilehrkräfte in den Dolomiten"
 }

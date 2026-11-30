@@ -1,6 +1,6 @@
 "use client";
 import { useUi } from "@/components/app-language";
-import { useMemo, useRef, useState } from "react";
+import { useId, useMemo, useRef, useState, type CSSProperties } from "react";
 import {
   DndContext,
   useDraggable,
@@ -58,6 +58,7 @@ import {
   cn,
 } from "./ui";
 import type { Draft } from "./booking";
+import { PlannerTimeline } from "./planner-timeline";
 type Slot = { instructorId: string; start: number; date: string };
 type Entry = {
   id: string;
@@ -245,6 +246,7 @@ export function Planner({
   const { tr, language: uiLocale } = useUi();
   const [day, setDay] = useState(school.settings.demoDate);
   const [mode, setMode] = useState<"Day" | "Week">("Day");
+  const [detailed, setDetailed] = useState(false);
   const [queue, setQueue] = useState(true);
   const [search, setSearch] = useState("");
   const [filters, setFilters] = useState(false);
@@ -254,7 +256,8 @@ export function Planner({
   const [location, setLocation] = useState("");
   const [busy, setBusy] = useState(false);
   const [checkingIn, setCheckingIn] = useState(false);
-  const scrollPane = useRef<HTMLElement>(null);
+  const scrollPane = useRef<HTMLDivElement>(null);
+  const viewportId = useId();
   const customers = useMemo(
     () => new Map(school.customers.map((c) => [c.id, c.name])),
     [school.customers],
@@ -475,7 +478,7 @@ export function Planner({
   }
   return (
     <>
-      <header className="page-heading">
+      <header className="page-heading planner-heading">
         <div>
           <h1>{tr("Planning")}</h1>
           <p>{tr("Manage the instructor calendar and assign reservations.")}</p>
@@ -564,8 +567,14 @@ export function Planner({
               {(["Day", "Week"] as const).map((x) => (
                 <button
                   key={x}
+                  type="button"
                   className={mode === x ? "selected" : ""}
-                  onClick={() => setMode(x)}
+                  aria-pressed={mode === x}
+                  onClick={() => {
+                    if (mode === x) return;
+                    if (scrollPane.current) scrollPane.current.scrollLeft = 0;
+                    setMode(x);
+                  }}
                 >
                   {tr(x)}
                 </button>
@@ -574,6 +583,7 @@ export function Planner({
             <Button
               variant="outline"
               size="small"
+              aria-expanded={queue}
               onClick={() => setQueue(!queue)}
             >
               {queue ? (
@@ -581,12 +591,16 @@ export function Planner({
               ) : (
                 <PanelRightOpen size={16} />
               )}{" "}
-              {tr("Queue")}
+              {tr("Queue")}{" "}
+              {pending.length > 0 && (
+                <span className="planner-control-count">{pending.length}</span>
+              )}
             </Button>
           </div>
           <Button
             size="small"
             variant={filters ? "default" : "outline"}
+            aria-expanded={filters}
             onClick={() => setFilters(!filters)}
           >
             <SlidersHorizontal size={15} /> {tr("Filters")}
@@ -598,50 +612,6 @@ export function Planner({
                 ")"
               : ""}
           </Button>
-          {mode === "Week" && (
-            <div className="planner-pan">
-              <Button
-                size="icon"
-                variant="outline"
-                aria-label={tr("Scroll timetable left")}
-                onClick={() =>
-                  scrollPane.current?.scrollBy({
-                    left: -350,
-                    behavior: "smooth",
-                  })
-                }
-              >
-                <ChevronLeft size={16} />
-              </Button>
-              <Button
-                size="icon"
-                variant="outline"
-                aria-label={tr("Scroll timetable right")}
-                onClick={() =>
-                  scrollPane.current?.scrollBy({
-                    left: 350,
-                    behavior: "smooth",
-                  })
-                }
-              >
-                <ChevronRight size={16} />
-              </Button>
-            </div>
-          )}
-          <div className="planner-legend">
-            <span>
-              <i className="private" /> {tr("Private")}
-            </span>
-            <span>
-              <i className="group" /> {tr("Group")}
-            </span>
-            <span>
-              <i className="pending" /> {tr("Pending")}
-            </span>
-            <span>
-              <i className="blocked" /> {tr("Unavailable")}
-            </span>
-          </div>
         </div>
         {filters && (
           <div className="filter-grid">
@@ -705,98 +675,144 @@ export function Planner({
           }}
           onDragEnd={drop}
         >
-          <section
-            ref={scrollPane}
-            className="panel planner-scroll"
-            aria-label={tr("Instructor timetable")}
-            tabIndex={0}
-            onKeyDown={(event) => {
-              if (
-                event.target !== event.currentTarget ||
-                !["ArrowLeft", "ArrowRight"].includes(event.key)
-              )
-                return;
-              event.preventDefault();
-              event.currentTarget.scrollBy({
-                left: event.key === "ArrowLeft" ? -120 : 120,
-              });
-            }}
-          >
+          <section className="panel planner-board">
+            <PlannerTimeline
+              viewport={scrollPane}
+              viewportId={viewportId}
+              days={days}
+              start={min}
+              end={max}
+              open={school.settings.open}
+              close={school.settings.close}
+              detailed={detailed}
+              onScale={setDetailed}
+            />
             <div
-              className={cn("planner-grid", mode === "Week" && "week")}
-              style={{
-                gridTemplateColumns: `170px repeat(${days.length}, minmax(${mode === "Day" ? 640 : 350}px,1fr))`,
+              ref={scrollPane}
+              id={viewportId}
+              className="planner-scroll"
+              role="region"
+              aria-label={tr("Instructor timetable")}
+              tabIndex={0}
+              onKeyDown={(event) => {
+                if (event.target !== event.currentTarget) return;
+                const pane = event.currentTarget;
+                switch (event.key) {
+                  case "Home":
+                    pane.scrollLeft = 0;
+                    break;
+                  case "End":
+                    pane.scrollLeft = pane.scrollWidth;
+                    break;
+                  case "ArrowLeft":
+                    pane.scrollLeft -= 120;
+                    break;
+                  case "ArrowRight":
+                    pane.scrollLeft += 120;
+                    break;
+                  default:
+                    return;
+                }
+                event.preventDefault();
               }}
             >
-              <div className="plan-head instructor-sticky">
-                <strong>{tr("Instructor")}</strong>
-                <small>
-                  {instructors.length} {tr("resources")}
-                </small>
-              </div>
-              {days.map((d) => (
-                <div className="plan-head day-head" key={d}>
-                  {mode === "Week" && (
-                    <strong>
-                      {formatDay(
-                        d,
-                        {
-                          weekday: "short",
-                          day: "numeric",
-                          month: "short",
-                        },
-                        uiLocale,
-                      )}
-                    </strong>
-                  )}
-                  <div
-                    className="plan-times"
-                    style={{
-                      gridTemplateColumns: `repeat(${slots.length},1fr)`,
-                    }}
-                  >
-                    {slots.map((t) => (
-                      <span key={t}>
-                        {t % 60 === 0 && (mode === "Day" || t % 120 === 0)
-                          ? clock(t)
-                          : ""}
-                      </span>
-                    ))}
-                  </div>
+              <div
+                className={cn("planner-grid", mode === "Week" && "week")}
+                style={
+                  {
+                    "--plan-days": days.length,
+                    "--plan-day-min":
+                      slots.length *
+                        (mode === "Week" ? 26 : detailed ? 48 : 25) +
+                      "px",
+                  } as CSSProperties
+                }
+              >
+                <div className="plan-head instructor-sticky">
+                  <strong>{tr("Instructor")}</strong>
+                  <small>
+                    {instructors.length} {tr("resources")}
+                  </small>
                 </div>
-              ))}
-              {instructors.map((i) => (
-                <div className="plan-row" key={i.id}>
-                  <div className="instructor-sticky plan-instructor">
-                    <Avatar name={i.name} color={i.color} size="small" />
-                    <div>
-                      <strong>{i.name}</strong>
-                      {mode === "Day" ? (
-                        <small className="plan-shift">
-                          {(() => {
-                            const shift = i.shifts.find(
-                              (item) => item.weekday === weekday(day),
-                            );
-                            return shift
-                              ? clock(shift.start) + "–" + clock(shift.end)
-                              : tr("Off duty");
-                          })()}
-                        </small>
-                      ) : (
-                        <small>
-                          {i.disciplines.map((item) => tr(item)).join(" / ")} ·{" "}
-                          {i.languages.map((l) => l.toUpperCase()).join(" ")}
-                        </small>
-                      )}
+                {days.map((d) => (
+                  <div className="plan-head day-head" key={d}>
+                    {mode === "Week" && (
+                      <strong>
+                        {formatDay(
+                          d,
+                          {
+                            weekday: "short",
+                            day: "numeric",
+                            month: "short",
+                          },
+                          uiLocale,
+                        )}
+                      </strong>
+                    )}
+                    <div
+                      className="plan-times"
+                      style={{
+                        gridTemplateColumns: `repeat(${slots.length},1fr)`,
+                      }}
+                    >
+                      {slots.map((t) => (
+                        <span key={t}>
+                          {t % 60 === 0 && (mode === "Day" || t % 120 === 0)
+                            ? clock(t)
+                            : ""}
+                        </span>
+                      ))}
                     </div>
                   </div>
-                  {days.map((d) => track(i, d))}
-                </div>
-              ))}
+                ))}
+                {instructors.map((i) => (
+                  <div className="plan-row" key={i.id}>
+                    <div className="instructor-sticky plan-instructor">
+                      <Avatar name={i.name} color={i.color} size="small" />
+                      <div>
+                        <strong>{i.name}</strong>
+                        {mode === "Day" ? (
+                          <small className="plan-shift">
+                            {(() => {
+                              const shift = i.shifts.find(
+                                (item) => item.weekday === weekday(day),
+                              );
+                              return shift
+                                ? clock(shift.start) + "–" + clock(shift.end)
+                                : tr("Off duty");
+                            })()}
+                          </small>
+                        ) : (
+                          <small>
+                            {i.disciplines.map((item) => tr(item)).join(" / ")}{" "}
+                            ·{" "}
+                            {i.languages.map((l) => l.toUpperCase()).join(" ")}
+                          </small>
+                        )}
+                      </div>
+                    </div>
+                    {days.map((d) => track(i, d))}
+                  </div>
+                ))}
+              </div>
+              {!instructors.length && (
+                <Empty title={tr("No matching instructors")} />
+              )}
             </div>
-            {!instructors.length && (
-              <Empty title={tr("No matching instructors")} />
-            )}
+            <div className="planner-legend">
+              <span>
+                <i className="private" aria-hidden /> {tr("Private")}
+              </span>
+              <span>
+                <i className="group" aria-hidden /> {tr("Group")}
+              </span>
+              <span>
+                <i className="pending" aria-hidden /> {tr("Pending")}
+              </span>
+              <span>
+                <i className="blocked" aria-hidden /> {tr("Unavailable")}
+              </span>
+            </div>
           </section>
           {queue && (
             <section className="panel queue">

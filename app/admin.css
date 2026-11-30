@@ -317,7 +317,8 @@
   border: 1px solid #d9e9fb;
   overflow: hidden;
   border-radius: 13px;
-  background: #dfeefa;
+  background: #193b5b;
+  color: #fff;
 }
 .overview-hero::before {
   position: absolute;
@@ -325,14 +326,9 @@
   inset: 0;
   z-index: -1;
   background:
-    linear-gradient(
-      90deg,
-      #eaf4ff 0%,
-      #eaf4fff9 25%,
-      #e9f4ffe6 40%,
-      #e9f4ff26 75%
-    ),
-    url("/ski-instructors.webp") right 51% / cover no-repeat;
+    linear-gradient(90deg, #102b46f5 0%, #102b46df 28%, #102b466b 54%, transparent 76%),
+    linear-gradient(0deg, #10263f65, transparent 48%),
+    url("/dolomites-groomer.webp") center 44% / cover no-repeat;
 }
 .overview-hero-copy {
   position: relative;
@@ -341,7 +337,7 @@
   display: flex;
   align-items: center;
   gap: 5px;
-  color: #2059a0;
+  color: #d4e9ff;
   font-size: 10px;
   font-weight: 750;
   letter-spacing: 0.105em;
@@ -355,19 +351,20 @@
   line-height: 1.13;
   color: #142641;
 }
+.overview-hero h1 { color: #fff; }
 .overview-hero p {
   margin-top: 7px;
-  color: #425978;
+  color: #f1f6ff;
   font-size: 13.5px;
 }
 .hero-date {
   display: inline-flex;
   align-items: center;
   gap: 6px;
-  background: #f8fbffe8;
-  border: 1px solid #dbe8f8;
+  background: #102b46b0;
+  border: 1px solid #e4efff80;
   border-radius: 6px;
-  color: #3d5676;
+  color: #f4f8ff;
   font-weight: 610;
   font-size: 11px;
   padding: 5px 8px;
@@ -375,6 +372,7 @@
 }
 .hero-buttons {
   display: flex;
+  flex-wrap: wrap;
   gap: 8px;
   align-items: center;
 }
@@ -853,8 +851,8 @@ td strong {
   }
   .overview-hero::before {
     background:
-      linear-gradient(90deg, #eaf4fff8, #eaf4ffb5 73%, #e9f4ff65),
-      url("/seceda.webp") center/cover no-repeat;
+      linear-gradient(90deg, #102b46f5, #102b46b8 55%, #102b4640),
+      url("/dolomites-groomer.webp") 58% 44% / cover no-repeat;
   }
   .metrics-grid {
     grid-template-columns: repeat(2, minmax(0, 1fr));

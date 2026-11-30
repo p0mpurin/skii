@@ -1040,5 +1040,11 @@
   "This lesson no longer needs a replacement.": "Questa lezione non richiede più un sostituto.",
   "That instructor is no longer available for this assignment.": "Il maestro non è più disponibile per questa lezione.",
   "Replacement assigned": "Sostituto assegnato",
-  "1 new absence report": "1 nuova segnalazione di assenza"
+  "1 new absence report": "1 nuova segnalazione di assenza",
+  "{start}–{end} visible": "In vista {start}–{end}",
+  "Timetable scale": "Scala dell’orario",
+  "Timetable position": "Posizione nell’orario",
+  "Fit day": "Giornata intera",
+  "Larger slots": "Fasce più ampie",
+  "Ski instructors in the Dolomites": "Maestri di sci nelle Dolomiti"
 }

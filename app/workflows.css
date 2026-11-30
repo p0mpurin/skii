@@ -580,24 +580,30 @@ button.mini-row:hover {
 .planner-controls {
   display: flex;
   align-items: center;
-  justify-content: space-between;
-  gap: 8px;
   flex-wrap: wrap;
-}
-.planner-controls {
-  justify-content: flex-start;
+  gap: 8px;
 }
 .planner-controls .searchbox {
-  flex: 1 1 150px;
-  max-width: 250px;
+  flex: 1 1 175px;
+  max-width: 290px;
+  min-width: 0;
 }
-.planner-controls .heading-actions, .planner-pan {
-  display: flex;
+.planner-controls .heading-actions, .planner-heading .heading-actions {
   flex-wrap: wrap;
-  gap: 4px;
+  gap: 6px;
 }
-.planner-scroll {
-  scrollbar-gutter: stable;
+.planner-control-count {
+  color: #835219;
+  background: #fff2db;
+  font-size: 11px;
+  line-height: 1.3;
+  border-radius: 999px;
+  padding: 2px 5px;
+}
+.planner-controls .date-picker:focus-within {
+  border-radius: 6px;
+  outline: 2px solid var(--accent);
+  outline-offset: 1px;
 }
 .plan-instructor .plan-shift {
   font-size: 11px;
@@ -663,8 +669,9 @@ button.mini-row:hover {
   align-items: center;
   gap: 10px;
   flex-wrap: wrap;
-  margin-left: auto;
-  color: #546781;
+  padding: 9px 12px;
+  border-top: 1px solid #e5edf5;
+  color: #425a75;
   font-size: 11px;
 }
 .planner-legend .private {
@@ -699,16 +706,67 @@ button.mini-row:hover {
 .planner-layout.with-queue {
   grid-template-columns: minmax(0, 1fr) 226px;
 }
+.planner-board {
+  --plan-instructor-width: 164px;
+  min-width: 0;
+}
+.planner-timeline {
+  display: grid;
+  gap: 7px;
+  padding: 8px 12px;
+  border-bottom: 1px solid #dfe8f3;
+}
+.planner-timeline-controls {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 5px 12px;
+}
+.planner-time-label {
+  font-weight: 680;
+  color: #284a68;
+  font-size: 12px;
+  font-variant-numeric: tabular-nums;
+}
+.planner-timeline-scroll {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 9px;
+}
+.planner-timeline-scroll .icon-button {
+  width: 34px;
+  min-height: 34px;
+}
+.planner-timeline-scroll input[type="range"] {
+  width: 100%;
+  min-width: 0;
+  height: 28px;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  border-radius: 4px;
+  background: transparent;
+  accent-color: #326ab1;
+  cursor: ew-resize;
+}
 .planner-scroll {
   max-height: min(64vh, 730px);
   min-height: 220px;
   overflow: auto;
   position: relative;
-  scrollbar-color: #c6d3e4 transparent;
+  scrollbar-color: #a6bbd2 #ecf2f8;
+  overscroll-behavior-inline: none;
+  scroll-padding: 42px 8px 0 var(--plan-instructor-width);
+}
+.planner-scroll:focus-visible {
+  outline-offset: -2px;
 }
 .planner-grid {
   display: grid;
-  min-width: 100%;
+  grid-template-columns: var(--plan-instructor-width) repeat(var(--plan-days), minmax(var(--plan-day-min), 1fr));
+  min-width: max(100%, calc(var(--plan-instructor-width) + var(--plan-days) * var(--plan-day-min)));
   isolation: isolate;
 }
 .plan-row {
@@ -782,10 +840,10 @@ button.mini-row:hover {
   text-overflow: ellipsis;
 }
 .plan-instructor strong {
-  font-size: 11px;
+  font-size: 12px;
 }
 .plan-instructor small {
-  font-size: 9.8px;
+  font-size: 10px;
   color: #61738b;
 }
 .plan-track {
@@ -993,8 +1051,13 @@ button.mini-row:hover {
 }
 @media (max-width: 740px) {
   .planner-layout.with-queue {
-    grid-template-columns: 1fr;
+    grid-template-columns: minmax(0, 1fr);
   }
+  .planner-board { --plan-instructor-width: 121px; }
+  .planner-timeline-scroll .icon-button { width: 44px; min-height: 44px; }
+  .plan-instructor { padding-inline: 8px; }
+  .plan-instructor .avatar { display: none; }
+  .plan-instructor > div { width: 100%; }
   .queue {
     max-height: 280px;
   }
@@ -1009,6 +1072,15 @@ button.mini-row:hover {
   .settings-grid {
     grid-template-columns: 1fr;
   }
+  .planner-heading .heading-actions { width: 100%; }
+  .planner-heading .heading-actions .button { min-height: 42px; }
+  .planner-controls .searchbox {
+    order: 1;
+    flex-basis: 100%;
+    max-width: none;
+  }
+  .planner-controls .date-controls { flex-wrap: wrap; }
+  .planner-scroll .day-head { padding-bottom: 6px; }
   .people-grid {
     gap: 7px;
   }
