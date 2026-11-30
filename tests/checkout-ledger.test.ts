@@ -70,7 +70,7 @@ test("Stripe settlement validates the amount and writes one full charge and noti
   assert.equal(hold.paymentIntent, "pi_test_1");
   assert.equal(paymentInfo(s, r).entries.length, 1);
   assert.equal(paymentInfo(s, r).paid, r.total);
-  assert.equal(paymentInfo(s, r).status, "Fully paid");
+  assert.equal(paymentInfo(s, r).status, "Paid");
   assert.equal(paymentInfo(s, r).entries[0].allocation?.fee, 150);
   assert.deepEqual(
     s.office.notifications.map((n) => n.kind),

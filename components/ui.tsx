@@ -85,7 +85,6 @@ export function Badge({ value }: { value: string }) {
     Queued: "amber",
     Simulated: "violet",
     Completed: "green",
-    "Fully paid": "green",
     "Deposit paid": "amber",
     Pending: "amber",
     Unpaid: "gray",

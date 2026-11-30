@@ -2,7 +2,9 @@
 import { LanguagePicker, useUi } from "@/components/app-language";
 import {
   useCallback,
+  useDeferredValue,
   useEffect,
+  useMemo,
   useRef,
   useState,
   type MouseEvent,
@@ -20,6 +22,7 @@ import {
   Command,
   CreditCard,
   FlaskConical,
+  Gauge,
   Globe2,
   LayoutDashboard,
   Menu,
@@ -98,7 +101,8 @@ type Modal =
   | { type: "reservation"; id: string; customerProfile?: boolean }
   | { type: "course"; id: string; showRoster?: boolean }
   | { type: "customer" | "instructor" | "product"; id: string }
-  | { type: "search" | "demo" | "reset" | "activity" | "emails" };
+  | { type: "reset"; scale?: "standard" | "stress" }
+  | { type: "search" | "demo" | "activity" | "emails" };
 const safeView = (view?: string | null): View =>
   nav.find((n) => n.id === view)?.id ?? "overview";
 export function Admin({
@@ -231,7 +235,7 @@ export function Admin({
     window.addEventListener("keydown", keyboard);
     return () => window.removeEventListener("keydown", keyboard);
   }, [modal, school]);
-  function go(next: View, f = "") {
+  const go = useCallback((next: View, f = "") => {
     setView(next);
     setFilter(f);
     setMobile(false);
@@ -242,7 +246,7 @@ export function Admin({
     if (location.pathname + location.search !== path)
       history.pushState(null, "", path);
     window.scrollTo(0, 0);
-  }
+  }, []);
   function link(e: MouseEvent<HTMLAnchorElement>, id: View) {
     if (e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) return;
     e.preventDefault();
@@ -250,10 +254,22 @@ export function Admin({
   }
   const current = nav.find((n) => n.id === view)!;
   const close = () => setModal(null);
-  const open = (id: string) => setModal({ type: "reservation", id });
-  const openCustomer = (id: string) => setModal({ type: "customer", id });
-  const openCourse = (id: string) => setModal({ type: "course", id });
-  const add = (draft: Draft = {}) => setModal({ type: "booking", draft });
+  const open = useCallback(
+    (id: string) => setModal({ type: "reservation", id }),
+    [],
+  );
+  const openCustomer = useCallback(
+    (id: string) => setModal({ type: "customer", id }),
+    [],
+  );
+  const openCourse = useCallback(
+    (id: string) => setModal({ type: "course", id }),
+    [],
+  );
+  const add = useCallback(
+    (draft: Draft = {}) => setModal({ type: "booking", draft }),
+    [],
+  );
   const selected =
     modal?.type === "reservation"
       ? school?.reservations.find((x) => x.id === modal.id)
@@ -265,14 +281,112 @@ export function Admin({
       : fromBooking
         ? selected?.customerId
         : undefined;
-  const statusNote =
-    school?.reservations.filter(
-      (r) =>
-        r.date >= school.settings.demoDate &&
-        active(r) &&
-        r.status !== "Completed" &&
-        schedulingWarning(school, r),
-    ).length ?? 0;
+  // Checking every upcoming lesson is costly at scale: only redo it when the
+  // school data changes, not on every click, toast or dialog.
+  const statusNote = useMemo(
+    () =>
+      school?.reservations.filter(
+        (r) =>
+          r.date >= school.settings.demoDate &&
+          active(r) &&
+          r.status !== "Completed" &&
+          schedulingWarning(school, r),
+      ).length ?? 0,
+    [school],
+  );
+  // The sidebar highlights the new view at once; the (possibly heavy) page
+  // renders right after without blocking the click.
+  const shownView = useDeferredValue(view);
+  const content = useMemo(
+    () =>
+      school ? (
+        <>
+          {shownView === "overview" && (
+            <Overview
+              school={school}
+              staffName={staffName}
+              onPlanner={() => go("planner")}
+              onReservations={() => go("reservations")}
+              onNew={() => add()}
+              onCustomer={() => openCustomer("new")}
+              onPending={() => go("reservations", "attention")}
+              onOpen={open}
+            />
+          )}
+          {shownView === "planner" && (
+            <Planner
+              key={plannerKey}
+              school={school}
+              mutate={mutate}
+              onNew={add}
+              onOpen={open}
+              onCourse={(id) =>
+                setModal({ type: "course", id, showRoster: true })
+              }
+              notify={notify}
+            />
+          )}
+          {shownView === "reservations" && (
+            <Reservations
+              key={filter}
+              school={school}
+              filter={filter}
+              onOpen={open}
+              onNew={() => add()}
+              mutate={mutate}
+              notify={notify}
+            />
+          )}
+          {shownView === "instructors" && (
+            <Instructors
+              school={school}
+              onOpen={(id) => setModal({ type: "instructor", id })}
+              onNew={() => setModal({ type: "instructor", id: "new" })}
+            />
+          )}
+          {shownView === "customers" && (
+            <Customers
+              school={school}
+              onOpen={openCustomer}
+              onNew={() => openCustomer("new")}
+            />
+          )}
+          {shownView === "courses" && (
+            <Courses
+              school={school}
+              onCourse={openCourse}
+              onProduct={(id) => setModal({ type: "product", id })}
+            />
+          )}
+          {shownView === "finance" && actor.role !== "scheduler" && (
+            <FinanceCenter school={school} mutate={mutate} onOpen={open} />
+          )}
+          {shownView === "finance" && actor.role === "scheduler" && (
+            <Empty title={tr("Finance access is restricted")} />
+          )}
+          {shownView === "analytics" && <Analytics school={school} />}
+          {shownView === "settings" && (
+            <Settings school={school} mutate={mutate} />
+          )}
+        </>
+      ) : null,
+    [
+      shownView,
+      school,
+      filter,
+      plannerKey,
+      staffName,
+      actor.role,
+      mutate,
+      notify,
+      go,
+      add,
+      open,
+      openCustomer,
+      openCourse,
+      tr,
+    ],
+  );
   return (
     <div
       className={cn(
@@ -489,75 +603,7 @@ export function Admin({
               <Progress />
             )
           ) : (
-            <>
-              {view === "overview" && (
-                <Overview
-                  school={school}
-                  staffName={staffName}
-                  onPlanner={() => go("planner")}
-                  onReservations={() => go("reservations")}
-                  onNew={() => add()}
-                  onCustomer={() => openCustomer("new")}
-                  onPending={() => go("reservations", "attention")}
-                  onOpen={open}
-                />
-              )}
-              {view === "planner" && (
-                <Planner
-                  key={plannerKey}
-                  school={school}
-                  mutate={mutate}
-                  onNew={add}
-                  onOpen={open}
-                  onCourse={(id) =>
-                    setModal({ type: "course", id, showRoster: true })
-                  }
-                  notify={notify}
-                />
-              )}
-              {view === "reservations" && (
-                <Reservations
-                  key={filter}
-                  school={school}
-                  filter={filter}
-                  onOpen={open}
-                  onNew={() => add()}
-                  mutate={mutate}
-                  notify={notify}
-                />
-              )}
-              {view === "instructors" && (
-                <Instructors
-                  school={school}
-                  onOpen={(id) => setModal({ type: "instructor", id })}
-                  onNew={() => setModal({ type: "instructor", id: "new" })}
-                />
-              )}
-              {view === "customers" && (
-                <Customers
-                  school={school}
-                  onOpen={openCustomer}
-                  onNew={() => openCustomer("new")}
-                />
-              )}
-              {view === "courses" && (
-                <Courses
-                  school={school}
-                  onCourse={openCourse}
-                  onProduct={(id) => setModal({ type: "product", id })}
-                />
-              )}
-              {view === "finance" && actor.role !== "scheduler" && (
-                <FinanceCenter school={school} mutate={mutate} onOpen={open} />
-              )}
-              {view === "finance" && actor.role === "scheduler" && (
-                <Empty title={tr("Finance access is restricted")} />
-              )}
-              {view === "analytics" && <Analytics school={school} />}
-              {view === "settings" && (
-                <Settings school={school} mutate={mutate} />
-              )}
-            </>
+            <>{content}</>
           )}
         </main>
       </div>
@@ -756,6 +802,13 @@ export function Admin({
               )}
             </p>
             <Button
+              variant="outline"
+              onClick={() => setModal({ type: "reset", scale: "stress" })}
+            >
+              <Gauge size={16} />{" "}
+              {tr("Load stress test: 150 instructors, 5,000 clients")}
+            </Button>
+            <Button
               variant="danger"
               onClick={() => setModal({ type: "reset" })}
             >
@@ -766,10 +819,20 @@ export function Admin({
       )}
       {school?.demo && modal?.type === "reset" && (
         <Dialog
-          title={tr("Reset demonstration data?")}
-          subtitle={tr(
-            "This replaces any changes with the original fictional records.",
-          )}
+          title={
+            modal.scale === "stress"
+              ? tr("Load the stress-test school?")
+              : tr("Reset demonstration data?")
+          }
+          subtitle={
+            modal.scale === "stress"
+              ? tr(
+                  "This replaces the demo with 150 instructors, 5,000 clients and about 6,500 lessons around the demo date.",
+                )
+              : tr(
+                  "This replaces any changes with the original fictional records.",
+                )
+          }
           onClose={close}
         >
           <div className="dialog-form">
@@ -777,7 +840,7 @@ export function Admin({
               variant="danger"
               onClick={async () => {
                 try {
-                  await mutate({ type: "reset" });
+                  await mutate({ type: "reset", scale: modal.scale });
                   setPlannerKey((k) => k + 1);
                   close();
                   go("overview");
@@ -786,7 +849,9 @@ export function Admin({
                 }
               }}
             >
-              {tr("Reset demo")}
+              {modal.scale === "stress"
+                ? tr("Load stress test")
+                : tr("Reset demo")}
             </Button>
             <Button variant="ghost" onClick={close}>
               {tr("Keep current data")}
@@ -836,35 +901,51 @@ function Reservations({
   const [date, setDate] = useState("");
   const [page, setPage] = useState(0);
   const [busy, setBusy] = useState(false);
-  const rows = school.reservations
-    .filter((r) => {
-      if (isAwaitingCheckout(school, r.id)) return false;
-      const c = school.customers.find((c) => c.id === r.customerId);
-      const match = [
-        r.id,
-        c?.name,
-        c?.email,
-        c?.taxCode,
-        ...r.participants.map((p) => p.name),
-      ]
-        .join(" ")
-        .toLowerCase()
-        .includes(query.toLowerCase());
-      return (
-        match &&
-        (!status ||
-          (status === "attention"
-            ? r.date >= school.settings.demoDate &&
-              !!schedulingWarning(school, r)
-            : r.status === status)) &&
-        (!source || r.source === source) &&
-        (!date || r.date === date)
-      );
-    })
-    .toSorted(
-      (a, b) =>
-        b.createdAt.localeCompare(a.createdAt) || b.date.localeCompare(a.date),
-    );
+  const customers = useMemo(
+    () => new Map(school.customers.map((c) => [c.id, c])),
+    [school.customers],
+  );
+  const needle = query.toLowerCase();
+  const rows = useMemo(
+    () =>
+      school.reservations
+        .filter((r) => {
+          if (
+            (source && r.source !== source) ||
+            (date && r.date !== date) ||
+            (status && status !== "attention" && r.status !== status) ||
+            isAwaitingCheckout(school, r.id)
+          )
+            return false;
+          const c = customers.get(r.customerId);
+          const match = [
+            r.id,
+            c?.name,
+            c?.email,
+            c?.taxCode,
+            ...r.participants.map((p) => p.name),
+          ]
+            .join(" ")
+            .toLowerCase()
+            .includes(needle);
+          return (
+            match &&
+            (!status ||
+              (status === "attention"
+                ? r.date >= school.settings.demoDate &&
+                  !!schedulingWarning(school, r)
+                : r.status === status)) &&
+            (!source || r.source === source) &&
+            (!date || r.date === date)
+          );
+        })
+        .toSorted(
+          (a, b) =>
+            b.createdAt.localeCompare(a.createdAt) ||
+            b.date.localeCompare(a.date),
+        ),
+    [school, customers, needle, status, source, date],
+  );
   const current = Math.min(page, Math.max(0, Math.ceil(rows.length / 15) - 1));
   const pending = rows.filter(
     (r) =>
@@ -1035,11 +1116,12 @@ function GlobalSearch({
       : []),
     ...(q
       ? (school?.reservations
-          .filter((x) =>
-            !isAwaitingCheckout(school, x.id) &&
-            (x.id + " " + x.participants.map((p) => p.name).join(" "))
-              .toLowerCase()
-              .includes(q),
+          .filter(
+            (x) =>
+              !isAwaitingCheckout(school, x.id) &&
+              (x.id + " " + x.participants.map((p) => p.name).join(" "))
+                .toLowerCase()
+                .includes(q),
           )
           .slice(0, 5)
           .map((x) => ({

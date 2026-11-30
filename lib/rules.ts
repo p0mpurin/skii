@@ -5,6 +5,9 @@ import {
   clock,
   weekday,
   romeDate,
+  inSeason,
+  season,
+  formatDay,
   paymentInfo,
   bookingContact,
   privateSessions,
@@ -24,6 +27,17 @@ import {
 } from "./model";
 
 export class RuleError extends Error {}
+const today = (s: Snapshot) => (s.demo ? s.settings.demoDate : romeDate());
+/** Lessons can only be booked or moved within the configured season. */
+export function seasonDate(s: Snapshot, date: string) {
+  return inSeason(s.settings, today(s), date);
+}
+export function seasonMessage(s: Snapshot) {
+  const { start, end } = season(s.settings, today(s));
+  const label = (day: string) =>
+    formatDay(day, { day: "numeric", month: "short", year: "numeric" }, "en");
+  return `Lessons run during the season, ${label(start)} – ${label(end)}.`;
+}
 export function requireRule(
   condition: unknown,
   message: string,
@@ -131,14 +145,37 @@ type Lesson = Pick<
   | "requiredLanguage"
   | "packageDays"
 > & { qualification?: string };
+const scheduleIndex = Symbol("scheduleIndex");
+type IndexedSnapshot = Snapshot & {
+  [scheduleIndex]?: Map<string, Reservation[]>;
+};
+/**
+ * Index private reservations by instructor for a snapshot that will only be
+ * read from now on (a client render, a slot search). Mutations must not use it.
+ */
+export function readOnlySchedule<T extends Snapshot>(s: T): T {
+  const indexed = s as T & IndexedSnapshot;
+  if (indexed[scheduleIndex]) return s;
+  const index = new Map<string, Reservation[]>();
+  for (const r of s.reservations)
+    if (r.instructorId && !r.courseId) {
+      const list = index.get(r.instructorId);
+      if (list) list.push(r);
+      else index.set(r.instructorId, [r]);
+    }
+  Object.defineProperty(indexed, scheduleIndex, { value: index });
+  return s;
+}
 export function assignments(
   s: Snapshot,
   instructorId: string,
   date: string,
   ignoreId?: string,
 ) {
+  const index = (s as IndexedSnapshot)[scheduleIndex];
+  const pool = index ? (index.get(instructorId) ?? []) : s.reservations;
   return [
-    ...s.reservations
+    ...pool
       .filter(
         (r) =>
           r.instructorId === instructorId &&
@@ -231,6 +268,19 @@ export function recommendations(
 ) {
   const course = s.courses.find((c) => c.id === r.courseId);
   const people = r.participants;
+  const taughtBefore = new Set(
+    r.customerId
+      ? s.reservations
+          .filter(
+            (previous) =>
+              previous.id !== r.id &&
+              previous.customerId === r.customerId &&
+              previous.date <= r.date &&
+              active(previous),
+          )
+          .map((previous) => allocation(s, previous))
+      : [],
+  );
   return s.instructors
     .flatMap((i) => {
       if (
@@ -272,17 +322,7 @@ export function recommendations(
         score += 12;
         reasons.push("Teaches this skill level");
       }
-      if (
-        r.customerId &&
-        s.reservations.some(
-          (previous) =>
-            previous.id !== r.id &&
-            previous.customerId === r.customerId &&
-            previous.date <= r.date &&
-            active(previous) &&
-            allocation(s, previous) === i.id,
-        )
-      ) {
+      if (taughtBefore.has(i.id)) {
         score += 18;
         reasons.push("Has taught this customer before");
       }
@@ -365,6 +405,7 @@ export function fromBooking(
   const rateSource = partner ? "Hotel / agency" : input.source;
   requireRule(!online || s.settings.publicEnabled, "Online booking is closed.");
   const date = c?.sessions[0].date ?? input.date;
+  requireRule(seasonDate(s, date), seasonMessage(s));
   requireRule(
     !online || date >= (s.demo ? s.settings.demoDate : romeDate()),
     "Choose an upcoming date.",
@@ -548,6 +589,10 @@ export function schedulingUpdate(
   const p = s.products.find((p) => p.id === r.productId);
   requireRule(p, "Lesson product not found.");
   privateWindow(s, p, change.date, change.start, change.duration, true);
+  requireRule(
+    change.date === r.date || seasonDate(s, change.date),
+    seasonMessage(s),
+  );
   const next = { ...r, ...change };
   if (change.instructorId) {
     const i = s.instructors.find((i) => i.id === change.instructorId);
@@ -593,7 +638,8 @@ export function availability(
     quantity < 1 ||
     quantity > p.maxParticipants ||
     !s.settings.publicEnabled ||
-    date < (s.demo ? s.settings.demoDate : romeDate())
+    date < (s.demo ? s.settings.demoDate : romeDate()) ||
+    !seasonDate(s, date)
   )
     return [];
   const start = Math.ceil(Math.max(p.earliest, s.settings.open) / 30) * 30;

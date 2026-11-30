@@ -76,7 +76,9 @@ test("customer pays in full, admin assigns an instructor and checks the receipt"
     .click();
   await expect(booking.getByText("Needs an instructor")).toHaveCount(0);
   await booking.getByRole("button", { name: "Payments", exact: true }).click();
-  await expect(booking.getByText("Fully paid", { exact: true })).toBeVisible();
+  await expect(
+    booking.locator(".badge").getByText("Paid", { exact: true }),
+  ).toBeVisible();
   const receipt = await request.get(
     voucherUrl!.replace("/voucher/", "/receipt/"),
   );
@@ -91,7 +93,10 @@ test("customer pays in full, admin assigns an instructor and checks the receipt"
   ).toHaveCount(0);
   await page.getByRole("button", { name: /Dana Booking/ }).click();
   await expect(
-    page.getByRole("dialog").getByText("Fully paid", { exact: true }),
+    page
+      .getByRole("dialog")
+      .locator(".badge")
+      .getByText("Paid", { exact: true }),
   ).toBeVisible();
 });
 
@@ -148,7 +153,9 @@ test("planner opens a telephone reservation and customers are paginated", async 
   await booking.getByLabel("Sex").selectOption("Male");
   await booking.getByLabel("Full payment collected").selectOption("Cash");
   await booking.getByRole("button", { name: "Create reservation" }).click();
-  const details = page.getByRole("dialog", { name: /^SO-\d+ · Telephone Guest$/ });
+  const details = page.getByRole("dialog", {
+    name: /^SO-\d+ · Telephone Guest$/,
+  });
   await expect(details).toContainText("Telephone");
   const current: Snapshot = (await (await request.get("/api/school")).json())
     .snapshot;
@@ -172,7 +179,9 @@ test("planner opens a telephone reservation and customers are paginated", async 
     contact.getByRole("link", { name: "Email telephone-test@example.com" }),
   ).toHaveAttribute("href", "mailto:telephone-test@example.com");
   await expect(contact).toContainText("TSTGST80A01H501X");
-  const openProfile = contact.getByRole("button", { name: "Open customer profile" });
+  const openProfile = contact.getByRole("button", {
+    name: "Open customer profile",
+  });
   await openProfile.click();
   const profile = page.getByRole("dialog", {
     name: "Telephone Guest",
@@ -183,14 +192,20 @@ test("planner opens a telephone reservation and customers are paginated", async 
   await profile.getByRole("button", { name: "Save customer" }).click();
   await expect(profile).toHaveCount(0);
   await expect(openProfile).toBeFocused();
-  await expect(contact).toContainText("differ from the current customer profile");
+  await expect(contact).toContainText(
+    "differ from the current customer profile",
+  );
   await expect(page).toHaveURL(/\?view=planner$/);
   await details.getByRole("button", { name: "Close", exact: true }).click();
 
   const group = initial.courses.find(
     (course) => course.instructorId && course.sessions[0].date === date,
   )!;
-  await page.locator(".lesson-main").filter({ hasText: group.name }).first().click();
+  await page
+    .locator(".lesson-main")
+    .filter({ hasText: group.name })
+    .first()
+    .click();
   const roster = page.getByRole("dialog", { name: group.name, exact: true });
   await expect(
     roster.getByRole("button", { name: "Participant roster" }),
@@ -456,7 +471,8 @@ test("Ski Pilot keeps chats and meet-up pins scoped to the current assignment", 
     const wednesday = instructorPage.getByRole("button", {
       name: /Wednesday.*20.*January/,
     });
-    await expect(wednesday).toBeHidden();
+    // The phone home screen shows the week strip as glass day buttons.
+    await expect(wednesday).toBeVisible();
     await expect(
       instructorPage.locator(".pilot-lesson-icon").first(),
     ).toBeHidden();

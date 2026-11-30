@@ -102,7 +102,7 @@ test("full checkout produces an unassigned booking, voucher and ledger atomicall
   assert.equal(r.status, "Pending");
   assert.equal(voucher?.reservation.participants[0].name, "Demo Skier");
   assert.equal(paymentInfo(s, r).paid, 13000);
-  assert.equal(paymentInfo(s, r).status, "Fully paid");
+  assert.equal(paymentInfo(s, r).status, "Paid");
   assert.deepEqual(
     s.payments.find((p) => p.reservationId === r.id)?.allocation,
     { gross: 13150, fee: 150, school: 13000, provider: "Simulation" },
@@ -365,7 +365,7 @@ test("recording a legacy balance requires its full amount and preserves booking 
     method: "Cash",
   });
   assert.equal(s.payments.length, count + 1);
-  assert.equal(paymentInfo(s, r).status, "Fully paid");
+  assert.equal(paymentInfo(s, r).status, "Paid");
   assert.equal(r.status, "Confirmed");
 });
 
@@ -373,7 +373,7 @@ test("demo bookings pay in full upfront and only legacy demo fixtures are repair
   const s = seed();
   for (const r of s.reservations.filter((r) => r.status !== "Cancelled")) {
     const payment = paymentInfo(s, r);
-    assert.equal(payment.status, "Fully paid", r.id);
+    assert.equal(payment.status, "Paid", r.id);
     assert.equal(payment.entries.length, 1, r.id);
     assert.equal(payment.entries[0].at, r.createdAt, r.id);
     assert.ok(payment.entries[0].businessDate <= s.settings.demoDate, r.id);
@@ -392,8 +392,8 @@ test("demo bookings pay in full upfront and only legacy demo fixtures are repair
   assert.deepEqual(upgradeDemoPayments(live).payments, s.payments);
 
   upgradeDemoPayments(s);
-  assert.equal(paymentInfo(s, missing).status, "Fully paid");
-  assert.equal(paymentInfo(s, partial).status, "Fully paid");
+  assert.equal(paymentInfo(s, missing).status, "Paid");
+  assert.equal(paymentInfo(s, partial).status, "Paid");
   const count = s.payments.length;
   upgradeDemoPayments(s);
   assert.equal(s.payments.length, count);
@@ -601,7 +601,7 @@ test("prepaid redemption preserves the cash ledger and cancellation releases unu
     input: { ...input, source: "Walk-in", prepaidCode: credit.id },
   });
   const r = s.reservations.find((r) => r.id === id)!;
-  assert.equal(paymentInfo(s, r).status, "Fully paid");
+  assert.equal(paymentInfo(s, r).status, "Paid");
   assert.equal(s.payments.length, before);
   applyMutation(s, { type: "status", id: r.id, status: "Cancelled" });
   assert.ok(r.prepaid?.releasedAt);

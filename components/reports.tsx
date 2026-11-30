@@ -19,8 +19,10 @@ import {
   clock,
   euro,
   minutes,
+  season,
   sources,
   weekday,
+  DEFAULT_LOOKBACK_DAYS,
   type Settings as SettingsData,
   type Snapshot,
 } from "@/lib/model";
@@ -51,10 +53,11 @@ function SmallMetric({
   );
 }
 function breakdown(s: Snapshot, transactions: Snapshot["payments"]) {
+  const group = new Set(
+    s.reservations.filter((r) => r.courseId).map((r) => r.id),
+  );
   const privateNet = transactions
-    .filter(
-      (p) => !s.reservations.find((r) => r.id === p.reservationId)?.courseId,
-    )
+    .filter((p) => !group.has(p.reservationId))
     .reduce((n, p) => n + p.cents, 0);
   const net = transactions.reduce((n, p) => n + p.cents, 0);
   return {
@@ -67,7 +70,9 @@ export function Analytics({ school }: { school: Snapshot }) {
   const { tr, language } = useUi();
   const [period, setPeriod] = useState(7);
   const all = school.reservations;
-  const valid = all.filter((r) => active(r) && !isAwaitingCheckout(school, r.id));
+  const valid = all.filter(
+    (r) => active(r) && !isAwaitingCheckout(school, r.id),
+  );
   const d = ops(school);
   const course = capacity(school);
   const stats = breakdown(school, school.payments);
@@ -77,14 +82,13 @@ export function Analytics({ school }: { school: Snapshot }) {
         (all.filter((r) => r.status === "Cancelled").length * 100) / all.length,
       )
     : 0;
+  const sourceOf = new Map(all.map((r) => [r.id, r.source]));
   const channels = sources
     .map((name) => ({
       name,
       count: valid.filter((r) => r.source === name).length,
       revenue: school.payments
-        .filter(
-          (p) => all.find((r) => r.id === p.reservationId)?.source === name,
-        )
+        .filter((p) => sourceOf.get(p.reservationId) === name)
         .reduce((n, p) => n + p.cents, 0),
     }))
     .sort((a, b) => b.count - a.count);
@@ -355,6 +359,9 @@ export function Settings({
                 .filter(Boolean),
             ),
           ],
+          seasonStart: read("seasonStart"),
+          seasonEnd: read("seasonEnd"),
+          planningLookbackDays: Number(read("lookback")),
           demoDate: school.demo ? read("demoDate") : s.demoDate,
           locations,
           roles,
@@ -461,6 +468,32 @@ export function Settings({
         <section className="panel settings-panel">
           <h2>{tr("Booking and pricing")}</h2>
           <div className="form-grid">
+            <Field label={tr("Season starts")}>
+              <input
+                name="seasonStart"
+                required
+                type="date"
+                defaultValue={season(s, s.demoDate).start}
+              />
+            </Field>
+            <Field label={tr("Season ends")}>
+              <input
+                name="seasonEnd"
+                required
+                type="date"
+                defaultValue={season(s, s.demoDate).end}
+              />
+            </Field>
+            <Field label={tr("Planner look-back (days)")}>
+              <input
+                name="lookback"
+                type="number"
+                min="0"
+                max="120"
+                required
+                defaultValue={s.planningLookbackDays ?? DEFAULT_LOOKBACK_DAYS}
+              />
+            </Field>
             <Field label={tr("Opening time")}>
               <input
                 name="open"

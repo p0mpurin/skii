@@ -215,6 +215,9 @@ const settings = contact.omit({ language: true }).extend({
   autoAssign: z.boolean().optional(),
   requireTaxCode: z.boolean().optional(),
   skillCodes: z.array(z.string().trim().min(1).max(30)).max(30).optional(),
+  seasonStart: day.optional(),
+  seasonEnd: day.optional(),
+  planningLookbackDays: z.number().int().min(0).max(120).optional(),
   demoDate: day,
   roles: z
     .array(
@@ -388,7 +391,10 @@ export const mutationSchema = z.discriminatedUnion("type", [
     kind: z.enum(["private", "course"]),
     instructorId: id,
   }),
-  z.object({ type: z.literal("reset") }),
+  z.object({
+    type: z.literal("reset"),
+    scale: z.enum(["standard", "stress"]).optional(),
+  }),
 ]);
 export const publicBookingSchema = input
   .omit({

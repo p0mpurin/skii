@@ -5,6 +5,7 @@ import type {
   Snapshot,
   Voucher,
 } from "./model";
+import { readOnlySchedule } from "./rules";
 export type DashboardData = {
   snapshot: Snapshot;
   durability: "local" | "postgres" | "blob" | "temporary";
@@ -30,7 +31,27 @@ export async function schoolRequest<T>(
     throw new Error(data.error ?? "The request could not be completed.");
   return data;
 }
-export const fetchAdmin = () => schoolRequest<DashboardData>();
+// Snapshots in the browser are never mutated, so they can carry a read index.
+let lastAdmin: { tag: string; data: DashboardData } | null = null;
+/**
+ * Load the office data. When the server reports it unchanged (304), the same
+ * object comes back, so React skips re-rendering the whole workspace.
+ */
+export async function fetchAdmin(): Promise<DashboardData> {
+  const response = await fetch("/api/school", {
+    cache: "no-store",
+    headers: lastAdmin ? { "If-None-Match": lastAdmin.tag } : undefined,
+  });
+  if (response.status === 304 && lastAdmin) return lastAdmin.data;
+  const data = await response.json();
+  if (response.status === 401) location.replace("/login");
+  if (!response.ok)
+    throw new Error(data.error ?? "The request could not be completed.");
+  readOnlySchedule(data.snapshot);
+  const tag = response.headers.get("etag");
+  lastAdmin = tag ? { tag, data } : null;
+  return data;
+}
 export const fetchPublic = (partner = "") =>
   schoolRequest<PublicSchool>(
     "?view=public" + (partner ? "&partner=" + encodeURIComponent(partner) : ""),
@@ -43,6 +64,9 @@ export const submitAdmin = (action: Mutation, key?: string) =>
       ...(key ? { "Idempotency-Key": key } : {}),
     },
     body: JSON.stringify(action),
+  }).then((result) => {
+    if (result.snapshot) readOnlySchedule(result.snapshot);
+    return result;
   });
 export const checkout = (input: Omit<BookingInput, "source">, key: string) =>
   schoolRequest<{ voucher?: Voucher; redirectUrl?: string }>("?view=public", {

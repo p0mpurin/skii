@@ -38,6 +38,7 @@ import {
   type Person,
   type PublicSchool,
   type Voucher,
+  season,
 } from "@/lib/model";
 import { channelRate, price } from "@/lib/rules";
 import { DEFAULT_ONLINE_FEE } from "@/lib/office-model";
@@ -811,7 +812,16 @@ function Checkout({
                     <input
                       type="date"
                       required
-                      min={school.settings.demoDate}
+                      min={
+                        season(school.settings, school.settings.demoDate)
+                          .start > school.settings.demoDate
+                          ? season(school.settings, school.settings.demoDate)
+                              .start
+                          : school.settings.demoDate
+                      }
+                      max={
+                        season(school.settings, school.settings.demoDate).end
+                      }
                       value={date}
                       onChange={(e) => {
                         edit();

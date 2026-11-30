@@ -17,6 +17,16 @@ npm run dev
 
 The demo uses persistent local JSON, simulated payments, and an email outbox. Choose a demo profile on the sign-in screen. Demo access is for fictional data. Legacy reservations and partial payments are preserved. New online bookings charge the full total, and front-desk bookings document the full amount collected by the school.
 
+## Season and stress test
+
+The season runs from **1 December to 31 March** by default. Change the dates and the planner look-back in **Settings → Booking and pricing**. Bookings, storefront slots and rescheduling outside the season are rejected. The planner and display can page back three weeks from today by default, so a stray click cannot drift into old seasons. Reservations and Finance keep the full history.
+
+To test a large school, open **Demo mode → Load stress test**. It loads 150 instructors, 5,000 clients and about 6,500 lessons around the demo date. Set `PISTE_DEMO_SCALE=stress` to start a fresh demo at that size.
+
+## Planning display
+
+Open **Planning → Display** on a wall screen. It shows one day as a linear timeline with instructors as rows and a live now line. Guest names are shortened to the first name and surname initial. Large schools default to compact rows. Pages rotate every 15 seconds when instructors don't fit on one screen. Select **Full screen** to hide the controls.
+
 ## Interface language
 
 Choose English, Italiano, or Deutsch on sign-in, in the office header or Settings, in the Ski Pilot profile, or on a guest page. The choice is saved in that browser and follows you between the apps. School-authored lesson names, notes, and messages keep their original wording.

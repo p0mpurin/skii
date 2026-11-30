@@ -1,4 +1,4 @@
-import { randomUUID } from "node:crypto";
+import { createHash, randomUUID } from "node:crypto";
 import { after } from "next/server";
 import { dispatchNotifications } from "@/lib/notification-worker";
 import { getIdentity } from "@/lib/auth";
@@ -9,6 +9,7 @@ import {
   groupSeats,
   requireRule,
   customerVoucher,
+  readOnlySchedule,
 } from "@/lib/rules";
 import { mutationSchema, publicBookingSchema } from "@/lib/validation";
 import {
@@ -170,7 +171,7 @@ export async function GET(req: Request) {
         return json(
           checkoutMode() === "closed"
             ? []
-            : availability(s, {
+            : availability(readOnlySchedule(s), {
                 productId: get("productId"),
                 date: get("date"),
                 duration: Number(get("duration")),
@@ -193,7 +194,30 @@ export async function GET(req: Request) {
     if (actor.role === "instructor")
       return json({ error: "Use your Ski Pilot dashboard." }, 403);
     const s = await repository.read();
-    return json({ snapshot: staffSnapshot(s, actor), durability });
+    // The office polls this every few seconds. A fingerprint lets an
+    // unchanged school answer 304 so the browser skips parsing and redrawing.
+    const body = JSON.stringify({
+      snapshot: staffSnapshot(s, actor),
+      durability,
+    });
+    const tag =
+      '"' +
+      createHash("sha1")
+        .update(actor.role + "|" + actor.id + "|")
+        .update(body)
+        .digest("base64url") +
+      '"';
+    const headers = {
+      "Cache-Control": "private, no-cache",
+      "Referrer-Policy": "no-referrer",
+      ETag: tag,
+      Vary: "Cookie",
+    };
+    if (req.headers.get("if-none-match") === tag)
+      return new Response(null, { status: 304, headers });
+    return new Response(body, {
+      headers: { ...headers, "Content-Type": "application/json" },
+    });
   } catch (error) {
     return failure(error);
   }

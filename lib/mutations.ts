@@ -881,6 +881,14 @@ export function applyMutation(
         "Check the opening hours and demonstration date.",
       );
       requireRule(
+        !mutation.settings.seasonStart ||
+          !mutation.settings.seasonEnd ||
+          (validDate(mutation.settings.seasonStart) &&
+            validDate(mutation.settings.seasonEnd) &&
+            mutation.settings.seasonStart < mutation.settings.seasonEnd),
+        "The season must end after it starts.",
+      );
+      requireRule(
         new Set(mutation.settings.locations.map((l) => l.id)).size ===
           mutation.settings.locations.length,
         "Location identifiers must be unique.",
@@ -942,7 +950,7 @@ export function applyMutation(
         active(r) &&
           !isAwaitingCheckout(s, r.id) &&
           paymentInfo(s, r).paid >= r.total,
-        "Check-in requires an active, fully paid reservation.",
+        "Check-in requires an active, paid reservation.",
       );
       const course = s.courses.find((c) => c.published && c.id === r.courseId);
       const slots = r.courseId ? (course?.sessions ?? []) : privateSessions(r);
@@ -1044,7 +1052,7 @@ export function applyMutation(
     }
     case "reset": {
       requireRule(s.demo, "Demonstration mode is disabled.");
-      Object.assign(s, seed());
+      Object.assign(s, seed(true, mutation.scale ?? "standard"));
       return { message: "Demonstration data reset" };
     }
   }

@@ -146,7 +146,14 @@ export const standardShifts = () =>
     end: 990,
     breaks: [{ start: 750, end: 810 }],
   }));
-export function seed(demo = true): Snapshot {
+export type DemoScale = "standard" | "stress";
+/** Stress-test school size: a large Dolomites school at peak season. */
+export const STRESS = { instructors: 150, customers: 5000 } as const;
+export function seed(
+  demo = true,
+  scale: DemoScale = (process.env.PISTE_DEMO_SCALE as DemoScale) || "standard",
+): Snapshot {
+  const stress = demo && scale === "stress";
   const date = demo ? process.env.PISTE_DEMO_DATE || "2027-01-19" : romeDate();
   const locations = [
     {
@@ -165,11 +172,20 @@ export function seed(demo = true): Snapshot {
       meetingPoint: "Ski school desk at the Dantercepies base station",
     },
   ];
-  const instructors: Instructor[] = first.map((name, i) => ({
+  const instructors: Instructor[] = Array.from(
+    { length: stress ? STRESS.instructors : 30 },
+    (_, i) => {
+      const name = first[i % 30];
+      return { name, surname: last[(i + Math.floor(i / 30) * 7) % 30], i };
+    },
+  ).map(({ name, surname, i }) => ({
     id: "i" + i,
-    name: name + " " + last[i],
-    email: name.toLowerCase() + "@seceda.example",
-    phone: "+39 0471 780 " + (310 + i),
+    name: name + " " + surname,
+    email: name.toLowerCase() + (i < 30 ? "" : "." + i) + "@seceda.example",
+    phone:
+      i < 30
+        ? "+39 0471 780 " + (310 + i)
+        : "+39 0471 781 " + String(i).padStart(3, "0"),
     color: i % 8,
     active: true,
     disciplines:
@@ -195,7 +211,7 @@ export function seed(demo = true): Snapshot {
     ageGroups: i % 5 === 4 ? ["Teens", "Adults"] : [...ageGroups],
     levels: i % 3 === 2 ? ["Beginner", "Intermediate"] : [...levels],
     locations:
-      i < 17
+      i % 30 < 17
         ? ["seceda", "mont-seuc", ...(i % 2 === 0 ? ["danter"] : [])]
         : ["mont-seuc", "danter"],
     hourlyRate: [4500, 4800, 4500, 5000][i % 4],
@@ -215,20 +231,25 @@ export function seed(demo = true): Snapshot {
           : shift,
     ),
     blocks:
-      i === 5 || i === 14
+      i === 5 || i === 14 || (i >= 30 && i % 23 === 0)
         ? [
             {
               id: "b" + i,
               date,
               start: 540,
               end: 990,
-              reason: i === 5 ? "Annual leave" : "Training day",
+              reason:
+                i === 5
+                  ? "Annual leave"
+                  : i === 14
+                    ? "Training day"
+                    : "Sick leave",
             },
           ]
         : [],
   }));
   const customers: Customer[] = Array.from(
-    { length: demo ? 500 : 0 },
+    { length: demo ? (stress ? STRESS.customers : 500) : 0 },
     (_, i) => ({
       id: "c" + i,
       name: first[(i + 7) % 30] + " " + last[(Math.floor(i / 30) + i * 7) % 30],
@@ -567,5 +588,178 @@ export function seed(demo = true): Snapshot {
     maxParticipants: 5,
     minAge: 13,
   });
+  if (stress) addStressSeason(data, date);
   return data;
+}
+
+/**
+ * Fill the busiest weeks around the demo date the way a large school sees
+ * them: most instructors teach two or three private lessons a day, a few are
+ * absent and a queue of fresh bookings waits for an instructor.
+ */
+function addStressSeason(data: Snapshot, date: string) {
+  const busy = new Map<string, { start: number; end: number }[]>();
+  const occupy = (
+    instructorId: string,
+    day: string,
+    start: number,
+    end: number,
+  ) => {
+    const key = instructorId + "|" + day;
+    const list = busy.get(key);
+    if (list) list.push({ start, end });
+    else busy.set(key, [{ start, end }]);
+  };
+  for (const r of data.reservations)
+    if (r.instructorId)
+      occupy(r.instructorId, r.date, r.start, r.start + r.duration);
+  for (const c of data.courses)
+    if (c.instructorId)
+      for (const slot of c.sessions)
+        occupy(
+          c.instructorId,
+          slot.date,
+          slot.start,
+          slot.start + slot.duration,
+        );
+  const free = (i: Instructor, day: string, start: number, end: number) => {
+    const shift = i.shifts.find(
+      (item) => item.weekday === new Date(day + "T12:00:00Z").getUTCDay(),
+    );
+    if (!shift || start < shift.start || end > shift.end) return false;
+    const clash = (w: { start: number; end: number }) =>
+      w.start < end && start < w.end;
+    if (shift.breaks.some(clash)) return false;
+    if (i.blocks.some((b) => b.date === day && clash(b))) return false;
+    return !(busy.get(i.id + "|" + day) ?? []).some(clash);
+  };
+  const morning = [
+    [540, 120],
+    [540, 180],
+    [600, 120],
+    [570, 150],
+    [660, 90],
+  ] as const;
+  const afternoon = [
+    [810, 120],
+    [840, 150],
+    [870, 120],
+    [930, 60],
+    [810, 180],
+  ] as const;
+  // Deterministic pseudo-random numbers keep every reset identical.
+  let state = 20270119;
+  const random = () => {
+    state = (state * 1103515245 + 12345) % 2147483648;
+    return state / 2147483648;
+  };
+  let number = data.nextNumber;
+  const add = (
+    day: string,
+    offset: number,
+    start: number,
+    duration: number,
+    instructor: Instructor | null,
+    locationId: string,
+    discipline: "Ski" | "Snowboard",
+  ) => {
+    const product = data.products.find((p) => p.discipline === discipline)!;
+    const customer =
+      data.customers[Math.floor(random() * data.customers.length)];
+    const id = "PS-" + number;
+    const index = number - 1001;
+    number++;
+    const roll = random();
+    // Walk-ins and overnight online bookings give the demo day real sales:
+    // many of today's lessons and a share of upcoming ones were booked today.
+    const bookedToday =
+      offset >= 0 &&
+      random() < (offset === 0 ? 0.22 : offset <= 7 ? 0.045 : 0.02);
+    const status: Reservation["status"] =
+      offset < 0
+        ? roll < 0.04
+          ? "Cancelled"
+          : roll < 0.06
+            ? "No-show"
+            : "Completed"
+        : roll < 0.06
+          ? "Pending"
+          : "Confirmed";
+    const party = roll < 0.25 ? 2 : 1;
+    const participants: Person[] = Array.from({ length: party }, (_, n) => ({
+      name: n ? (customer.family[0]?.name ?? customer.name) : customer.name,
+      age: n ? 8 + (index % 9) : 19 + (index % 45),
+      level: levels[(index + n) % 3],
+      language: customer.language,
+    }));
+    const base = {
+      id,
+      voucher: "demo-" + id.slice(3),
+      customerId: customer.id,
+      productId: product.id,
+      courseId: null,
+      discipline,
+      date: day,
+      start,
+      duration,
+      locationId,
+      participants,
+      source: sources[roll < 0.55 ? 1 : roll < 0.8 ? 0 : roll < 0.92 ? 2 : 4],
+      status,
+      instructorId: instructor?.id ?? null,
+      preferredInstructorId: null,
+      requiredLanguage: null,
+      notes: index % 41 === 0 ? "First time on skis, a little nervous." : "",
+      createdAt: bookedToday
+        ? date +
+          "T0" +
+          (6 + (index % 4)) +
+          ":" +
+          String((index * 7) % 60).padStart(2, "0") +
+          ":00Z"
+        : shiftDate(offset > 0 ? date : day, -(1 + (index % 18))) +
+          "T09:15:00Z",
+      smsOptIn: offset === 0 && index % 3 === 0,
+    };
+    const r: Reservation = {
+      ...base,
+      total: price(product, duration, party, day, data.settings),
+    };
+    data.reservations.push(r);
+    if (instructor) occupy(instructor.id, day, start, start + duration);
+    if (status !== "Cancelled") data.payments.push(demoPayment(data, r, index));
+  };
+  for (let offset = -14; offset <= 45; offset++) {
+    const day = shiftDate(date, offset);
+    // Peak around the demo date, quieter further ahead.
+    const fill =
+      offset < -7 ? 0.55 : offset <= 3 ? 0.82 : offset <= 10 ? 0.6 : 0.12;
+    for (const i of data.instructors) {
+      const discipline = i.disciplines.includes("Ski") ? "Ski" : "Snowboard";
+      for (const options of [morning, afternoon]) {
+        if (random() > fill) continue;
+        const [start, duration] =
+          options[Math.floor(random() * options.length)];
+        if (!free(i, day, start, start + duration)) continue;
+        const locationId =
+          i.locations[Math.floor(random() * i.locations.length)];
+        add(day, offset, start, duration, i, locationId, discipline);
+      }
+    }
+  }
+  // Fresh bookings that still need an instructor today and in the next days.
+  for (let n = 0; n < 36; n++) {
+    const offset = n < 14 ? 0 : n < 26 ? 1 : 2;
+    const [start, duration] = (n % 2 ? afternoon : morning)[n % 5];
+    add(
+      shiftDate(date, offset),
+      offset,
+      start,
+      duration,
+      null,
+      data.settings.locations[n % 3].id,
+      n % 5 === 4 ? "Snowboard" : "Ski",
+    );
+  }
+  data.nextNumber = number;
 }

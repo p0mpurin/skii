@@ -51,7 +51,7 @@ export const statuses = [
 ] as const;
 export type Status = (typeof statuses)[number];
 export type PaymentStatus =
-  "Unpaid" | "Deposit paid" | "Fully paid" | "Refunded" | "Partially refunded";
+  "Unpaid" | "Deposit paid" | "Paid" | "Refunded" | "Partially refunded";
 export const qualifications = [
   "Level 1",
   "Level 2",
@@ -217,6 +217,11 @@ export type Settings = {
   autoAssign?: boolean;
   requireTaxCode?: boolean;
   skillCodes?: string[];
+  /** First and last lesson day of the winter season (YYYY-MM-DD). */
+  seasonStart?: string;
+  seasonEnd?: string;
+  /** How many days staff can page back from today in the planner. */
+  planningLookbackDays?: number;
   demoDate: string;
   roles: { name: string; role: "Owner" | "Scheduler" | "Finance" }[];
 };
@@ -339,7 +344,7 @@ export type Mutation =
     }
   | { type: "invoice"; invoice: import("./office-model").FiscalInvoice }
   | { type: "request-info"; id: string; fields: ("phone" | "participants")[] }
-  | { type: "reset" };
+  | { type: "reset"; scale?: "standard" | "stress" };
 
 export function participantId(
   r: Pick<Reservation, "id" | "participants">,
@@ -362,6 +367,58 @@ export function shiftDate(day: string, offset: number) {
   const value = new Date(day + "T12:00:00Z");
   value.setUTCDate(value.getUTCDate() + offset);
   return value.toISOString().slice(0, 10);
+}
+export const DEFAULT_LOOKBACK_DAYS = 21;
+/** The winter season containing `today`: 1 December to 31 March by default. */
+export function defaultSeason(today: string) {
+  const year = Number(today.slice(0, 4));
+  const startYear = Number(today.slice(5, 7)) >= 7 ? year : year - 1;
+  return { start: startYear + "-12-01", end: startYear + 1 + "-03-31" };
+}
+export function season(
+  settings: Pick<Settings, "seasonStart" | "seasonEnd">,
+  today: string,
+) {
+  const fallback = defaultSeason(today);
+  return {
+    start: settings.seasonStart || fallback.start,
+    end: settings.seasonEnd || fallback.end,
+  };
+}
+/**
+ * Dates staff may open in day-to-day planning: the season, but never more
+ * than a few weeks behind today, so a stray click cannot wander far back.
+ */
+export function planningRange(
+  settings: Pick<
+    Settings,
+    "seasonStart" | "seasonEnd" | "planningLookbackDays"
+  >,
+  today: string,
+) {
+  const { start, end } = season(settings, today);
+  const lookback = shiftDate(
+    today,
+    -(settings.planningLookbackDays ?? DEFAULT_LOOKBACK_DAYS),
+  );
+  const min = today < start ? today : lookback > start ? lookback : start;
+  return {
+    min,
+    max: end > today ? end : today,
+    seasonStart: start,
+    seasonEnd: end,
+  };
+}
+export function clampDate(day: string, range: { min: string; max: string }) {
+  return day < range.min ? range.min : day > range.max ? range.max : day;
+}
+export function inSeason(
+  settings: Pick<Settings, "seasonStart" | "seasonEnd">,
+  today: string,
+  day: string,
+) {
+  const { start, end } = season(settings, today);
+  return day >= start && day <= end;
 }
 export function weekday(day: string) {
   return new Date(day + "T12:00:00Z").getUTCDay();
@@ -427,7 +484,7 @@ export function paymentInfo(state: Snapshot, r: Reservation) {
   const refund = entries.some((p) => p.kind === "Refund");
   const status: PaymentStatus =
     paid >= r.total
-      ? "Fully paid"
+      ? "Paid"
       : refund
         ? paid === 0
           ? "Refunded"

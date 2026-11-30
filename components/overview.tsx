@@ -1,6 +1,6 @@
 "use client";
 import { useUi } from "@/components/app-language";
-import { useState } from "react";
+import { useMemo, useState } from "react";
 import {
   Activity,
   ArrowDownRight,
@@ -63,9 +63,15 @@ export function Overview({
   const { tr, language } = useUi();
   const [period, setPeriod] = useState(7);
   const day = paymentDay(school);
-  const d = ops(school, day);
-  const group = capacity(school);
-  const previous = ops(school, shiftDate(day, -1)).revenue;
+  const d = useMemo(() => ops(school, day), [school, day]);
+  const group = useMemo(() => capacity(school), [school]);
+  const previous = useMemo(() => {
+    const yesterday = shiftDate(day, -1);
+    return school.payments.reduce(
+      (sum, p) => sum + (p.businessDate === yesterday ? p.cents : 0),
+      0,
+    );
+  }, [school, day]);
   const change = previous
     ? Math.round(((d.revenue - previous) * 100) / previous)
     : 0;

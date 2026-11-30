@@ -68,16 +68,15 @@ export function ops(s: Snapshot, day = paymentDay(s)) {
   };
 }
 export function revenueSeries(s: Snapshot, end: string, length: number) {
+  const grouped = new Set(
+    s.reservations.filter((r) => r.courseId).map((r) => r.id),
+  );
   return Array.from({ length }, (_, i) => {
     const day = shiftDate(end, i - length + 1);
     const transactions = s.payments.filter((p) => p.businessDate === day);
     const amount = (group: boolean) =>
       transactions
-        .filter(
-          (p) =>
-            !!s.reservations.find((r) => r.id === p.reservationId)?.courseId ===
-            group,
-        )
+        .filter((p) => grouped.has(p.reservationId) === group)
         .reduce((sum, p) => sum + p.cents, 0) / 100;
     return {
       day,

@@ -32,6 +32,7 @@ import {
   levels,
   minutes,
   paymentInfo,
+  season,
   sources,
   nameParts,
   fullName,
@@ -408,6 +409,8 @@ export function BookingForm({
                 <input
                   required
                   type="date"
+                  min={season(school.settings, school.settings.demoDate).start}
+                  max={season(school.settings, school.settings.demoDate).end}
                   value={date}
                   onChange={(e) => setDate(e.target.value)}
                 />
@@ -870,7 +873,9 @@ function BookingContactCard({
           <dd>
             {email && /^[^@\s]+@[^@\s]+$/.test(email) ? (
               <a
-                href={"mailto:" + encodeURIComponent(email).replaceAll("%40", "@")}
+                href={
+                  "mailto:" + encodeURIComponent(email).replaceAll("%40", "@")
+                }
                 aria-label={tr("Email {address}", { address: email })}
               >
                 <Mail size={15} aria-hidden />
@@ -887,7 +892,9 @@ function BookingContactCard({
         </div>
         <div>
           <dt>{tr("Codice fiscale")}</dt>
-          <dd>{customer?.taxCode ? <code>{customer.taxCode}</code> : missing}</dd>
+          <dd>
+            {customer?.taxCode ? <code>{customer.taxCode}</code> : missing}
+          </dd>
         </div>
       </dl>
       {differs && (
@@ -1230,6 +1237,12 @@ export function ReservationDrawer({
                     <input
                       type="date"
                       required
+                      min={
+                        season(school.settings, school.settings.demoDate).start
+                      }
+                      max={
+                        season(school.settings, school.settings.demoDate).end
+                      }
                       value={date}
                       onChange={(e) => setDate(e.target.value)}
                     />
