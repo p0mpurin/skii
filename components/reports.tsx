@@ -24,6 +24,9 @@ import {
   weekday,
   DEFAULT_LOOKBACK_DAYS,
   type Settings as SettingsData,
+  type AddOnService,
+  type ServiceCategory,
+  serviceCategories,
   type Snapshot,
 } from "@/lib/model";
 import { assignments } from "@/lib/rules";
@@ -307,6 +310,7 @@ export function Settings({
   const s = school.settings;
   const [locations, setLocations] = useState(s.locations);
   const [roles, setRoles] = useState(s.roles);
+  const [services, setServices] = useState<AddOnService[]>(s.services ?? []);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   const [importOpen, setImportOpen] = useState(false);
@@ -365,6 +369,7 @@ export function Settings({
           demoDate: school.demo ? read("demoDate") : s.demoDate,
           locations,
           roles,
+          services: services.filter((item) => item.name.trim()),
           languages: s.languages,
         },
       });
@@ -656,6 +661,105 @@ export function Settings({
               />
             </Field>
           )}
+        </section>
+        <section className="panel settings-panel">
+          <div className="inline-heading">
+            <h2>{tr("Add-on services")}</h2>
+            <Button
+              variant="outline"
+              size="small"
+              onClick={() =>
+                setServices([
+                  ...services,
+                  {
+                    id: crypto.randomUUID(),
+                    name: "",
+                    category: "Rental",
+                    price: 0,
+                    provider: "",
+                    active: true,
+                  },
+                ])
+              }
+            >
+              <Plus size={15} /> {tr("Add service")}
+            </Button>
+          </div>
+          <p className="muted">
+            {tr(
+              "Rental, transport and kindergarten sold at the desk are collected for their providers and kept in a separate register.",
+            )}
+          </p>
+          {services.map((item, i) => {
+            const update = (patch: Partial<AddOnService>) =>
+              setServices(
+                services.map((x, n) => (n === i ? { ...x, ...patch } : x)),
+              );
+            return (
+              <div className="settings-detail" key={item.id}>
+                <div className="form-grid">
+                  <Field label={tr("Service")}>
+                    <input
+                      required
+                      maxLength={160}
+                      value={item.name}
+                      onChange={(e) => update({ name: e.target.value })}
+                    />
+                  </Field>
+                  <Field label={tr("Category")}>
+                    <select
+                      value={item.category}
+                      onChange={(e) =>
+                        update({
+                          category: e.target.value as ServiceCategory,
+                        })
+                      }
+                    >
+                      {serviceCategories.map(labelOption)}
+                    </select>
+                  </Field>
+                  <Field label={tr("Price (€)")}>
+                    <input
+                      type="number"
+                      min="0"
+                      step=".5"
+                      value={item.price / 100}
+                      onChange={(e) =>
+                        update({
+                          price: Math.round(Number(e.target.value) * 100),
+                        })
+                      }
+                    />
+                  </Field>
+                  <Field label={tr("Provider")}>
+                    <input
+                      maxLength={120}
+                      value={item.provider}
+                      onChange={(e) => update({ provider: e.target.value })}
+                    />
+                  </Field>
+                  <label className="check">
+                    <input
+                      type="checkbox"
+                      checked={item.active}
+                      onChange={(e) => update({ active: e.target.checked })}
+                    />{" "}
+                    {tr("Offered at the desk")}
+                  </label>
+                </div>
+                <Button
+                  size="icon"
+                  variant="ghost"
+                  aria-label={tr("Remove service")}
+                  onClick={() =>
+                    setServices(services.filter((_, n) => n !== i))
+                  }
+                >
+                  <X size={16} />
+                </Button>
+              </div>
+            );
+          })}
         </section>
         <section className="panel settings-panel">
           <div className="inline-heading">

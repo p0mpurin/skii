@@ -161,6 +161,10 @@ export type Reservation = {
   contact?: Pick<Customer, "name" | "email" | "phone" | "language">;
   smsOptIn?: boolean;
   salesPartner?: { id: string; commissionPercent: number };
+  /** Price reduction given at the desk, with the reason staff recorded. */
+  discount?: { cents: number; reason: string; listPrice: number };
+  /** Add-on services sold with the lesson and collected for third parties. */
+  extras?: BookingExtra[];
   prepaid?: { id: string; cents: number; units: number; releasedAt?: string };
   productId: string | null;
   packageDays?: number;
@@ -188,13 +192,86 @@ export type Payment = {
   cents: number;
   kind: "Deposit" | "Payment" | "Refund";
   method:
-    "Simulated card" | "Card" | "Cash" | "Bank transfer" | "Stripe Connect";
+    | "Simulated card"
+    | "Card"
+    | "Cash"
+    | "Bank transfer"
+    | "Stripe Connect"
+    | "Account credit";
   allocation?: Allocation;
   at: string;
   businessDate: string;
   fiscalReference?: string;
   /** Staff member who recorded it; online payments are recorded as "Online". */
   operator?: string;
+  /** Corrections to the payment method, oldest first. */
+  changes?: MethodChange[];
+};
+export type DeskMethod = "Cash" | "Card" | "Bank transfer";
+export const deskMethods: DeskMethod[] = ["Cash", "Card", "Bank transfer"];
+export type MethodChange = {
+  at: string;
+  operator: string;
+  from: string;
+  to: string;
+};
+export type ServiceCategory = "Rental" | "Transport" | "Kindergarten" | "Other";
+export const serviceCategories: ServiceCategory[] = [
+  "Rental",
+  "Transport",
+  "Kindergarten",
+  "Other",
+];
+/** A service the school sells on behalf of a third party (rental, shuttle…). */
+export type AddOnService = {
+  id: string;
+  name: string;
+  category: ServiceCategory;
+  price: number;
+  provider: string;
+  active: boolean;
+};
+export type BookingExtra = {
+  serviceId: string;
+  name: string;
+  category: ServiceCategory;
+  provider: string;
+  cents: number;
+  quantity: number;
+};
+/**
+ * A cash movement outside lesson sales: a manual entry, money held on a
+ * customer's account (and its return), or a third-party collection.
+ */
+export type CashEntry = {
+  id: string;
+  kind: "Cash entry" | "Account credit" | "Credit return" | "Third-party";
+  /** Positive when money comes in, negative when it goes out. */
+  cents: number;
+  method: DeskMethod;
+  description: string;
+  customerId?: string;
+  reservationId?: string;
+  serviceId?: string;
+  provider?: string;
+  at: string;
+  businessDate: string;
+  operator: string;
+  changes?: MethodChange[];
+  deletedAt?: string;
+  deletedBy?: string;
+};
+/** A receptionist's end-of-shift count of their drawer. */
+export type ShiftClose = {
+  id: string;
+  operator: string;
+  businessDate: string;
+  openedAt?: string;
+  closedAt: string;
+  closedBy: string;
+  expected: Record<DeskMethod, number>;
+  counted: Record<DeskMethod, number>;
+  note: string;
 };
 export type Activity = {
   id: string;
@@ -227,6 +304,8 @@ export type Settings = {
   autoAssign?: boolean;
   requireTaxCode?: boolean;
   skillCodes?: string[];
+  /** Services sold on behalf of third parties (rental, transport…). */
+  services?: AddOnService[];
   /** First and last lesson day of the winter season (YYYY-MM-DD). */
   seasonStart?: string;
   seasonEnd?: string;
@@ -272,8 +351,12 @@ export type BookingInput = {
   smsOptIn?: boolean;
   partnerId?: string;
   prepaidCode?: string;
+  /** Desk-only: price reduction and the reason for it. */
+  discount?: { cents: number; reason: string };
+  /** Desk-only: add-on services sold with the lesson. */
+  extras?: { serviceId: string; quantity: number }[];
   checkout?: "Full";
-  deskPaymentMethod?: "Card" | "Cash" | "Bank transfer";
+  deskPaymentMethod?: "Card" | "Cash" | "Bank transfer" | "Account credit";
   simulateFailure?: boolean;
 };
 export type PublicSchool = {
@@ -354,6 +437,28 @@ export type Mutation =
     }
   | { type: "invoice"; invoice: import("./office-model").FiscalInvoice }
   | { type: "request-info"; id: string; fields: ("phone" | "participants")[] }
+  | { type: "payment-method"; id: string; method: DeskMethod }
+  | {
+      type: "cash-entry";
+      entry: {
+        id: string;
+        kind: CashEntry["kind"];
+        cents: number;
+        out?: boolean;
+        method: DeskMethod;
+        description: string;
+        customerId?: string;
+        serviceId?: string;
+      };
+    }
+  | { type: "delete-cash-entry"; id: string }
+  | {
+      type: "close-shift";
+      id: string;
+      operator: string;
+      counted: Record<DeskMethod, number>;
+      note: string;
+    }
   | { type: "reset"; scale?: "standard" | "stress" };
 
 export function participantId(
@@ -479,6 +584,26 @@ export function romeDate() {
 export function active(r: Reservation) {
   return r.status !== "Cancelled" && r.status !== "No-show";
 }
+/** Money a customer left with the school that has not been used yet. */
+export function accountCredit(state: Snapshot, customerId: string) {
+  const held = (state.office?.cashEntries ?? [])
+    .filter(
+      (e) =>
+        e.customerId === customerId &&
+        !e.deletedAt &&
+        (e.kind === "Account credit" || e.kind === "Credit return"),
+    )
+    .reduce((sum, e) => sum + e.cents, 0);
+  const bookings = new Set(
+    state.reservations
+      .filter((r) => r.customerId === customerId)
+      .map((r) => r.id),
+  );
+  const used = state.payments
+    .filter((p) => p.method === "Account credit" && bookings.has(p.reservationId))
+    .reduce((sum, p) => sum + p.cents, 0);
+  return held - used;
+}
 export function paymentInfo(state: Snapshot, r: Reservation) {
   const entries = state.payments.filter((p) => p.reservationId === r.id);
   const grossPaid = entries.reduce(
@@ -529,4 +654,12 @@ export function lessonName(state: Snapshot, r: Reservation) {
 }
 export function paymentDay(state: Snapshot) {
   return state.demo ? state.settings.demoDate : romeDate();
+}
+/**
+ * Timestamp for desk records. The demo runs on a fixed day, so its records
+ * are stamped on that day at the current time, keeping the register in order.
+ */
+export function deskStamp(state: Snapshot) {
+  const real = new Date().toISOString();
+  return state.demo ? state.settings.demoDate + real.slice(10) : real;
 }

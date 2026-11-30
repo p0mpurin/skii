@@ -1089,9 +1089,9 @@ test("daily takings register records who took each payment, filters and exports"
   await page.getByLabel("Type", { exact: true }).selectOption("");
   await page.getByLabel("Payment method", { exact: true }).selectOption("Cash");
   const methods = page.locator(".takings-table tbody td:nth-child(3)");
-  await expect(methods.first()).toHaveText("Cash");
+  await expect(methods.first()).toContainText("Cash");
   expect(
-    (await methods.allTextContents()).every((text) => text === "Cash"),
+    (await methods.allTextContents()).every((text) => text.startsWith("Cash")),
   ).toBeTruthy();
   const download = page.waitForEvent("download");
   await page.getByRole("button", { name: "Export to Excel" }).click();
@@ -1102,4 +1102,36 @@ test("daily takings register records who took each payment, filters and exports"
   for await (const chunk of stream) text += chunk;
   expect(text).toContain('"Time"');
   expect(text).toContain("Elena Demetz");
+});
+
+test("the cash desk records an entry and closes the shift against the count", async ({
+  page,
+}) => {
+  await page.goto("/?view=cash");
+  await expect(page.getByRole("heading", { name: "Cash desk" })).toBeVisible();
+  await page.getByRole("button", { name: "Cash entry", exact: true }).click();
+  const entry = page.getByRole("dialog", { name: "Cash entry" });
+  await entry.getByLabel("Amount (€)").fill("12,50");
+  await entry.getByLabel("Description").fill("School stickers");
+  await entry.getByRole("button", { name: "Record", exact: true }).click();
+  await expect(
+    page.locator(".takings-manual").filter({ hasText: "School stickers" }),
+  ).toBeVisible();
+
+  await page.getByRole("button", { name: "Close shift" }).first().click();
+  const close = page.getByRole("dialog", { name: "Close shift" });
+  const cash = close.getByLabel("Counted · Cash");
+  const expected = (await close
+    .locator("tbody tr")
+    .first()
+    .locator("td")
+    .nth(1)
+    .textContent())!
+    .replace(/[^0-9,.-]/g, "")
+    .replace(/,/g, "");
+  await cash.fill(expected);
+  await expect(close.locator("tfoot, .dialog-actions")).toContainText("€0");
+  await close.getByRole("button", { name: "Close shift" }).click();
+  await expect(page.locator(".cash-closes")).toContainText("Balanced");
+  await expect(page.locator(".cash-shift-head")).toContainText("0 records");
 });

@@ -14,7 +14,7 @@ import {
 } from "lucide-react";
 import { euro, formatDay, paymentDay, type Snapshot } from "@/lib/model";
 import { CreditsCenter } from "./credits-center";
-import { TakingsRegister } from "./takings-register";
+import { TakingsRegister, type CashViewer } from "./takings-register";
 import { TaxCodeField } from "./booking";
 import { type FiscalInvoice } from "@/lib/office-model";
 import { errorMessage, type Mutate } from "@/lib/client";
@@ -53,10 +53,12 @@ export function FinanceCenter({
   school,
   mutate,
   onOpen,
+  viewer,
 }: {
   school: Snapshot;
   mutate: Mutate;
   onOpen: (id: string) => void;
+  viewer: CashViewer;
 }) {
   const { tr, language } = useUi();
   const [tab, setTab] = useState("Daily takings");
@@ -395,7 +397,12 @@ export function FinanceCenter({
           ))}
         </nav>
         {tab === "Daily takings" && (
-          <TakingsRegister school={school} onOpen={onOpen} />
+          <TakingsRegister
+            school={school}
+            onOpen={onOpen}
+            mutate={mutate}
+            viewer={viewer}
+          />
         )}
         {tab !== "Daily takings" && (
           <div className="table-filters">

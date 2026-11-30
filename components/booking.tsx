@@ -32,6 +32,7 @@ import {
   levels,
   minutes,
   paymentInfo,
+  accountCredit,
   season,
   sources,
   nameParts,
@@ -297,9 +298,24 @@ export function BookingForm({
   const [busy, setBusy] = useState(false);
   const [source, setSource] = useState<Source>("Telephone");
   const [useCredit, setUseCredit] = useState(false);
-  const total = c
+  const [discountOn, setDiscountOn] = useState(false);
+  const [discount, setDiscount] = useState("");
+  const [extras, setExtras] = useState<Record<string, number>>({});
+  const listPrice = c
     ? channelRate(c, c.price, source, c.sessions[0].date) * people.length
     : price(p, duration, people.length, date, school.settings, source);
+  const discountCents = discountOn
+    ? Math.max(0, Math.round(Number(discount.replace(",", ".")) * 100) || 0)
+    : 0;
+  const total = Math.max(0, listPrice - discountCents);
+  const services = (school.settings.services ?? []).filter(
+    (item) => item.active,
+  );
+  const extrasTotal = services.reduce(
+    (sum, item) => sum + item.price * (extras[item.id] ?? 0),
+    0,
+  );
+  const credit = contact.id ? accountCredit(school, contact.id) : 0;
   const matches = query.trim()
     ? school.customers
         .filter((x) =>
@@ -331,6 +347,12 @@ export function BookingForm({
           partnerId: read("partner") || undefined,
           smsOptIn: !!data.get("smsOptIn"),
           prepaidCode: useCredit ? read("prepaidCode") : undefined,
+          discount: discountCents
+            ? { cents: discountCents, reason: read("discountReason") }
+            : undefined,
+          extras: Object.entries(extras)
+            .filter(([, quantity]) => quantity > 0)
+            .map(([serviceId, quantity]) => ({ serviceId, quantity })),
           deskPaymentMethod: useCredit
             ? undefined
             : (read("deskPayment") as BookingInput["deskPaymentMethod"]),
@@ -635,6 +657,67 @@ export function BookingForm({
             }
           />
         ))}
+        <h3>{tr("Price and extras")}</h3>
+        <label className="check">
+          <input
+            type="checkbox"
+            checked={discountOn}
+            onChange={(event) => setDiscountOn(event.target.checked)}
+          />
+          {tr("Give a discount")}
+        </label>
+        {discountOn && (
+          <div className="form-grid">
+            <Field label={tr("Discount (€)")}>
+              <input
+                inputMode="decimal"
+                required
+                value={discount}
+                onChange={(event) => setDiscount(event.target.value)}
+                placeholder="15"
+              />
+            </Field>
+            <Field label={tr("Reason (shown to the director)")}>
+              <input
+                name="discountReason"
+                required
+                minLength={3}
+                maxLength={120}
+                placeholder={tr("e.g. returning family")}
+              />
+            </Field>
+          </div>
+        )}
+        {services.length > 0 && (
+          <div className="booking-extras">
+            <p className="muted">
+              {tr("Add-on services, collected for our partners")}
+            </p>
+            {services.map((item) => (
+              <label key={item.id} className="booking-extra">
+                <span>
+                  <strong>{item.name}</strong>
+                  <small>
+                    {item.provider} · {euro(item.price, language)}
+                  </small>
+                </span>
+                <input
+                  type="number"
+                  min={0}
+                  max={20}
+                  aria-label={tr("Quantity of {name}", { name: item.name })}
+                  value={extras[item.id] ?? 0}
+                  onChange={(event) =>
+                    setExtras({
+                      ...extras,
+                      [item.id]: Math.max(0, Number(event.target.value) || 0),
+                    })
+                  }
+                />
+              </label>
+            ))}
+          </div>
+        )}
         <label className="check">
           <input
             type="checkbox"
@@ -658,6 +741,13 @@ export function BookingForm({
             <select name="deskPayment" required defaultValue="">
               <option value="">{tr("Choose how the customer paid")}</option>
               {["Card", "Cash", "Bank transfer"].map(labelOption)}
+              {credit >= total && !extrasTotal && (
+                <option value="Account credit">
+                  {tr("Account credit ({amount} available)", {
+                    amount: euro(credit, language),
+                  })}
+                </option>
+              )}
             </select>
           </Field>
         )}
@@ -667,9 +757,21 @@ export function BookingForm({
         <ErrorText error={error} />
         <footer className="dialog-actions">
           <div>
-            <small>{tr("Booking total")}</small>
+            <small>
+              {extrasTotal
+                ? tr("Lesson {lesson} + extras {extras}", {
+                    lesson: euro(total, language),
+                    extras: euro(extrasTotal, language),
+                  })
+                : discountCents
+                  ? tr("List price {price}, discount {discount}", {
+                      price: euro(listPrice, language),
+                      discount: euro(discountCents, language),
+                    })
+                  : tr("Booking total")}
+            </small>
             <strong>
-              {euro(Number.isFinite(total) ? total : 0, language)}
+              {euro(Number.isFinite(total) ? total + extrasTotal : 0, language)}
             </strong>
           </div>
           <Button type="submit" disabled={busy}>
@@ -1360,6 +1462,34 @@ export function ReservationDrawer({
                 </div>
               )}
             </div>
+            {r.discount && (
+              <p className="notice">
+                {tr("Discount {amount} from {price}", {
+                  amount: euro(r.discount.cents, language),
+                  price: euro(r.discount.listPrice, language),
+                })}{" "}
+                · {r.discount.reason}
+              </p>
+            )}
+            {!!r.extras?.length && (
+              <div className="booking-extras-summary">
+                <small>
+                  {tr("Add-on services, collected for our partners")}
+                </small>
+                {r.extras.map((line) => (
+                  <div key={line.serviceId}>
+                    <span>
+                      {line.quantity > 1 ? line.quantity + " × " : ""}
+                      {line.name}
+                      <small>{line.provider}</small>
+                    </span>
+                    <strong>
+                      {euro(line.cents * line.quantity, language)}
+                    </strong>
+                  </div>
+                ))}
+              </div>
+            )}
             {stripePayment && (
               <p className="notice">
                 {tr("Manage Stripe payments and refunds in Stripe.")}

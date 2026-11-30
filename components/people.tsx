@@ -1,4 +1,5 @@
 "use client";
+import { CustomerStatement } from "./customer-statement";
 import { useUi } from "@/components/app-language";
 import { useState, type FormEvent } from "react";
 import {
@@ -245,9 +246,6 @@ export function CustomerEditor({
       (r) => r.customerId === customer?.id && !isAwaitingCheckout(school, r.id),
     )
     .toSorted((a, b) => b.date.localeCompare(a.date));
-  const payments = school.payments.filter((p) =>
-    history.some((r) => r.id === p.reservationId),
-  );
   async function save(e: FormEvent<HTMLFormElement>) {
     e.preventDefault();
     const data = new FormData(e.currentTarget);
@@ -295,7 +293,7 @@ export function CustomerEditor({
     >
       {customer && (
         <nav className="tabs">
-          {["Profile", "Reservations", "Payments"].map((t) => (
+          {["Profile", "Reservations", "Statement"].map((t) => (
             <button
               key={t}
               className={t === tab ? "selected" : ""}
@@ -420,31 +418,12 @@ export function CustomerEditor({
           )}
         </div>
       )}
-      {tab === "Payments" && (
-        <div className="dialog-form">
-          {payments.length ? (
-            payments.map((p) => (
-              <button
-                className="mini-row"
-                onClick={() => onBooking(p.reservationId)}
-                key={p.id}
-              >
-                <span>
-                  <strong>
-                    {tr(p.kind)} · {tr(p.method)}
-                  </strong>
-                  <small>
-                    {p.reservationId} ·{" "}
-                    {formatDay(p.businessDate, undefined, uiLocale)}
-                  </small>
-                </span>
-                <strong>{euro(p.cents, uiLocale)}</strong>
-              </button>
-            ))
-          ) : (
-            <Empty title={tr("No payments yet")} />
-          )}
-        </div>
+      {tab === "Statement" && customer && (
+        <CustomerStatement
+          school={school}
+          customer={customer}
+          onBooking={onBooking}
+        />
       )}
     </Dialog>
   );

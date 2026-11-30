@@ -17,8 +17,11 @@ import {
   sources,
   shiftDate,
   romeDate,
+  type AddOnService,
+  type DeskMethod,
 } from "./model";
 import { groupSeats, price, recommendations } from "./rules";
+import { shiftSummary } from "./takings";
 
 const deskStaff = ["Luca Runggaldier", "Elena Demetz", "Anna Pichler"];
 const towns = [
@@ -615,6 +618,8 @@ export function seed(
     minAge: 13,
   });
   if (stress) addStressSeason(data, date);
+  data.settings.services = demoServices();
+  addDemoCash(data, date);
   return data;
 }
 
@@ -811,4 +816,221 @@ function addStressSeason(data: Snapshot, date: string) {
     });
   }
   data.nextNumber = number;
+}
+
+/** Services a Val Gardena school typically collects for partners. */
+export const demoServices = (): AddOnService[] => [
+  {
+    id: "rental-adult",
+    name: "Ski rental · adult",
+    category: "Rental",
+    price: 3500,
+    provider: "Sport Rent Ortisei",
+    active: true,
+  },
+  {
+    id: "rental-child",
+    name: "Ski rental · child",
+    category: "Rental",
+    price: 2200,
+    provider: "Sport Rent Ortisei",
+    active: true,
+  },
+  {
+    id: "rental-board",
+    name: "Snowboard rental",
+    category: "Rental",
+    price: 3800,
+    provider: "Sport Rent Ortisei",
+    active: true,
+  },
+  {
+    id: "kinderland",
+    name: "Kinderland half day",
+    category: "Kindergarten",
+    price: 4000,
+    provider: "Kinderland Seceda",
+    active: true,
+  },
+  {
+    id: "shuttle",
+    name: "Ski shuttle return",
+    category: "Transport",
+    price: 800,
+    provider: "Val Gardena Shuttle",
+    active: true,
+  },
+];
+
+/**
+ * A believable front desk for the demo day: rentals sold with lessons, a few
+ * manual entries, money held on a customer's account, a discount, a corrected
+ * payment method and yesterday's closed shifts.
+ */
+function addDemoCash(data: Snapshot, date: string) {
+  const entries = (data.office.cashEntries ??= []);
+  const at = (day: string, hour: number, minute: number) =>
+    day +
+    "T" +
+    String(hour - 1).padStart(2, "0") +
+    ":" +
+    String(minute).padStart(2, "0") +
+    ":00Z";
+  const services = data.settings.services ?? [];
+  const deskToday = data.payments.filter(
+    (p) =>
+      p.businessDate === date &&
+      p.kind === "Payment" &&
+      (p.method === "Cash" || p.method === "Card"),
+  );
+  // Rentals and kindergarten sold together with some of today's lessons.
+  deskToday
+    .filter((_, n) => n % 3 === 0)
+    .slice(0, 14)
+    .forEach((payment, n) => {
+      const r = data.reservations.find((x) => x.id === payment.reservationId);
+      if (!r) return;
+      const service =
+        r.discipline === "Snowboard"
+          ? services[2]
+          : services[n % 4 === 3 ? 3 : n % 2];
+      const quantity = 1 + (n % 3 === 0 ? 1 : 0);
+      r.extras = [
+        {
+          serviceId: service.id,
+          name: service.name,
+          category: service.category,
+          provider: service.provider,
+          cents: service.price,
+          quantity,
+        },
+      ];
+      entries.push({
+        id: "extra-demo-" + n,
+        kind: "Third-party",
+        cents: service.price * quantity,
+        method: payment.method as DeskMethod,
+        description: (quantity > 1 ? quantity + " x " : "") + service.name,
+        customerId: r.customerId,
+        reservationId: r.id,
+        serviceId: service.id,
+        provider: service.provider,
+        at: payment.at,
+        businessDate: date,
+        operator: payment.operator ?? deskStaff[0],
+      });
+    });
+  // A discounted lesson, with the reason written down.
+  const discounted = deskToday.find((p) => {
+    const r = data.reservations.find((x) => x.id === p.reservationId);
+    return r && !r.courseId && r.total >= 10000;
+  });
+  if (discounted) {
+    const r = data.reservations.find((x) => x.id === discounted.reservationId)!;
+    r.discount = {
+      cents: 1500,
+      reason: "Returning family, director approved",
+      listPrice: r.total,
+    };
+    r.total -= 1500;
+    discounted.cents -= 1500;
+    if (discounted.allocation)
+      discounted.allocation = {
+        ...discounted.allocation,
+        gross: discounted.allocation.gross - 1500,
+        school: discounted.allocation.school - 1500,
+      };
+  }
+  // The card terminal failed: corrected to cash a few minutes later.
+  const corrected = deskToday.find(
+    (p) => p.method === "Card" && p !== discounted,
+  );
+  if (corrected) {
+    corrected.method = "Cash";
+    corrected.changes = [
+      {
+        at: new Date(
+          new Date(corrected.at).getTime() + 4 * 60000,
+        ).toISOString(),
+        operator: corrected.operator ?? deskStaff[0],
+        from: "Card",
+        to: "Cash",
+      },
+    ];
+  }
+  // Money left on account for a family's lessons later in the week.
+  const family = data.customers[3];
+  entries.push(
+    {
+      id: "credit-demo-1",
+      kind: "Account credit",
+      cents: 50000,
+      method: "Cash",
+      description: "Family lessons later this week",
+      customerId: family.id,
+      at: at(shiftDate(date, -2), 9, 12),
+      businessDate: shiftDate(date, -2),
+      operator: deskStaff[1],
+    },
+    {
+      id: "credit-demo-2",
+      kind: "Credit return",
+      cents: -10000,
+      method: "Bank transfer",
+      description: "Part returned at the guest's request",
+      customerId: family.id,
+      at: at(date, 9, 41),
+      businessDate: date,
+      operator: deskStaff[1],
+    },
+    {
+      id: "cash-demo-1",
+      kind: "Cash entry",
+      cents: 500,
+      method: "Cash",
+      description: "School beanie",
+      at: at(date, 10, 5),
+      businessDate: date,
+      operator: deskStaff[0],
+    },
+    {
+      id: "cash-demo-2",
+      kind: "Cash entry",
+      cents: -1850,
+      method: "Cash",
+      description: "Printer paper and tickets",
+      at: at(date, 11, 20),
+      businessDate: date,
+      operator: deskStaff[2],
+    },
+    {
+      id: "shuttle-demo-1",
+      kind: "Third-party",
+      cents: 1600,
+      method: "Cash",
+      description: "2 x Ski shuttle return",
+      serviceId: services[4].id,
+      provider: services[4].provider,
+      at: at(date, 12, 2),
+      businessDate: date,
+      operator: deskStaff[2],
+    },
+  );
+  // Yesterday each receptionist counted their drawer and closed the shift.
+  const yesterday = shiftDate(date, -1);
+  data.office.shiftCloses = deskStaff.map((operator, n) => {
+    const { expected } = shiftSummary(data, operator, yesterday);
+    const counted = { ...expected };
+    if (n === 2) counted.Cash -= 500;
+    return {
+      id: "shift-demo-" + n,
+      operator,
+      businessDate: yesterday,
+      closedAt: at(yesterday, 18, 10 + n * 7),
+      closedBy: operator,
+      expected,
+      counted,
+      note: n === 2 ? "€5 short, change given twice to one guest" : "",
+    };
+  });
 }

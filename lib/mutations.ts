@@ -14,7 +14,15 @@ import {
   type Snapshot,
   type Voucher,
   type Payment,
+  type CashEntry,
+  type DeskMethod,
+  type MethodChange,
+  deskMethods,
+  accountCredit,
+  deskStamp,
+  euro,
 } from "./model";
+import { shiftSummary } from "./takings";
 import {
   conflict,
   courseLesson,
@@ -108,7 +116,7 @@ export function recordPayment(
     kind,
     method,
     allocation,
-    at: now(),
+    at: deskStamp(s),
     businessDate: paymentDay(s),
     // Desk payments are stamped with the signed-in staff member by the API.
     ...(method === "Stripe Connect" || method === "Simulated card"
@@ -303,10 +311,37 @@ export function reserveBooking(
   return r;
 }
 
+/** Who is making a change: their name, and whether they manage all cash. */
+export type Actor = { name: string; manager: boolean };
+const office: Actor = { name: "Office", manager: true };
+
+function editableBy(
+  s: Snapshot,
+  actor: Actor,
+  record: { operator?: string; at: string; businessDate: string },
+) {
+  if (actor.manager) return;
+  requireRule(
+    record.operator === actor.name && record.businessDate === paymentDay(s),
+    "Only the office manager can correct another person's or an earlier day's takings.",
+  );
+  const closed = (s.office.shiftCloses ?? []).some(
+    (c) =>
+      c.operator === actor.name &&
+      c.businessDate === record.businessDate &&
+      c.closedAt >= record.at,
+  );
+  requireRule(
+    !closed,
+    "This shift is already closed. Ask the office manager to correct it.",
+  );
+}
+
 export function applyMutation(
   s: Snapshot,
   mutation: Mutation,
   key?: string,
+  actor: Actor = office,
 ): MutationResult {
   switch (mutation.type) {
     case "booking": {
@@ -332,8 +367,56 @@ export function applyMutation(
         online || input.prepaidCode || input.deskPaymentMethod,
         "Select the method used for the full desk payment.",
       );
+      requireRule(
+        !online || (!input.discount && !input.extras?.length),
+        "Discounts and extras are given at the desk.",
+      );
+      const extras = (input.extras ?? []).map((line) => {
+        const service = s.settings.services?.find(
+          (item) => item.id === line.serviceId && item.active,
+        );
+        requireRule(service, "This add-on service is not available.");
+        return {
+          serviceId: service.id,
+          name: service.name,
+          category: service.category,
+          provider: service.provider,
+          cents: service.price,
+          quantity: line.quantity,
+        };
+      });
+      const extrasMethod = input.deskPaymentMethod;
+      requireRule(
+        !extras.length || (!!extrasMethod && extrasMethod !== "Account credit"),
+        "Take payment for add-on services in cash, by card or by transfer.",
+      );
       if (online) simulatedPayments.charge(1, input.simulateFailure);
       const r = reserveBooking(s, input, token);
+      if (input.discount) {
+        const { cents, reason } = input.discount;
+        requireRule(
+          cents < r.total,
+          "The discount must be lower than the lesson price.",
+        );
+        requireRule(
+          reason.trim().length >= 3,
+          "Write why this discount was given.",
+        );
+        r.discount = { cents, reason: reason.trim(), listPrice: r.total };
+        r.total -= cents;
+        log(s, "Discount given", euro(cents) + " · " + reason.trim(), r.id);
+      }
+      if (extras.length) r.extras = extras;
+      if (input.deskPaymentMethod === "Account credit") {
+        requireRule(
+          !input.prepaidCode,
+          "Choose either the account credit or a voucher.",
+        );
+        requireRule(
+          accountCredit(s, r.customerId) >= r.total,
+          "The customer's account credit does not cover this booking.",
+        );
+      }
       if (input.prepaidCode) {
         requireRule(!online, "Use prepaid credits at the front desk.");
         const credit = s.office.prepaidCredits?.find(
@@ -366,6 +449,25 @@ export function applyMutation(
           amounts,
         );
       }
+      // Extras are collected for their providers, in the third-party register.
+      const last = s.payments.at(-1);
+      const soldAt = last?.reservationId === r.id ? last.at : deskStamp(s);
+      for (const line of extras)
+        (s.office.cashEntries ??= []).push({
+          id: randomUUID(),
+          kind: "Third-party",
+          cents: line.cents * line.quantity,
+          method: extrasMethod as DeskMethod,
+          description:
+            (line.quantity > 1 ? line.quantity + " x " : "") + line.name,
+          customerId: r.customerId,
+          reservationId: r.id,
+          serviceId: line.serviceId,
+          provider: line.provider,
+          at: soldAt,
+          businessDate: paymentDay(s),
+          operator: actor.name,
+        });
       queueBooking(s, r);
       return {
         message: "Reservation created",
@@ -1057,6 +1159,175 @@ export function applyMutation(
       requestInfo(s, r, mutation.fields);
       log(s, "Customer information requested", r.id, r.id);
       return { message: "Information request queued", id: r.id };
+    }
+    case "payment-method": {
+      const payment = s.payments.find((p) => p.id === mutation.id);
+      const entry = s.office.cashEntries?.find(
+        (e) => e.id === mutation.id && !e.deletedAt,
+      );
+      const record = payment ?? entry;
+      requireRule(record, "Payment not found.");
+      requireRule(
+        deskMethods.includes(record.method as DeskMethod),
+        "Online and account-credit payments cannot change method.",
+      );
+      editableBy(s, actor, record);
+      if (record.method === mutation.method)
+        return { message: "Payment method unchanged", id: record.id };
+      // One sale is one correction: the lesson and its extras move together.
+      const reservationId = payment?.reservationId ?? entry?.reservationId;
+      const sale: { method: string; changes?: MethodChange[] }[] = [
+        ...s.payments.filter(
+          (p) =>
+            p === payment ||
+            (!!reservationId &&
+              p.reservationId === reservationId &&
+              p.at === record.at &&
+              p.method === record.method),
+        ),
+        ...(s.office.cashEntries ?? []).filter(
+          (e) =>
+            e === entry ||
+            (!e.deletedAt &&
+              !!reservationId &&
+              e.reservationId === reservationId &&
+              e.at === record.at &&
+              e.method === record.method),
+        ),
+      ];
+      const change: MethodChange = {
+        at: deskStamp(s),
+        operator: actor.name,
+        from: record.method,
+        to: mutation.method,
+      };
+      for (const item of sale) {
+        item.method = mutation.method;
+        (item.changes ??= []).push(change);
+      }
+      log(
+        s,
+        "Payment method corrected",
+        change.from + " → " + change.to + " · " + actor.name,
+        reservationId,
+      );
+      return { message: "Payment method corrected", id: record.id };
+    }
+    case "cash-entry": {
+      const input = mutation.entry;
+      requireRule(
+        !s.office.cashEntries?.some((e) => e.id === input.id),
+        "This entry was already recorded.",
+      );
+      const customer = input.customerId
+        ? s.customers.find((c) => c.id === input.customerId)
+        : undefined;
+      requireRule(!input.customerId || customer, "Customer not found.");
+      const service = input.serviceId
+        ? s.settings.services?.find((item) => item.id === input.serviceId)
+        : undefined;
+      let cents = input.cents;
+      let description = input.description.trim();
+      if (input.kind === "Account credit" || input.kind === "Credit return") {
+        requireRule(customer, "Choose the customer whose account this is.");
+        if (input.kind === "Credit return") {
+          requireRule(
+            input.cents <= accountCredit(s, customer.id),
+            "The return is greater than the customer's available credit.",
+          );
+          cents = -input.cents;
+        }
+      } else if (input.kind === "Third-party") {
+        requireRule(service, "Choose the service you collected for.");
+        description ||= service.name;
+        if (input.out) cents = -input.cents;
+      } else {
+        requireRule(description, "Describe what this cash entry is for.");
+        if (input.out) cents = -input.cents;
+      }
+      const entry: CashEntry = {
+        id: input.id,
+        kind: input.kind,
+        cents,
+        method: input.method,
+        description,
+        customerId: customer?.id,
+        serviceId: service?.id,
+        provider: service?.provider,
+        at: deskStamp(s),
+        businessDate: paymentDay(s),
+        operator: actor.name,
+      };
+      (s.office.cashEntries ??= []).push(entry);
+      log(
+        s,
+        input.kind === "Account credit"
+          ? "Account credit received"
+          : input.kind === "Credit return"
+            ? "Account credit returned"
+            : input.kind === "Third-party"
+              ? "Third-party collection recorded"
+              : "Cash entry recorded",
+        euro(cents) + " · " + (customer?.name ?? description),
+      );
+      return { message: "Cash entry recorded", id: entry.id };
+    }
+    case "delete-cash-entry": {
+      const entry = s.office.cashEntries?.find(
+        (e) => e.id === mutation.id && !e.deletedAt,
+      );
+      requireRule(entry, "Cash entry not found.");
+      requireRule(
+        !entry.reservationId,
+        "Extras sold with a booking are corrected on the booking.",
+      );
+      editableBy(s, actor, entry);
+      if (entry.kind === "Account credit" && entry.customerId)
+        requireRule(
+          accountCredit(s, entry.customerId) - entry.cents >= 0,
+          "This credit has already been used for a booking.",
+        );
+      entry.deletedAt = now();
+      entry.deletedBy = actor.name;
+      log(s, "Cash entry removed", euro(entry.cents) + " · " + actor.name);
+      return { message: "Cash entry removed", id: entry.id };
+    }
+    case "close-shift": {
+      const operator = actor.manager ? mutation.operator : actor.name;
+      const day = paymentDay(s);
+      requireRule(
+        !s.office.shiftCloses?.some((c) => c.id === mutation.id),
+        "This shift was already closed.",
+      );
+      const { expected, since, rows } = shiftSummary(s, operator, day);
+      requireRule(
+        rows.length > 0 || Object.values(mutation.counted).some(Boolean),
+        "There is nothing to close in this shift.",
+      );
+      const differs = deskMethods.some(
+        (m) => mutation.counted[m] !== expected[m],
+      );
+      requireRule(
+        !differs || mutation.note.trim().length >= 3,
+        "Explain the difference between the count and the register.",
+      );
+      (s.office.shiftCloses ??= []).push({
+        id: mutation.id,
+        operator,
+        businessDate: day,
+        openedAt: since || undefined,
+        closedAt: deskStamp(s),
+        closedBy: actor.name,
+        expected,
+        counted: mutation.counted,
+        note: mutation.note.trim(),
+      });
+      log(
+        s,
+        differs ? "Shift closed with a difference" : "Shift closed",
+        operator,
+      );
+      return { message: "Shift closed", id: mutation.id };
     }
     case "reset": {
       requireRule(s.demo, "Demonstration mode is disabled.");

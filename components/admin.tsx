@@ -22,6 +22,7 @@ import {
   Command,
   CreditCard,
   FlaskConical,
+  Calculator,
   Gauge,
   Globe2,
   LayoutDashboard,
@@ -40,6 +41,7 @@ import {
   Users,
   X,
 } from "lucide-react";
+import { CashDesk } from "./cash-desk";
 import {
   active,
   formatDay,
@@ -91,6 +93,7 @@ const nav = [
   { id: "instructors", label: "Instructors", icon: UserRound },
   { id: "courses", label: "Courses", icon: MountainSnow },
   { id: "customers", label: "Customers", icon: Users },
+  { id: "cash", label: "Cash desk", icon: Calculator },
   { id: "finance", label: "Finance", icon: CreditCard },
   { id: "analytics", label: "Analytics", icon: ChartNoAxesCombined },
   { id: "settings", label: "Settings", icon: SettingsIcon },
@@ -141,6 +144,19 @@ export function Admin({
         (item) => !item.acknowledgedAt,
       ).length ?? 0)
     : 0;
+  // Must match the name the server records on payments for this person.
+  const viewer = useMemo(
+    () => ({
+      name:
+        actor.name?.trim() ||
+        { owner: "Owner", scheduler: "Scheduler", finance: "Finance" }[
+          actor.role as "owner" | "scheduler" | "finance"
+        ] ||
+        "Office",
+      manager: actor.role === "owner" || actor.role === "finance",
+    }),
+    [actor.name, actor.role],
+  );
   const staffName =
     actor.name ??
     (actor.role === "finance"
@@ -358,8 +374,21 @@ export function Admin({
               onProduct={(id) => setModal({ type: "product", id })}
             />
           )}
+          {shownView === "cash" && (
+            <CashDesk
+              school={school}
+              mutate={mutate}
+              onOpen={open}
+              viewer={viewer}
+            />
+          )}
           {shownView === "finance" && actor.role !== "scheduler" && (
-            <FinanceCenter school={school} mutate={mutate} onOpen={open} />
+            <FinanceCenter
+              school={school}
+              mutate={mutate}
+              onOpen={open}
+              viewer={viewer}
+            />
           )}
           {shownView === "finance" && actor.role === "scheduler" && (
             <Empty title={tr("Finance access is restricted")} />
@@ -385,6 +414,7 @@ export function Admin({
       openCustomer,
       openCourse,
       tr,
+      viewer,
     ],
   );
   return (

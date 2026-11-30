@@ -11,7 +11,7 @@ test("the takings register lists a day's payments in time order with staff and t
   assert.ok(rows.length > 0);
   assert.ok(rows.every((row) => row.date === day));
   for (let i = 1; i < rows.length; i++)
-    assert.ok(rows[i - 1].sortKey <= rows[i].sortKey);
+    assert.ok(rows[i - 1].date + rows[i - 1].at <= rows[i].date + rows[i].at);
   assert.ok(rows.every((row) => /^\d{2}:\d{2}$/.test(row.time)));
   assert.ok(
     rows.every((row) => row.operator),
@@ -97,6 +97,9 @@ test("a period covers every day between its ends", () => {
       .length +
       (s.office.prepaidCredits ?? []).filter(
         (c) => c.date >= from && c.date <= day,
+      ).length +
+      (s.office.cashEntries ?? []).filter(
+        (e) => !e.deletedAt && e.businessDate >= from && e.businessDate <= day,
       ).length,
   );
   assert.ok(new Set(rows.map((row) => row.date)).size > 1);

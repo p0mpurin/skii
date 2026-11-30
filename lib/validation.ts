@@ -21,6 +21,7 @@ const minute = z.number().int().min(0).max(1440);
 const duration = z.number().int().min(30).max(480).multipleOf(15);
 const day = z.string().refine(validDate, "Choose a valid date.");
 const cents = z.number().int().min(0).max(10000000);
+const signedCents = z.number().int().min(-10000000).max(10000000);
 const discipline = z.enum(disciplines);
 const nameFields = {
   name: text,
@@ -109,9 +110,24 @@ const input = z.object({
     .regex(/^[A-F0-9]{20}$/)
     .optional(),
   checkout: z.literal("Full").optional(),
-  deskPaymentMethod: z.enum(["Card", "Cash", "Bank transfer"]).optional(),
+  deskPaymentMethod: z
+    .enum(["Card", "Cash", "Bank transfer", "Account credit"])
+    .optional(),
   simulateFailure: z.boolean().optional(),
+  discount: z
+    .object({
+      cents: cents.min(1),
+      reason: z.string().trim().min(3).max(120),
+    })
+    .optional(),
+  extras: z
+    .array(
+      z.object({ serviceId: id, quantity: z.number().int().min(1).max(20) }),
+    )
+    .max(10)
+    .optional(),
 });
+const deskMethod = z.enum(["Cash", "Card", "Bank transfer"]);
 const instructor = contact.omit({ language: true }).extend({
   id,
   color: z.number().int().min(0).max(7),
@@ -222,6 +238,19 @@ const settings = contact.omit({ language: true }).extend({
   autoAssign: z.boolean().optional(),
   requireTaxCode: z.boolean().optional(),
   skillCodes: z.array(z.string().trim().min(1).max(30)).max(30).optional(),
+  services: z
+    .array(
+      z.object({
+        id,
+        name: text,
+        category: z.enum(["Rental", "Transport", "Kindergarten", "Other"]),
+        price: cents,
+        provider: z.string().trim().max(120),
+        active: z.boolean(),
+      }),
+    )
+    .max(60)
+    .optional(),
   seasonStart: day.optional(),
   seasonEnd: day.optional(),
   planningLookbackDays: z.number().int().min(0).max(120).optional(),
@@ -399,6 +428,42 @@ export const mutationSchema = z.discriminatedUnion("type", [
     instructorId: id,
   }),
   z.object({
+    type: z.literal("payment-method"),
+    id,
+    method: deskMethod,
+  }),
+  z.object({
+    type: z.literal("cash-entry"),
+    entry: z.object({
+      id,
+      kind: z.enum([
+        "Cash entry",
+        "Account credit",
+        "Credit return",
+        "Third-party",
+      ]),
+      cents: cents.min(1),
+      out: z.boolean().optional(),
+      method: deskMethod,
+      description: z.string().trim().max(160),
+      customerId: id.optional(),
+      serviceId: id.optional(),
+    }),
+  }),
+  z.object({ type: z.literal("delete-cash-entry"), id }),
+  z.object({
+    type: z.literal("close-shift"),
+    id,
+    operator: z.string().trim().min(1).max(120),
+    // Net per method, so a method can be negative after money went out.
+    counted: z.object({
+      Cash: signedCents,
+      Card: signedCents,
+      "Bank transfer": signedCents,
+    }),
+    note: z.string().trim().max(500),
+  }),
+  z.object({
     type: z.literal("reset"),
     scale: z.enum(["standard", "stress"]).optional(),
   }),
@@ -409,6 +474,8 @@ export const publicBookingSchema = input
     notes: true,
     deskPaymentMethod: true,
     prepaidCode: true,
+    discount: true,
+    extras: true,
     instructorId: true,
     requiredLanguage: true,
     customer: true,

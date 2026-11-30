@@ -179,6 +179,8 @@ export type InstructorAbsenceReport = {
 export type OfficeState = {
   instructorAbsenceReports?: InstructorAbsenceReport[];
   prepaidCredits?: PrepaidCredit[];
+  cashEntries?: import("./model").CashEntry[];
+  shiftCloses?: import("./model").ShiftClose[];
   partners?: SalesPartner[];
   smsBroadcasts?: SmsBroadcast[];
   deliveries?: Delivery[];

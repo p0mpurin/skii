@@ -13,6 +13,7 @@ import {
 } from "@/lib/rules";
 import { mutationSchema, publicBookingSchema } from "@/lib/validation";
 import {
+  deskStamp,
   romeDate,
   type Mutation,
   type PublicSchool,
@@ -143,7 +144,7 @@ function recordOperator(
   credits: number,
   operator: string,
 ) {
-  const at = new Date().toISOString();
+  const at = deskStamp(s);
   for (const p of s.payments.slice(payments)) p.operator ??= operator;
   for (const c of s.office.prepaidCredits?.slice(credits) ?? []) {
     c.operator ??= operator;
@@ -156,6 +157,10 @@ function allowed(actor: Identity, mutation: Mutation) {
     return [
       "invoice",
       "payment",
+      "payment-method",
+      "cash-entry",
+      "delete-cash-entry",
+      "close-shift",
       "instructor-payment",
       "issue-credit",
       "fiscal-reference",
@@ -313,7 +318,10 @@ export async function POST(req: Request) {
       }
       const payments = s.payments.length;
       const credits = s.office.prepaidCredits?.length ?? 0;
-      const res = applyMutation(s, action, key ?? undefined);
+      const res = applyMutation(s, action, key ?? undefined, {
+        name: staffName(actor),
+        manager: actor.role === "owner" || actor.role === "finance",
+      });
       if (action.type !== "reset")
         recordOperator(s, payments, credits, staffName(actor));
       return { ...res, snapshot: staffSnapshot(s, actor) };

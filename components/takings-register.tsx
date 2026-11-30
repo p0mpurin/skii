@@ -1,33 +1,57 @@
 "use client";
 import { useMemo, useState } from "react";
 import {
+  ArrowDown,
+  ArrowUp,
   CalendarDays,
   ChevronLeft,
   ChevronRight,
   FileSpreadsheet,
+  History,
+  Pencil,
   Printer,
   Scale,
+  Trash2,
 } from "lucide-react";
 import { useUi } from "@/components/app-language";
 import {
+  deskMethods,
   disciplines,
   euro,
   formatDay,
   paymentDay,
   shiftDate,
+  type DeskMethod,
   type Snapshot,
 } from "@/lib/model";
 import {
   filterTakings,
+  sortTakings,
   takingsMethods,
   takingsRows,
   takingsTotals,
+  takingsTypes,
   type TakingsFilter,
   type TakingsRow,
+  type TakingsSort,
 } from "@/lib/takings";
-import { Button, Empty, Pager, Searchbox, cn, exportFile } from "./ui";
+import { errorMessage, type Mutate } from "@/lib/client";
+import {
+  Button,
+  Dialog,
+  Empty,
+  ErrorText,
+  Field,
+  Pager,
+  Searchbox,
+  cn,
+  exportFile,
+} from "./ui";
 
 const PAGE = 200;
+
+/** Who is looking at the register, and what they may correct. */
+export type CashViewer = { name: string; manager: boolean };
 
 /** Spreadsheet export that opens cleanly in Excel for the chosen language. */
 function spreadsheet(rows: (string | number)[][], italianStyle: boolean) {
@@ -54,12 +78,30 @@ function spreadsheet(rows: (string | number)[][], italianStyle: boolean) {
   );
 }
 
+const rowTone = (row: TakingsRow) =>
+  row.cents < 0
+    ? "takings-refund"
+    : row.type === "Account credit"
+      ? "takings-credit"
+      : row.type === "Cash entry"
+        ? "takings-manual"
+        : row.account === "Third-party"
+          ? "takings-third"
+          : "";
+
 export function TakingsRegister({
   school,
   onOpen,
+  mutate,
+  viewer,
+  operator,
 }: {
   school: Snapshot;
   onOpen: (id: string) => void;
+  mutate: Mutate;
+  viewer: CashViewer;
+  /** Lock the register to one staff member's takings (the cash desk). */
+  operator?: string;
 }) {
   const { tr, language } = useUi();
   const today = paymentDay(school);
@@ -67,8 +109,13 @@ export function TakingsRegister({
   const [from, setFrom] = useState(today);
   const [to, setTo] = useState(today);
   const [filter, setFilter] = useState<Omit<TakingsFilter, "from" | "to">>({});
+  const [sort, setSort] = useState<{ by: TakingsSort; descending: boolean }>({
+    by: "time",
+    descending: !!operator,
+  });
   const [legal, setLegal] = useState(false);
   const [page, setPage] = useState(0);
+  const [editing, setEditing] = useState<TakingsRow | null>(null);
   const end = period ? (to < from ? from : to) : from;
 
   const all = useMemo(
@@ -76,8 +123,18 @@ export function TakingsRegister({
     [school, from, end],
   );
   const rows = useMemo(
-    () => filterTakings(all, { from, to: end, ...filter }),
-    [all, filter, from, end],
+    () =>
+      sortTakings(
+        filterTakings(all, {
+          from,
+          to: end,
+          ...filter,
+          ...(operator ? { operator } : {}),
+        }),
+        sort.by,
+        sort.descending,
+      ),
+    [all, filter, from, end, operator, sort],
   );
   const totals = useMemo(() => takingsTotals(rows), [rows]);
   const operators = useMemo(
@@ -94,6 +151,20 @@ export function TakingsRegister({
     setFilter((value) => ({ ...value, ...patch }));
     setPage(0);
   };
+  const closes = school.office.shiftCloses ?? [];
+  /** Same rule as the server: managers correct anything, staff their open shift. */
+  const editable = (row: TakingsRow) =>
+    row.source !== "gift" &&
+    (deskMethods as string[]).includes(row.method) &&
+    (viewer.manager ||
+      (row.operator === viewer.name &&
+        row.date === today &&
+        !closes.some(
+          (c) =>
+            c.operator === viewer.name &&
+            c.businessDate === row.date &&
+            c.closedAt >= row.at,
+        )));
   const dayLabel = (day: string) =>
     formatDay(
       day,
@@ -102,15 +173,48 @@ export function TakingsRegister({
     );
   const rangeLabel =
     from === end ? dayLabel(from) : dayLabel(from) + " – " + dayLabel(end);
+  const header = (by: TakingsSort, label: string, right = false) => (
+    <th
+      className={cn(right && "align-right")}
+      aria-sort={
+        sort.by === by
+          ? sort.descending
+            ? "descending"
+            : "ascending"
+          : undefined
+      }
+    >
+      <button
+        type="button"
+        className="takings-sort"
+        onClick={() =>
+          setSort({
+            by,
+            descending: sort.by === by ? !sort.descending : by === "amount",
+          })
+        }
+      >
+        {tr(label)}
+        {sort.by === by &&
+          (sort.descending ? (
+            <ArrowDown size={12} aria-hidden />
+          ) : (
+            <ArrowUp size={12} aria-hidden />
+          ))}
+      </button>
+    </th>
+  );
 
   function exportRows() {
     const italianStyle = language !== "en";
-    const header = [
+    const head = [
       "Date",
       "Time",
       "Type",
+      "Register",
       "Payment method",
       "Amount EUR",
+      "Discount EUR",
       "Customer",
       ...(legal ? ["Codice fiscale", "Address", "Town"] : []),
       "Booking",
@@ -118,14 +222,18 @@ export function TakingsRegister({
       "Staff",
       "Channel",
       "Partner",
+      "Notes",
       "Document reference",
+      "Corrections",
     ].map((title) => tr(title));
     const body = rows.map((row) => [
       row.date,
       row.time,
       tr(row.type),
+      tr(row.account === "School" ? "School" : "Third-party"),
       tr(row.method),
       row.cents / 100,
+      row.discount / 100,
       row.customer,
       ...(legal ? [row.taxCode, row.street, row.town] : []),
       row.reservationId ?? "",
@@ -133,7 +241,11 @@ export function TakingsRegister({
       row.operator,
       tr(row.channel),
       row.partner ?? "",
+      row.note,
       row.reference,
+      row.changes
+        .map((c) => c.from + " → " + c.to + " (" + c.operator + ")")
+        .join("; "),
     ]);
     const summary = [
       [],
@@ -142,12 +254,16 @@ export function TakingsRegister({
         totals.byMethod.get(method)! / 100,
       ]),
       [tr("Refunds"), totals.refunds / 100],
+      [tr("School"), totals.school / 100],
+      [tr("Third-party"), totals.thirdParty / 100],
       [tr("Total"), totals.total / 100],
+      [tr("Paid from account credit"), totals.fromCredit / 100],
+      [tr("Discounts given"), totals.discounts / 100],
     ];
     exportFile(
       "skioffice-takings-" + from + (end !== from ? "_" + end : "") + ".csv",
       spreadsheet(
-        [header, ...body, ...(summary as (string | number)[][])],
+        [head, ...body, ...(summary as (string | number)[][])],
         italianStyle,
       ),
       "text/csv;charset=utf-8",
@@ -164,12 +280,29 @@ export function TakingsRegister({
     window.print();
   }
 
+  async function remove(row: TakingsRow) {
+    if (
+      !window.confirm(
+        tr("Remove this entry of {amount}? It stays in the audit log.", {
+          amount: euro(row.cents, language),
+        }),
+      )
+    )
+      return;
+    try {
+      await mutate({ type: "delete-cash-entry", id: row.id });
+    } catch (error) {
+      window.alert(errorMessage(error));
+    }
+  }
+
   return (
     <div className="takings">
       <div className="takings-print-header" aria-hidden>
         <strong>{school.settings.legalName || school.settings.name}</strong>
         <span>
-          {tr(legal ? "Register of takings" : "Daily takings")} · {rangeLabel}
+          {tr(legal ? "Register of takings" : "Daily takings")}
+          {operator ? " · " + operator : ""} · {rangeLabel}
         </span>
       </div>
       <div className="takings-controls">
@@ -281,6 +414,17 @@ export function TakingsRegister({
           placeholder={tr("Customer, booking or reference…")}
         />
         <select
+          aria-label={tr("Register")}
+          value={filter.account ?? ""}
+          onChange={(e) =>
+            set({ account: e.target.value as TakingsFilter["account"] })
+          }
+        >
+          <option value="">{tr("School and third-party")}</option>
+          <option value="School">{tr("School only")}</option>
+          <option value="Third-party">{tr("Third-party only")}</option>
+        </select>
+        <select
           aria-label={tr("Type")}
           value={filter.type ?? ""}
           onChange={(e) =>
@@ -288,7 +432,7 @@ export function TakingsRegister({
           }
         >
           <option value="">{tr("All types")}</option>
-          {["Private", "Group", "Gift voucher", "Refund"].map((type) => (
+          {takingsTypes.map((type) => (
             <option key={type} value={type}>
               {tr(type)}
             </option>
@@ -302,7 +446,7 @@ export function TakingsRegister({
           }
         >
           <option value="">{tr("All payment methods")}</option>
-          {takingsMethods.map((method) => (
+          {[...takingsMethods, "Account credit"].map((method) => (
             <option key={method} value={method}>
               {tr(method)}
             </option>
@@ -320,18 +464,20 @@ export function TakingsRegister({
             </option>
           ))}
         </select>
-        <select
-          aria-label={tr("Staff")}
-          value={filter.operator ?? ""}
-          onChange={(e) => set({ operator: e.target.value })}
-        >
-          <option value="">{tr("All staff")}</option>
-          {operators.map((name) => (
-            <option key={name} value={name}>
-              {name === "Online" ? tr("Online") : name}
-            </option>
-          ))}
-        </select>
+        {!operator && (
+          <select
+            aria-label={tr("Staff")}
+            value={filter.operator ?? ""}
+            onChange={(e) => set({ operator: e.target.value })}
+          >
+            <option value="">{tr("All staff")}</option>
+            {operators.map((name) => (
+              <option key={name} value={name}>
+                {name === "Online" ? tr("Online") : name}
+              </option>
+            ))}
+          </select>
+        )}
         <select
           aria-label={tr("Channel")}
           value={filter.channel ?? ""}
@@ -354,11 +500,12 @@ export function TakingsRegister({
           <table>
             <thead>
               <tr>
-                <th>{tr(period ? "Date / time" : "Time")}</th>
+                {header("time", period ? "Date / time" : "Time")}
                 <th>{tr("Type")}</th>
                 <th>{tr("Payment method")}</th>
-                <th className="align-right">{tr("Amount")}</th>
-                <th>{tr("Customer")}</th>
+                {header("amount", "Amount", true)}
+                <th className="align-right">{tr("Discount")}</th>
+                {header("customer", "Customer")}
                 {legal && (
                   <>
                     <th>{tr("Codice fiscale")}</th>
@@ -369,17 +516,29 @@ export function TakingsRegister({
                 <th>{tr("Instructor / course")}</th>
                 <th>{tr("Staff")}</th>
                 <th>{tr("Channel")}</th>
+                <th>{tr("Notes")}</th>
                 <th>{tr("Document")}</th>
+                <th>
+                  <span className="sr-only">{tr("Actions")}</span>
+                </th>
               </tr>
             </thead>
             <tbody>
               {visible.map((row) => (
                 <Row
-                  key={row.id}
+                  key={row.source + row.id}
                   row={row}
                   legal={legal}
                   period={period}
                   onOpen={onOpen}
+                  canEdit={editable(row)}
+                  canRemove={
+                    row.source === "entry" &&
+                    !row.reservationId &&
+                    editable(row)
+                  }
+                  onEdit={() => setEditing(row)}
+                  onRemove={() => void remove(row)}
                 />
               ))}
             </tbody>
@@ -400,6 +559,13 @@ export function TakingsRegister({
           />
         </div>
       )}
+      <div className="takings-legend" aria-hidden>
+        <span className="takings-sale">{tr("Lesson sale")}</span>
+        <span className="takings-credit">{tr("Account credit")}</span>
+        <span className="takings-manual">{tr("Cash entry")}</span>
+        <span className="takings-third">{tr("Third-party")}</span>
+        <span className="takings-refund">{tr("Refund or money out")}</span>
+      </div>
       <footer className="takings-totals" aria-label={tr("Totals")}>
         <dl>
           {takingsMethods.map((method) => (
@@ -409,9 +575,29 @@ export function TakingsRegister({
             </div>
           ))}
           <div className="takings-refunds">
-            <dt>{tr("Refunds")}</dt>
+            <dt>{tr("Refunds and money out")}</dt>
             <dd>{euro(totals.refunds, language)}</dd>
           </div>
+          <div>
+            <dt>{tr("School")}</dt>
+            <dd>{euro(totals.school, language)}</dd>
+          </div>
+          <div>
+            <dt>{tr("Third-party")}</dt>
+            <dd>{euro(totals.thirdParty, language)}</dd>
+          </div>
+          {!!totals.fromCredit && (
+            <div>
+              <dt>{tr("Paid from account credit")}</dt>
+              <dd>{euro(totals.fromCredit, language)}</dd>
+            </div>
+          )}
+          {!!totals.discounts && (
+            <div>
+              <dt>{tr("Discounts given")}</dt>
+              <dd>{euro(totals.discounts, language)}</dd>
+            </div>
+          )}
         </dl>
         <div className="takings-grand">
           <span>
@@ -422,6 +608,13 @@ export function TakingsRegister({
           </strong>
         </div>
       </footer>
+      {editing && (
+        <MethodEditor
+          row={editing}
+          mutate={mutate}
+          onClose={() => setEditing(null)}
+        />
+      )}
     </div>
   );
 }
@@ -431,15 +624,26 @@ function Row({
   legal,
   period,
   onOpen,
+  canEdit,
+  canRemove,
+  onEdit,
+  onRemove,
 }: {
   row: TakingsRow;
   legal: boolean;
   period: boolean;
   onOpen: (id: string) => void;
+  canEdit: boolean;
+  canRemove: boolean;
+  onEdit: () => void;
+  onRemove: () => void;
 }) {
   const { tr, language } = useUi();
+  const corrections = row.changes
+    .map((c) => tr(c.from) + " → " + tr(c.to) + " · " + c.operator)
+    .join("\n");
   return (
-    <tr className={cn(row.cents < 0 && "takings-refund")}>
+    <tr className={rowTone(row)}>
       <td className="takings-time">
         {period && (
           <small>
@@ -452,13 +656,28 @@ function Row({
         )}
         {row.time || "—"}
       </td>
-      <td>{tr(row.type)}</td>
-      <td>{tr(row.method)}</td>
+      <td>
+        {tr(row.type)}
+        {row.account === "Third-party" && row.type !== "Third-party" && (
+          <small>{tr("Third-party")}</small>
+        )}
+      </td>
+      <td>
+        {tr(row.method)}
+        {!!row.changes.length && (
+          <small className="takings-edited" title={corrections}>
+            <History size={11} aria-hidden /> {tr("corrected")}
+          </small>
+        )}
+      </td>
       <td className="align-right takings-amount">
         {euro(row.cents, language)}
       </td>
+      <td className="align-right takings-discount">
+        {row.discount ? euro(row.discount, language) : ""}
+      </td>
       <td>
-        <strong className="takings-customer">{row.customer}</strong>
+        <strong className="takings-customer">{row.customer || "—"}</strong>
       </td>
       {legal && (
         <>
@@ -499,7 +718,127 @@ function Row({
           tr(row.channel)
         )}
       </td>
+      <td className="takings-note" title={row.note}>
+        {row.note || "—"}
+      </td>
       <td>{row.reference || "—"}</td>
+      <td className="takings-row-actions">
+        {canEdit && (
+          <Button
+            variant="ghost"
+            size="icon"
+            aria-label={tr("Change payment method")}
+            title={tr("Change payment method")}
+            onClick={onEdit}
+          >
+            <Pencil size={14} aria-hidden />
+          </Button>
+        )}
+        {canRemove && (
+          <Button
+            variant="ghost"
+            size="icon"
+            aria-label={tr("Remove entry")}
+            title={tr("Remove entry")}
+            onClick={onRemove}
+          >
+            <Trash2 size={14} aria-hidden />
+          </Button>
+        )}
+      </td>
     </tr>
+  );
+}
+
+function MethodEditor({
+  row,
+  mutate,
+  onClose,
+}: {
+  row: TakingsRow;
+  mutate: Mutate;
+  onClose: () => void;
+}) {
+  const { tr, language } = useUi();
+  const [method, setMethod] = useState<DeskMethod>(row.method as DeskMethod);
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState("");
+  return (
+    <Dialog
+      title={tr("Change payment method")}
+      subtitle={
+        euro(row.cents, language) +
+        " · " +
+        (row.customer || tr(row.type)) +
+        " · " +
+        row.time
+      }
+      onClose={onClose}
+    >
+      <form
+        className="dialog-form"
+        onSubmit={async (event) => {
+          event.preventDefault();
+          setBusy(true);
+          setError("");
+          try {
+            await mutate({ type: "payment-method", id: row.id, method });
+            onClose();
+          } catch (err) {
+            setError(errorMessage(err));
+          } finally {
+            setBusy(false);
+          }
+        }}
+      >
+        <Field label={tr("Paid with")}>
+          <select
+            value={method}
+            onChange={(e) => setMethod(e.target.value as DeskMethod)}
+          >
+            {deskMethods.map((item) => (
+              <option key={item} value={item}>
+                {tr(item)}
+              </option>
+            ))}
+          </select>
+        </Field>
+        {row.reservationId && (
+          <p className="muted">
+            {tr(
+              "Extras sold in the same sale change together with the lesson.",
+            )}
+          </p>
+        )}
+        {!!row.changes.length && (
+          <ul className="takings-history">
+            {row.changes.map((c, n) => (
+              <li key={n}>
+                {new Intl.DateTimeFormat(
+                  language === "en" ? "en-GB" : language,
+                  {
+                    timeZone: "Europe/Rome",
+                    day: "2-digit",
+                    month: "2-digit",
+                    hour: "2-digit",
+                    minute: "2-digit",
+                  },
+                ).format(new Date(c.at))}{" "}
+                · {tr(c.from)} → {tr(c.to)} · {c.operator}
+              </li>
+            ))}
+          </ul>
+        )}
+        <ErrorText error={error} />
+        <footer className="dialog-actions">
+          <Button variant="ghost" onClick={onClose}>
+            {tr("Cancel")}
+          </Button>
+          <Button type="submit" disabled={busy || method === row.method}>
+            {busy ? tr("Saving…") : tr("Save correction")}
+          </Button>
+        </footer>
+      </form>
+    </Dialog>
   );
 }
