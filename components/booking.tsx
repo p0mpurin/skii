@@ -8,7 +8,9 @@ import {
   ChevronRight,
   Clock3,
   ExternalLink,
+  Mail,
   MapPin,
+  Phone,
   Plus,
   Printer,
   Sparkles,
@@ -38,6 +40,7 @@ import {
   type Name,
   statuses,
   type BookingInput,
+  type Customer,
   type Language,
   type Person,
   type Reservation,
@@ -805,18 +808,113 @@ export function VoucherView({
     </article>
   );
 }
+function BookingContactCard({
+  contact,
+  customer,
+  onCustomer,
+}: {
+  contact: ReturnType<typeof bookingContact>;
+  customer: Customer | undefined;
+  onCustomer: (trigger: HTMLButtonElement) => void;
+}) {
+  const { tr } = useUi();
+  const phone = contact?.phone?.trim() ?? "";
+  const number = phone.replace(/[\s().-]/g, "");
+  const email = contact?.email?.trim() ?? "";
+  const differs =
+    contact &&
+    customer &&
+    (contact.name !== customer.name ||
+      contact.phone !== customer.phone ||
+      contact.email !== customer.email ||
+      contact.language !== customer.language);
+  const missing = tr("Not on file");
+
+  return (
+    <section className="booking-contact" aria-label={tr("Booking contact")}>
+      <header className="booking-contact-header">
+        <h3>
+          <UserRound size={16} aria-hidden />
+          {tr("Booking contact")}
+        </h3>
+        {customer && (
+          <Button
+            variant="outline"
+            size="small"
+            aria-haspopup="dialog"
+            onClick={(event) => onCustomer(event.currentTarget)}
+          >
+            {tr("Open customer profile")} <ChevronRight size={14} aria-hidden />
+          </Button>
+        )}
+      </header>
+      <dl className="booking-contact-grid">
+        <div>
+          <dt>{tr("Phone")}</dt>
+          <dd>
+            {number && /^\+?\d+$/.test(number) ? (
+              <a
+                href={"tel:" + number}
+                aria-label={tr("Call {number}", { number: phone })}
+              >
+                <Phone size={15} aria-hidden />
+                <span>{phone}</span>
+              </a>
+            ) : (
+              phone || missing
+            )}
+          </dd>
+        </div>
+        <div>
+          <dt>{tr("Email")}</dt>
+          <dd>
+            {email && /^[^@\s]+@[^@\s]+$/.test(email) ? (
+              <a
+                href={"mailto:" + encodeURIComponent(email).replaceAll("%40", "@")}
+                aria-label={tr("Email {address}", { address: email })}
+              >
+                <Mail size={15} aria-hidden />
+                <span>{email}</span>
+              </a>
+            ) : (
+              email || missing
+            )}
+          </dd>
+        </div>
+        <div>
+          <dt>{tr("Preferred language")}</dt>
+          <dd>{contact ? tr(languageNames[contact.language]) : missing}</dd>
+        </div>
+        <div>
+          <dt>{tr("Codice fiscale")}</dt>
+          <dd>{customer?.taxCode ? <code>{customer.taxCode}</code> : missing}</dd>
+        </div>
+      </dl>
+      {differs && (
+        <p className="booking-contact-note">
+          {tr(
+            "The contact details on this booking differ from the current customer profile.",
+          )}
+        </p>
+      )}
+    </section>
+  );
+}
+
 export function ReservationDrawer({
   school,
   r,
   mutate,
   onClose,
   onCourse,
+  onCustomer,
 }: {
   school: Snapshot;
   r: Reservation;
   mutate: Mutate;
   onClose: () => void;
   onCourse: (id: string) => void;
+  onCustomer: (trigger: HTMLButtonElement) => void;
 }) {
   const { tr, language } = useUi();
   const [tab, setTab] = useState(
@@ -895,6 +993,11 @@ export function ReservationDrawer({
         )}
         <strong>{euro(r.total, language)}</strong>
       </div>
+      <BookingContactCard
+        contact={c}
+        customer={billingCustomer}
+        onCustomer={onCustomer}
+      />
       <nav className="tabs" aria-label={tr("Reservation details")}>
         {["Details", "Assignment", "Payments", "Voucher", "Activity"].map(
           (t) => (
@@ -946,16 +1049,6 @@ export function ReservationDrawer({
                 >
                   {statuses.map(labelOption)}
                 </select>
-              </Field>
-              <Field label={tr("Paying customer")}>
-                <input readOnly value={c?.email ?? ""} />
-              </Field>
-              <Field label={tr("Codice fiscale")}>
-                <input
-                  readOnly
-                  value={billingCustomer?.taxCode ?? ""}
-                  placeholder="—"
-                />
               </Field>
             </div>
             <form

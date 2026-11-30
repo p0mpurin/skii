@@ -27,6 +27,7 @@ import {
   type Snapshot,
 } from "@/lib/model";
 import { groupSeats } from "@/lib/rules";
+import { isAwaitingCheckout } from "@/lib/office-model";
 import { errorMessage, type Mutate } from "@/lib/client";
 import {
   Badge,
@@ -164,15 +165,19 @@ export function CourseEditor({
   mutate,
   onClose,
   onBooking,
+  showRoster = false,
 }: {
   school: Snapshot;
   course?: Course;
   mutate: Mutate;
   onClose: () => void;
   onBooking: (id: string) => void;
+  showRoster?: boolean;
 }) {
   const { tr } = useUi();
-  const [tab, setTab] = useState("Course details");
+  const [tab, setTab] = useState(
+    showRoster ? "Participant roster" : "Course details",
+  );
   const [sport, setSport] = useState<Course["discipline"]>(
     course?.discipline ?? "Ski",
   );
@@ -189,7 +194,8 @@ export function CourseEditor({
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
   const roster = school.reservations.filter(
-    (r) => r.courseId === course?.id && active(r),
+    (r) =>
+      r.courseId === course?.id && active(r) && !isAwaitingCheckout(school, r.id),
   );
   async function save(e: FormEvent<HTMLFormElement>) {
     e.preventDefault();

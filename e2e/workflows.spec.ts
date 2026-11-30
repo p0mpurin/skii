@@ -136,6 +136,7 @@ test("planner opens a telephone reservation and customers are paginated", async 
   await booking.getByLabel("Surname", { exact: true }).first().fill("Guest");
   await booking.getByLabel("Codice fiscale").fill("TSTGST80A01H501X");
   await booking.getByLabel("Email").fill("telephone-test@example.com");
+  await booking.getByLabel("Phone").fill("+39 340 555 0142");
   await booking
     .getByLabel("First name", { exact: true })
     .last()
@@ -147,7 +148,7 @@ test("planner opens a telephone reservation and customers are paginated", async 
   await booking.getByLabel("Sex").selectOption("Male");
   await booking.getByLabel("Full payment collected").selectOption("Cash");
   await booking.getByRole("button", { name: "Create reservation" }).click();
-  const details = page.getByRole("dialog", { name: /Telephone Guest/ });
+  const details = page.getByRole("dialog", { name: /^SO-\d+ · Telephone Guest$/ });
   await expect(details).toContainText("Telephone");
   const current: Snapshot = (await (await request.get("/api/school")).json())
     .snapshot;
@@ -159,6 +160,47 @@ test("planner opens a telephone reservation and customers are paginated", async 
     duration: 60,
   });
   await details.getByRole("button", { name: "Close", exact: true }).click();
+  await page
+    .locator(".lesson-main")
+    .filter({ hasText: "Telephone Guest" })
+    .click();
+  const contact = details.getByRole("region", { name: "Booking contact" });
+  await expect(
+    contact.getByRole("link", { name: "Call +39 340 555 0142" }),
+  ).toHaveAttribute("href", "tel:+393405550142");
+  await expect(
+    contact.getByRole("link", { name: "Email telephone-test@example.com" }),
+  ).toHaveAttribute("href", "mailto:telephone-test@example.com");
+  await expect(contact).toContainText("TSTGST80A01H501X");
+  const openProfile = contact.getByRole("button", { name: "Open customer profile" });
+  await openProfile.click();
+  const profile = page.getByRole("dialog", {
+    name: "Telephone Guest",
+    exact: true,
+  });
+  await expect(profile.getByLabel("Phone")).toHaveValue("+39 340 555 0142");
+  await profile.getByLabel("Phone").fill("+39 340 555 0143");
+  await profile.getByRole("button", { name: "Save customer" }).click();
+  await expect(profile).toHaveCount(0);
+  await expect(openProfile).toBeFocused();
+  await expect(contact).toContainText("differ from the current customer profile");
+  await expect(page).toHaveURL(/\?view=planner$/);
+  await details.getByRole("button", { name: "Close", exact: true }).click();
+
+  const group = initial.courses.find(
+    (course) => course.instructorId && course.sessions[0].date === date,
+  )!;
+  await page.locator(".lesson-main").filter({ hasText: group.name }).first().click();
+  const roster = page.getByRole("dialog", { name: group.name, exact: true });
+  await expect(
+    roster.getByRole("button", { name: "Participant roster" }),
+  ).toHaveClass("selected");
+  await roster.locator(".mini-row").first().click();
+  const enrollment = page.getByRole("dialog", { name: /^PS-\d+ · / });
+  await expect(
+    enrollment.getByRole("region", { name: "Booking contact" }),
+  ).toBeVisible();
+  await enrollment.getByRole("button", { name: "Close", exact: true }).click();
   await page.getByRole("button", { name: "Week", exact: true }).click();
   await expect(page.locator(".day-head")).toHaveCount(7);
   await page.getByRole("link", { name: "Customers", exact: true }).click();

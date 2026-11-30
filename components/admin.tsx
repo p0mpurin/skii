@@ -95,10 +95,9 @@ const nav = [
 type View = (typeof nav)[number]["id"];
 type Modal =
   | { type: "booking"; draft: Draft }
-  | {
-      type: "reservation" | "customer" | "instructor" | "course" | "product";
-      id: string;
-    }
+  | { type: "reservation"; id: string; customerProfile?: boolean }
+  | { type: "course"; id: string; showRoster?: boolean }
+  | { type: "customer" | "instructor" | "product"; id: string }
   | { type: "search" | "demo" | "reset" | "activity" | "emails" };
 const safeView = (view?: string | null): View =>
   nav.find((n) => n.id === view)?.id ?? "overview";
@@ -129,6 +128,7 @@ export function Admin({
   const generation = useRef(0);
   const timer = useRef<ReturnType<typeof setTimeout> | null>(null);
   const requests = useRef<Promise<unknown>>(Promise.resolve());
+  const customerProfileTrigger = useRef<HTMLButtonElement | null>(null);
   const school = data?.snapshot;
   const canManageAbsences =
     actor.role === "owner" || actor.role === "scheduler";
@@ -258,6 +258,13 @@ export function Admin({
     modal?.type === "reservation"
       ? school?.reservations.find((x) => x.id === modal.id)
       : undefined;
+  const fromBooking = modal?.type === "reservation" && modal.customerProfile;
+  const customerId =
+    modal?.type === "customer"
+      ? modal.id
+      : fromBooking
+        ? selected?.customerId
+        : undefined;
   const statusNote =
     school?.reservations.filter(
       (r) =>
@@ -502,7 +509,9 @@ export function Admin({
                   mutate={mutate}
                   onNew={add}
                   onOpen={open}
-                  onCourse={openCourse}
+                  onCourse={(id) =>
+                    setModal({ type: "course", id, showRoster: true })
+                  }
                   notify={notify}
                 />
               )}
@@ -569,15 +578,33 @@ export function Admin({
           mutate={mutate}
           onClose={close}
           onCourse={openCourse}
+          onCustomer={(trigger) => {
+            customerProfileTrigger.current = trigger;
+            setModal({
+              type: "reservation",
+              id: selected.id,
+              customerProfile: true,
+            });
+          }}
         />
       )}
-      {school && modal?.type === "customer" && (
+      {school && customerId && (
         <CustomerEditor
-          key={modal.id}
+          key={customerId}
           school={school}
-          customer={school.customers.find((x) => x.id === modal.id)}
+          customer={school.customers.find((x) => x.id === customerId)}
           mutate={mutate}
-          onClose={close}
+          onClose={
+            fromBooking && selected
+              ? () => {
+                  open(selected.id);
+                  requestAnimationFrame(() => {
+                    customerProfileTrigger.current?.focus();
+                    customerProfileTrigger.current = null;
+                  });
+                }
+              : close
+          }
           onBooking={open}
         />
       )}
@@ -599,6 +626,7 @@ export function Admin({
           mutate={mutate}
           onClose={close}
           onBooking={open}
+          showRoster={modal.showRoster}
         />
       )}
       {school && modal?.type === "product" && (
