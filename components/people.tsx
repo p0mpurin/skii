@@ -3,8 +3,13 @@ import { useUi } from "@/components/app-language";
 import { useState, type FormEvent } from "react";
 import {
   ArrowUpRight,
+  CalendarCheck2,
   CalendarDays,
+  CalendarMinus,
+  CalendarX2,
+  CircleMinus,
   Clock3,
+  ClockAlert,
   Plus,
   Users,
   X,
@@ -32,6 +37,7 @@ import {
   type Snapshot,
 } from "@/lib/model";
 import { assignments } from "@/lib/rules";
+import { instructorDayStatus } from "@/lib/instructor-absences";
 import { isAwaitingCheckout } from "@/lib/office-model";
 import { errorMessage, type Mutate } from "@/lib/client";
 import {
@@ -401,6 +407,14 @@ export function CustomerEditor({
   );
 }
 
+const instructorStatuses = {
+  scheduled: { label: "Scheduled today", icon: CalendarCheck2 },
+  partial: { label: "Partial absence", icon: ClockAlert },
+  absent: { label: "Absent", icon: CalendarX2 },
+  "off-duty": { label: "Off duty", icon: CalendarMinus },
+  inactive: { label: "Inactive", icon: CircleMinus },
+} as const;
+
 export function Instructors({
   school,
   onOpen,
@@ -410,19 +424,30 @@ export function Instructors({
   onOpen: (id: string) => void;
   onNew: () => void;
 }) {
-  const { tr } = useUi();
+  const { tr, language } = useUi();
   const [search, setSearch] = useState("");
   const [discipline, setDiscipline] = useState("");
   const [activeOnly, setActive] = useState(true);
+  const [absencesOnly, setAbsencesOnly] = useState(false);
+  const day = school.settings.demoDate;
   const activeCount = school.instructors.filter((i) => i.active).length;
-  const list = school.instructors.filter(
-    (i) =>
-      (!activeOnly || i.active) &&
-      (!discipline || i.disciplines.some((d) => d === discipline)) &&
-      (i.name + " " + (i.taxCode ?? ""))
-        .toLowerCase()
-        .includes(search.toLowerCase()),
-  );
+  const formatHours = new Intl.NumberFormat(language, {
+    maximumFractionDigits: 2,
+  });
+  const searchTerm = search.trim().toLowerCase();
+  const matching = school.instructors
+    .filter(
+      (i) =>
+        (!activeOnly || i.active) &&
+        (!discipline || i.disciplines.some((d) => d === discipline)) &&
+        (i.name + " " + (i.taxCode ?? "")).toLowerCase().includes(searchTerm),
+    )
+    .map((instructor) => ({
+      instructor,
+      availability: instructorDayStatus(instructor, day),
+    }));
+  const absences = matching.filter(({ availability }) => "absent" in availability);
+  const list = absencesOnly ? absences : matching;
   return (
     <>
       <header className="page-heading">
@@ -434,75 +459,130 @@ export function Instructors({
           <Plus size={17} /> {tr("Add instructor")}
         </Button>
       </header>
-      <div className="panel table-filters standalone">
-        <Searchbox
-          value={search}
-          onChange={setSearch}
-          placeholder={tr("Search instructors…")}
-        />
-        <select
-          aria-label={tr("Discipline")}
-          value={discipline}
-          onChange={(e) => setDiscipline(e.target.value)}
-        >
-          <option value="">{tr("All disciplines")}</option>
-          {disciplines.map(labelOption)}
-        </select>
-        <label className="check">
-          <input
-            type="checkbox"
-            checked={activeOnly}
-            onChange={(e) => setActive(e.target.checked)}
-          />{" "}
-          {tr("Active only")}
-        </label>
-        <span className="instructor-active-count">
-          {tr("{active} of {total} active", {
-            active: activeCount,
-            total: school.instructors.length,
-          })}
-        </span>
+      <div
+        className="panel instructor-tools"
+        role="group"
+        aria-label={tr("Instructor filters")}
+      >
+        <div className="instructor-search">
+          <Searchbox
+            value={search}
+            onChange={setSearch}
+            placeholder="Search instructors…"
+          />
+          <select
+            aria-label={tr("Discipline")}
+            value={discipline}
+            onChange={(e) => setDiscipline(e.target.value)}
+          >
+            <option value="">{tr("All disciplines")}</option>
+            {disciplines.map(labelOption)}
+          </select>
+        </div>
+        <div className="instructor-filters">
+          <div className="segmented instructor-attendance">
+            <button
+              type="button"
+              className={!absencesOnly ? "selected" : ""}
+              aria-pressed={!absencesOnly}
+              onClick={() => setAbsencesOnly(false)}
+            >
+              {tr("All statuses")}
+            </button>
+            <button
+              type="button"
+              className={absencesOnly ? "selected" : ""}
+              aria-pressed={absencesOnly}
+              onClick={() => setAbsencesOnly(true)}
+            >
+              {tr("Absences today")} <span>{absences.length}</span>
+            </button>
+          </div>
+          <label className="check instructor-active-filter">
+            <input
+              type="checkbox"
+              checked={activeOnly}
+              onChange={(e) => setActive(e.target.checked)}
+            />
+            {tr("Active only")}
+          </label>
+          <span className="instructor-active-count">
+            {tr("{active} of {total} active", {
+              active: activeCount,
+              total: school.instructors.length,
+            })}
+          </span>
+        </div>
       </div>
-      <div className="people-grid">
-        {list.map((i) => {
-          const lessons = assignments(school, i.id, school.settings.demoDate);
-          const absent = i.blocks.some(
-            (b) => b.date === school.settings.demoDate,
+      <div className="people-grid instructor-grid">
+        {list.map(({ instructor: i, availability }) => {
+          const assigned = assignments(school, i.id, day).reduce(
+            (sum, lesson) => sum + lesson.duration,
+            0,
           );
+          const { label, icon: StatusIcon } =
+            instructorStatuses[availability.status];
+          let hours = "";
+          if (availability.status === "scheduled") {
+            hours =
+              clock(availability.shift.start) + "–" + clock(availability.shift.end);
+          } else if (availability.status === "absent") {
+            hours = tr("Full shift");
+          } else if (availability.status === "partial") {
+            hours = availability.absent
+              .map(({ start, end }) => clock(start) + "–" + clock(end))
+              .join(", ");
+          }
           return (
             <button
+              type="button"
               className="panel instructor-card"
+              data-status={availability.status}
               key={i.id}
               onClick={() => onOpen(i.id)}
             >
-              <div>
+              <span className="instructor-card-header">
                 <Avatar name={i.name} color={i.color} size="large" />
-                <ArrowUpRight size={17} />
-              </div>
-              <h2>{i.name}</h2>
-              <p>
+                <span className="instructor-status">
+                  <StatusIcon size={15} aria-hidden />
+                  {tr(label)}
+                </span>
+              </span>
+              <span className="instructor-card-name">
+                <strong>{i.name}</strong>
+                <ArrowUpRight size={16} aria-hidden />
+              </span>
+              <span className="instructor-card-disciplines">
                 {i.disciplines.map((value) => tr(value)).join(" · ")} ·{" "}
                 {i.languages.map((l) => l.toUpperCase()).join(" / ")}
-              </p>
-              <div>
-                <span>
-                  <Clock3 size={14} />{" "}
-                  {lessons.reduce((n, l) => n + l.duration, 0) / 60}
-                  {tr("h today")}
-                </span>
-                {absent ? (
-                  <span className="badge amber">
-                    <i /> {tr("Absent")}
+              </span>
+              <span className="instructor-card-hours">
+                {hours && (
+                  <span>
+                    <span>
+                      {tr(availability.status === "scheduled" ? "Shift" : "Absent hours")}
+                    </span>
+                    <strong>{hours}</strong>
                   </span>
-                ) : (
-                  <Badge value={i.active ? "Active" : "Inactive"} />
                 )}
-              </div>
+                <span className="instructor-card-assigned">
+                  <Clock3 size={14} aria-hidden />
+                  {tr("{hours} h assigned", {
+                    hours: formatHours.format(assigned / 60),
+                  })}
+                </span>
+              </span>
             </button>
           );
         })}
       </div>
-      {!list.length && <Empty title={tr("No matching instructors")} />}
+      {!list.length && (
+        <Empty
+          title={tr(
+            absencesOnly ? "No matching absences today" : "No matching instructors",
+          )}
+        />
+      )}
     </>
   );
 }

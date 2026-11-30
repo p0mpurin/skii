@@ -547,29 +547,182 @@ button.mini-row:hover {
   color: #3b506a;
   font-size: 12px;
 }
-.instructor-active-count {
-  margin-inline-start: auto;
-  padding: 6px 10px;
-  border: 1px solid #dbe8f8;
+.instructor-tools {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px 16px;
+  margin-bottom: 14px;
+  padding: 10px 12px;
+}
+.instructor-search,
+.instructor-filters {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+}
+.instructor-search {
+  flex: 1 1 350px;
+}
+.instructor-search .searchbox {
+  flex: 1 1 155px;
+  min-width: 0;
+  max-width: 270px;
+  min-height: 40px;
+  border-radius: 9px;
+  background: #f8fafd;
+}
+.instructor-search .searchbox:focus-within { background: #fff; }
+.instructor-search > select {
+  width: auto;
+  max-width: 100%;
+  height: 40px;
+  border-radius: 9px;
+}
+.instructor-attendance.segmented { border-radius: 9px; }
+.instructor-attendance button {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 5px;
+  min-height: 32px;
+  border-radius: 6px;
+  text-align: center;
+  white-space: normal;
+}
+.instructor-attendance button > span {
+  display: inline-grid;
+  place-content: center;
+  min-width: 19px;
+  min-height: 19px;
+  padding-inline: 4px;
   border-radius: 999px;
-  background: #eff6ff;
-  color: #1c4d89;
+  background: #fbe5e9;
+  color: #8e2840;
+  font-size: 11px;
+  font-variant-numeric: tabular-nums;
+}
+.instructor-active-filter.check {
+  min-height: 40px;
+  padding-inline: 9px;
+  border: 1px solid #dce5f0;
+  border-radius: 9px;
+  background: #f8fafd;
+  font-weight: 580;
+}
+.instructor-active-filter input { margin: 0; }
+.instructor-active-count {
+  color: #52647b;
   font-size: 12px;
-  font-weight: 650;
+  font-weight: 630;
   font-variant-numeric: tabular-nums;
   white-space: nowrap;
 }
-.instructor-card,
+.instructor-card.panel {
+  --status-color: #4e5f73;
+  --status-tint: #edf1f6;
+  --status-border: #a0adbd;
+  display: flex;
+  flex-direction: column;
+  align-items: stretch;
+  gap: 5px;
+  min-width: 0;
+  padding: 14px;
+  border-inline-start: 3px solid var(--status-border);
+  text-align: start;
+}
+.instructor-card[data-status="scheduled"] {
+  --status-color: #176343;
+  --status-tint: #e7f7ee;
+  --status-border: #6eae91;
+}
+.instructor-card[data-status="absent"] {
+  --status-color: #942941;
+  --status-tint: #fbe4ea;
+  --status-border: #b4405c;
+  background: linear-gradient(145deg, #fff4f6, #fff 75%);
+}
+.instructor-card[data-status="partial"] {
+  --status-color: #815116;
+  --status-tint: #fff0d9;
+  --status-border: #c68b37;
+  background: linear-gradient(145deg, #fff9eb, #fff 75%);
+}
+.instructor-card:hover {
+  border-block-color: #9fbbdf;
+  border-inline-end-color: #9fbbdf;
+}
+.instructor-card-header,
+.instructor-card-name,
+.instructor-card-hours {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 8px 12px;
+  min-width: 0;
+}
+.instructor-card-header { margin-bottom: 5px; }
+.instructor-card-header > .avatar { flex: none; }
+.instructor-status {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 5px 8px;
+  border-radius: 7px;
+  background: var(--status-tint);
+  color: var(--status-color);
+  font-size: 12px;
+  font-weight: 680;
+  line-height: 1.25;
+}
+.instructor-status svg,
+.instructor-card-name svg,
+.instructor-card-assigned svg { flex: none; }
+.instructor-card-name {
+  font-size: 16px;
+  letter-spacing: -0.02em;
+}
+.instructor-card-name strong { overflow-wrap: anywhere; }
+.instructor-card-name svg { color: #647996; }
+.instructor-card-disciplines {
+  padding-bottom: 5px;
+  color: var(--muted);
+  font-size: 12px;
+}
+.instructor-card-hours {
+  flex-wrap: wrap;
+  margin-top: auto;
+  padding-top: 10px;
+  border-top: 1px solid #e8eef6;
+  color: #53657a;
+  font-size: 12px;
+}
+.instructor-card-hours > span:first-child:not(.instructor-card-assigned) {
+  display: grid;
+  gap: 1px;
+}
+.instructor-card-hours strong {
+  color: var(--status-color);
+  font-variant-numeric: tabular-nums;
+}
+.instructor-card-assigned {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  margin-inline-start: auto;
+  white-space: nowrap;
+}
 .course-card {
   padding: 15px;
   text-align: left;
 }
-.instructor-card:hover,
 .course-card:hover {
   border-color: #a6c4f0;
   background: #fbfdff;
 }
-.instructor-card > div,
 .course-card > div {
   display: flex;
   align-items: center;
@@ -578,26 +731,22 @@ button.mini-row:hover {
   color: #617188;
   font-size: 12px;
 }
-.instructor-card > div > span:first-child:not(.avatar),
 .course-card > p {
   display: flex;
   align-items: center;
   gap: 5px;
 }
-.instructor-card h2,
 .course-card h2 {
   font-size: 16px;
   font-weight: 680;
   letter-spacing: -0.023em;
   margin: 9px 0 3px;
 }
-.instructor-card p,
 .course-card p {
   color: var(--muted);
   font-size: 12px;
   margin-bottom: 9px;
 }
-.instructor-card > div:last-child,
 .course-card > div:last-child {
   border-top: 1px solid #eaf0f7;
   padding-top: 9px;
@@ -1291,7 +1440,28 @@ button.mini-row:hover {
   .people-grid {
     gap: 7px;
   }
-  .instructor-card,
+  .instructor-search {
+    display: grid;
+    grid-template-columns: minmax(0, 1.25fr) minmax(0, 1fr);
+    flex-basis: 100%;
+  }
+  .instructor-search .searchbox { max-width: none; }
+  .instructor-search > select { width: 100%; }
+  .instructor-filters {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto;
+    width: 100%;
+  }
+  .instructor-attendance.segmented {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    grid-column: 1 / -1;
+  }
+  .instructor-attendance button { min-height: 44px; }
+  .instructor-active-filter { width: max-content; }
+  .instructor-search .searchbox,
+  .instructor-search > select,
+  .instructor-active-filter.check { min-height: 44px; }
   .course-card {
     padding: 10px;
   }
@@ -1318,6 +1488,12 @@ button.mini-row:hover {
   .panel-header {
     padding: 16px 13px 11px;
   }
+}
+@media (max-width: 470px) {
+  .instructor-grid { grid-template-columns: minmax(0, 1fr); }
+}
+@media (max-width: 420px) {
+  .instructor-search { grid-template-columns: minmax(0, 1fr); }
 }
 @media print {
   body * {

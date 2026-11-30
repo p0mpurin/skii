@@ -5,6 +5,7 @@ import {
   privateSessions,
   weekday,
   type Course,
+  type Instructor,
   type Reservation,
   type Session,
   type Snapshot,
@@ -25,6 +26,43 @@ import {
 } from "./rules";
 
 export type ReportInput = { id: string; date: string; hours?: Window };
+
+export function instructorDayStatus(instructor: Instructor, date: string) {
+  if (!instructor.active) return { status: "inactive" } as const;
+  const shift = instructor.shifts.find((item) => item.weekday === weekday(date));
+  if (!shift) return { status: "off-duty" } as const;
+  const blocks = instructor.blocks.filter(
+    (item) => item.date === date && overlaps(item, shift),
+  );
+  const boundaries = [
+    shift.start,
+    shift.end,
+    ...[...shift.breaks, ...blocks].flatMap(({ start, end }) => [start, end]),
+  ]
+    .filter((minute) => minute >= shift.start && minute <= shift.end)
+    .sort((a, b) => a - b);
+  const absent: Window[] = [];
+  let hasWorkingTime = false;
+  for (let index = 1; index < boundaries.length; index++) {
+    const period = { start: boundaries[index - 1], end: boundaries[index] };
+    if (
+      period.start === period.end ||
+      shift.breaks.some((item) => overlaps(item, period))
+    )
+      continue;
+    if (blocks.some((item) => overlaps(item, period))) {
+      const last = absent.at(-1);
+      if (last?.end === period.start) last.end = period.end;
+      else absent.push(period);
+    } else {
+      hasWorkingTime = true;
+    }
+  }
+  if (absent.length)
+    return { status: hasWorkingTime ? "partial" : "absent", absent } as const;
+  if (hasWorkingTime) return { status: "scheduled", shift } as const;
+  return { status: "off-duty" } as const;
+}
 
 export function reportInstructorAbsence(
   school: Snapshot,

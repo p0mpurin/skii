@@ -10,6 +10,7 @@ import { mutationSchema } from "../lib/validation";
 import { applyMutation } from "../lib/mutations";
 import {
   affectedLessons,
+  instructorDayStatus,
   replacementOptions,
   reportInstructorAbsence,
 } from "../lib/instructor-absences";
@@ -245,6 +246,31 @@ test("absences flag affected bookings and exclude unavailable instructors from a
   });
   assert.match(schedulingWarning(s, r) ?? "", /Sick leave/);
   assert.ok(recommendations(s, r).every((m) => m.instructor.id !== i));
+});
+test("instructor cards distinguish entire shifts, partial absences and days off", () => {
+  const school = seed();
+  const day = school.settings.demoDate;
+  const instructor = school.instructors[0];
+  const block = (id: string, start: number, end: number) => ({
+    id,
+    date: day,
+    start,
+    end,
+    reason: "Unavailable",
+  });
+  assert.equal(instructorDayStatus(instructor, day).status, "scheduled");
+  instructor.blocks = [block("lunch", 750, 810)];
+  assert.equal(instructorDayStatus(instructor, day).status, "scheduled");
+  instructor.blocks = [block("partial", 730, 840)];
+  assert.deepEqual(instructorDayStatus(instructor, day), {
+    status: "partial",
+    absent: [{ start: 730, end: 750 }, { start: 810, end: 840 }],
+  });
+  instructor.blocks = [block("morning", 540, 750), block("afternoon", 810, 990)];
+  assert.equal(instructorDayStatus(instructor, day).status, "absent");
+  assert.equal(instructorDayStatus(instructor, shiftDate(day, 1)).status, "scheduled");
+  assert.equal(instructorDayStatus({ ...instructor, shifts: [] }, day).status, "off-duty");
+  assert.equal(instructorDayStatus({ ...instructor, active: false }, day).status, "inactive");
 });
 test("new group course stops at capacity, releases a seat on cancellation and rejects age mismatches", () => {
   const s = seed();
