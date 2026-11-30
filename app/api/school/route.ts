@@ -277,6 +277,7 @@ export async function POST(req: Request) {
         "request-info",
         "course",
         "move",
+        "replace-absent-instructor",
       ].includes(parsed.data.type)
     ) {
       after(async () => {

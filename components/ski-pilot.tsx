@@ -2,9 +2,10 @@
 import { LanguagePicker, useUi } from "@/components/app-language";
 import { useEffect, useRef, useState } from "react";
 import {
-  ArrowDownRight,
+  ChevronDown,
   ArrowLeft,
   CalendarDays,
+  CalendarX2,
   ChevronLeft,
   ChevronRight,
   Clock3,
@@ -25,6 +26,7 @@ import type {
 import { Avatar, Badge, Button, Empty, ErrorText, cn } from "./ui";
 import { SignOut } from "./login";
 import { ChatThread } from "./chat-thread";
+import { PilotAbsenceReport } from "./pilot-absence-report";
 
 const tabs = [
   { id: "home", label: "Home", icon: House },
@@ -41,6 +43,8 @@ export function SkiPilot({ initial }: { initial: PilotData }) {
   const [date, setDate] = useState(initial.today);
   const [homeDate, setHomeDate] = useState<string | null>(null);
   const [view, setView] = useState<PilotView>("home");
+  const [reportingAbsence, setReportingAbsence] = useState(false);
+  const [sentAbsence, setSentAbsence] = useState(false);
   const [thread, setThread] = useState("");
   const [error, setError] = useState("");
   const [expanded, setExpanded] = useState<string | null>(null);
@@ -242,10 +246,17 @@ export function SkiPilot({ initial }: { initial: PilotData }) {
         )}
       >
         <ErrorText error={error} />
+        {sentAbsence && (
+          <p className="notice pilot-absence-notice" role="status">
+            {tr("Absence reported. The office has been notified.")}
+          </p>
+        )}
         {view === "home" && (
           <>
             <div className="pilot-page-heading pilot-home-heading">
-              <h1>{tr("Hi, {name}.", { name: person.name.split(" ")[0] })}</h1>
+              <p className="pilot-greeting">
+                {tr("Hi, {name}.", { name: person.name.split(" ")[0] })}
+              </p>
               <time dateTime={data.today}>
                 {formatDay(
                   data.today,
@@ -264,7 +275,16 @@ export function SkiPilot({ initial }: { initial: PilotData }) {
             >
               <header className="panel-header">
                 <div>
-                  <h2 id="pilot-today-heading">
+                  {isToday && (
+                    <time className="pilot-agenda-date" dateTime={scheduleDate}>
+                      {formatDay(
+                        scheduleDate,
+                        { weekday: "long", day: "numeric", month: "long" },
+                        language,
+                      )}
+                    </time>
+                  )}
+                  <h1 id="pilot-today-heading">
                     {isToday
                       ? tr("Today’s timetable")
                       : formatDay(
@@ -276,7 +296,7 @@ export function SkiPilot({ initial }: { initial: PilotData }) {
                           },
                           language,
                         )}
-                  </h2>
+                  </h1>
                   <p>
                     {loading
                       ? tr("Resort time")
@@ -291,7 +311,7 @@ export function SkiPilot({ initial }: { initial: PilotData }) {
                   onClick={() => openTimetable(scheduleDate)}
                 >
                   <span>{tr("Full timetable")}</span>
-                  <ChevronRight size={16} aria-hidden />
+                  <CalendarDays size={19} aria-hidden />
                 </Button>
               </header>
               <WeekStrip
@@ -500,6 +520,40 @@ export function SkiPilot({ initial }: { initial: PilotData }) {
                   </div>
                 )}
               </dl>
+              <div className="pilot-profile-absence">
+                <Button
+                  variant="outline"
+                  onClick={() => {
+                    setSentAbsence(false);
+                    setReportingAbsence(true);
+                  }}
+                >
+                  <CalendarX2 size={17} aria-hidden /> {tr("Report my absence")}
+                </Button>
+                {data.absenceReports.length > 0 && (
+                  <ul>
+                    {data.absenceReports.slice(0, 5).map((report) => (
+                      <li key={report.id}>
+                        <strong>
+                          {formatDay(
+                            report.date,
+                            {
+                              weekday: "short",
+                              month: "short",
+                              day: "numeric",
+                            },
+                            language,
+                          )}
+                        </strong>
+                        <span>
+                          {clock(report.start)}–{clock(report.end)}
+                        </span>
+                        <small>{tr("Office notified")}</small>
+                      </li>
+                    ))}
+                  </ul>
+                )}
+              </div>
               <div className="pilot-profile-language">
                 <LanguagePicker />
                 <SignOut />
@@ -508,6 +562,28 @@ export function SkiPilot({ initial }: { initial: PilotData }) {
           </>
         )}
       </main>
+      {reportingAbsence && (
+        <PilotAbsenceReport
+          day={scheduleDate}
+          today={data.today}
+          onClose={() => setReportingAbsence(false)}
+          onReport={(report) => {
+            attendanceRevision.current++;
+            setData((current) => ({
+              ...current,
+              absent: current.absent || loaded === report.date,
+              absenceReports: [
+                report,
+                ...current.absenceReports.filter(
+                  (item) => item.id !== report.id,
+                ),
+              ],
+            }));
+            setReportingAbsence(false);
+            setSentAbsence(true);
+          }}
+        />
+      )}
       <nav className="pilot-nav" aria-label={tr("Instructor workspace")}>
         {tabs.map(({ id, label, icon: Icon }) => (
           <button
@@ -628,20 +704,25 @@ function LessonCard({
   const total = lesson.parties.reduce((n, p) => n + p.people.length, 0);
   return (
     <article className="pilot-lesson">
-      <div className="pilot-start">
-        <strong>{clock(lesson.start)}</strong>
-        <span>{clock(lesson.start + lesson.duration)}</span>
-      </div>
       <div className={cn("pilot-lesson-card", lesson.group && "course")}>
         <button
           className="pilot-lesson-button"
           onClick={toggle}
           aria-expanded={open}
         >
-          <span className={cn("tile-icon", lesson.group ? "green" : "blue")}>
+          <span className="pilot-start">
+            <strong>{clock(lesson.start)}</strong>
+            <span>{clock(lesson.start + lesson.duration)}</span>
+          </span>
+          <span
+            className={cn(
+              "tile-icon pilot-lesson-icon",
+              lesson.group ? "green" : "blue",
+            )}
+          >
             {lesson.group ? <Users size={17} /> : <Snowflake size={17} />}
           </span>
-          <span>
+          <span className="pilot-lesson-text">
             <strong>{tr(lesson.title)}</strong>
             <small>
               <MapPin size={13} /> {lesson.location} · {total}{" "}
@@ -649,7 +730,7 @@ function LessonCard({
             </small>
           </span>
           <Badge value={lesson.status} />
-          <ArrowDownRight size={16} />
+          <ChevronDown className="pilot-lesson-arrow" size={17} aria-hidden />
         </button>
         {open && (
           <div className="pilot-lesson-detail">
@@ -709,12 +790,19 @@ function LessonCard({
                 </div>
                 {p.people.map((person) => (
                   <div key={person.id} className="pilot-attendance-row">
-                    <span>
-                      {person.name}
+                    <span className="pilot-attendee">
+                      <strong>{person.name}</strong>
                       <small>
                         {person.age} · {tr(person.level)} ·{" "}
                         {tr(languageNames[person.language])}
                       </small>
+                      {person.absent && (
+                        <strong className="pilot-absent-label">
+                          {tr("Absent")}
+                        </strong>
+                      )}
+                    </span>
+                    <div className="pilot-attendee-actions">
                       {skillCodes.length > 0 && (
                         <select
                           aria-label={tr("Skill code for {name}", {
@@ -745,46 +833,34 @@ function LessonCard({
                           ))}
                         </select>
                       )}
-                      {person.absent && (
-                        <strong className="pilot-absent-label">
-                          {tr("Absent")}
-                        </strong>
-                      )}
-                    </span>
-                    <Button
-                      size="small"
-                      variant="outline"
-                      aria-label={tr(
-                        person.absent
-                          ? "Clear absence for {name}"
-                          : "Mark absent for {name}",
-                        { name: person.name },
-                      )}
-                      disabled={pending !== null}
-                      onClick={() =>
-                        void record(person.id, () =>
-                          markAbsence(lesson, p.id, person.id, !person.absent),
-                        )
-                      }
-                    >
-                      <span className="pilot-attendance-label">
+                      <Button
+                        size="small"
+                        variant="outline"
+                        aria-label={tr(
+                          person.absent
+                            ? "Clear absence for {name}"
+                            : "Mark absent for {name}",
+                          { name: person.name },
+                        )}
+                        disabled={pending !== null}
+                        onClick={() =>
+                          void record(person.id, () =>
+                            markAbsence(
+                              lesson,
+                              p.id,
+                              person.id,
+                              !person.absent,
+                            ),
+                          )
+                        }
+                      >
                         {pending === person.id
                           ? tr("Saving…")
                           : person.absent
                             ? tr("Clear absence")
                             : tr("Mark absent")}
-                      </span>
-                      <span
-                        className="pilot-attendance-compact"
-                        aria-hidden="true"
-                      >
-                        {pending === person.id
-                          ? "…"
-                          : person.absent
-                            ? tr("Clear absence")
-                            : tr("Absent")}
-                      </span>
-                    </Button>
+                      </Button>
+                    </div>
                   </div>
                 ))}
               </div>

@@ -325,6 +325,14 @@ export type Mutation =
   | { type: "issue-credit"; credit: import("./office-model").PrepaidCredit }
   | { type: "partner"; partner: import("./office-model").SalesPartner }
   | { type: "check-in"; code: string; date: string }
+  | { type: "acknowledge-instructor-absence"; id: string }
+  | {
+      type: "replace-absent-instructor";
+      reportId: string;
+      lessonId: string;
+      kind: "private" | "course";
+      instructorId: string;
+    }
   | {
       type: "instructor-payment";
       payment: import("./office-model").InstructorPayment;

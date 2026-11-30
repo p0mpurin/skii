@@ -9,6 +9,11 @@ import {
 import { mutationSchema } from "../lib/validation";
 import { applyMutation } from "../lib/mutations";
 import {
+  affectedLessons,
+  replacementOptions,
+  reportInstructorAbsence,
+} from "../lib/instructor-absences";
+import {
   availability,
   conflict,
   groupSeats,
@@ -546,4 +551,65 @@ test("prepaid redemption preserves the cash ledger and cancellation releases unu
   applyMutation(s, { type: "status", id: r.id, status: "Cancelled" });
   assert.ok(r.prepaid?.releasedAt);
   assert.equal(paymentInfo(s, r).paid, 0);
+});
+
+test("a self-reported block is idempotent and office assignment rejects stale or unavailable replacements", () => {
+  const school = seed();
+  school.reservations = [];
+  school.courses = [];
+  const input = privateInput(school);
+  const { id } = applyMutation(school, { type: "booking", input });
+  const booking = school.reservations.find((item) => item.id === id)!;
+  const [original, replacement] = recommendations(school, booking);
+  assert.ok(replacement);
+  applyMutation(school, {
+    type: "schedule",
+    id: booking.id,
+    date: booking.date,
+    start: booking.start,
+    duration: booking.duration,
+    instructorId: original.instructor.id,
+  });
+  const choice = {
+    id: "test-absence",
+    date: booking.date,
+    hours: { start: booking.start, end: booking.start + booking.duration },
+  };
+  const report = reportInstructorAbsence(
+    school,
+    original.instructor.id,
+    choice,
+  );
+  assert.deepEqual(
+    reportInstructorAbsence(school, original.instructor.id, choice),
+    report,
+  );
+  assert.equal(school.office.instructorAbsenceReports?.length, 1);
+  assert.throws(
+    () =>
+      reportInstructorAbsence(school, original.instructor.id, {
+        ...choice,
+        id: "duplicate",
+      }),
+    /already covers/,
+  );
+  const [lesson] = affectedLessons(school, report);
+  assert.equal(lesson.id, booking.id);
+  assert.ok(
+    !replacementOptions(school, lesson).some(
+      (item) => item.instructor.id === original.instructor.id,
+    ),
+  );
+  const action = {
+    type: "replace-absent-instructor" as const,
+    reportId: report.id,
+    lessonId: lesson.id,
+    kind: lesson.kind,
+    instructorId: original.instructor.id,
+  };
+  assert.throws(() => applyMutation(school, action), /no longer available/);
+  applyMutation(school, { ...action, instructorId: replacement.instructor.id });
+  assert.equal(booking.instructorId, replacement.instructor.id);
+  assert.deepEqual(affectedLessons(school, report), []);
+  assert.throws(() => applyMutation(school, action), /no longer needs/);
 });

@@ -34,6 +34,7 @@ import {
   windowOf,
 } from "./rules";
 import { seed } from "./seed";
+import { affectedLessons, replacementOptions } from "./instructor-absences";
 import { invoiceXml } from "./fiscal-invoice";
 import {
   bookingAmounts,
@@ -661,9 +662,51 @@ export function applyMutation(
           ),
         "This codice fiscale belongs to another instructor.",
       );
-      upsert(s.instructors, mutation.instructor);
+      if (saved) person.blocks = saved.blocks;
+      upsert(s.instructors, person);
       log(s, "Instructor profile updated", mutation.instructor.name);
       return { message: "Instructor saved", id: mutation.instructor.id };
+    }
+    case "acknowledge-instructor-absence": {
+      const report = s.office.instructorAbsenceReports?.find(
+        (item) => item.id === mutation.id,
+      );
+      requireRule(report, "Absence report not found.");
+      report.acknowledgedAt ??= now();
+      return { message: "Absence marked reviewed", id: report.id };
+    }
+    case "replace-absent-instructor": {
+      const report = s.office.instructorAbsenceReports?.find(
+        (item) => item.id === mutation.reportId,
+      );
+      requireRule(report, "Absence report not found.");
+      const lesson = affectedLessons(s, report).find(
+        (item) => item.id === mutation.lessonId && item.kind === mutation.kind,
+      );
+      requireRule(lesson, "This lesson no longer needs a replacement.");
+      requireRule(
+        replacementOptions(s, lesson).some(
+          ({ instructor }) => instructor.id === mutation.instructorId,
+        ),
+        "That instructor is no longer available for this assignment.",
+      );
+      if (lesson.kind === "private") {
+        const { date, start, duration } = lesson.booking;
+        schedule(s, lesson.booking, {
+          instructorId: mutation.instructorId,
+          date,
+          start,
+          duration,
+        });
+      } else {
+        applyMutation(s, {
+          type: "course",
+          course: { ...lesson.course, instructorId: mutation.instructorId },
+        });
+        for (const enrollment of lesson.roster)
+          queueBooking(s, enrollment, true);
+      }
+      return { message: "Replacement assigned", id: lesson.id };
     }
     case "absence": {
       const i = s.instructors.find((i) => i.id === mutation.instructorId);

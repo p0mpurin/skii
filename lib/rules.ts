@@ -224,7 +224,11 @@ export function schedulingWarning(s: Snapshot, r: Reservation) {
         .find(Boolean) ?? null)
     : conflict(s, i, r);
 }
-export function recommendations(s: Snapshot, r: Reservation) {
+export function recommendations(
+  s: Snapshot,
+  r: Lesson &
+    Pick<Reservation, "courseId" | "customerId" | "preferredInstructorId">,
+) {
   const course = s.courses.find((c) => c.id === r.courseId);
   const people = r.participants;
   return s.instructors

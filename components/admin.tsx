@@ -67,6 +67,7 @@ import { FinanceCenter } from "./finance-center";
 import { SignOut } from "./login";
 import type { Identity } from "@/lib/office-model";
 import { EmailCenter } from "./email-center";
+import { OfficeAbsenceReports } from "./office-absence-reports";
 import {
   Avatar,
   Brand,
@@ -129,6 +130,13 @@ export function Admin({
   const timer = useRef<ReturnType<typeof setTimeout> | null>(null);
   const requests = useRef<Promise<unknown>>(Promise.resolve());
   const school = data?.snapshot;
+  const canManageAbsences =
+    actor.role === "owner" || actor.role === "scheduler";
+  const newAbsences = canManageAbsences
+    ? (school?.office.instructorAbsenceReports?.filter(
+        (item) => !item.acknowledgedAt,
+      ).length ?? 0)
+    : 0;
   const staffName =
     actor.name ??
     (actor.role === "finance"
@@ -423,10 +431,25 @@ export function Admin({
               size="icon"
               className="notification-button"
               aria-label={tr("Recent activity")}
+              aria-describedby={
+                newAbsences ? "office-new-absence-count" : undefined
+              }
               onClick={() => setModal({ type: "activity" })}
             >
               <Bell size={19} />
-              <i />
+              {newAbsences > 0 && (
+                <>
+                  <i aria-hidden />
+                  <span id="office-new-absence-count" className="sr-only">
+                    {tr(
+                      newAbsences === 1
+                        ? "1 new absence report"
+                        : "{count} new absence reports",
+                      { count: newAbsences },
+                    )}
+                  </span>
+                </>
+              )}
             </Button>
             <Button
               variant="ghost"
@@ -616,6 +639,9 @@ export function Admin({
           drawer
         >
           <div className="dialog-form">
+            {canManageAbsences && (
+              <OfficeAbsenceReports school={school} mutate={mutate} />
+            )}
             {school.activity.length ? (
               school.activity.slice(0, 20).map((a) => (
                 <button

@@ -279,6 +279,7 @@
   border-radius: 16px;
 }
 .pilot-app .panel-header h2,
+.pilot-home-schedule .panel-header h1,
 .pilot-profile h2 {
   font-weight: 720;
   font-size: 18px;
@@ -287,7 +288,8 @@
 .pilot-page-heading {
   margin: 2px 0 16px;
 }
-.pilot-page-heading h1 {
+.pilot-page-heading h1,
+.pilot-page-heading .pilot-greeting {
   font-size: clamp(28px, 4vw, 39px);
   font-weight: 750;
   line-height: 1.08;
@@ -332,28 +334,30 @@
   padding: 0 18px 14px;
 }
 .pilot-lesson {
-  display: grid;
-  grid-template-columns: 54px minmax(0, 1fr);
-  gap: 8px;
   padding: 5px 0;
-  align-items: start;
 }
 .pilot-start {
-  padding-top: 10px;
+  grid-area: time;
+  display: grid;
+  gap: 2px;
   font-variant-numeric: tabular-nums;
 }
-.pilot-start strong,
-.pilot-start span {
-  display: block;
-}
 .pilot-start strong {
-  font-size: 14px;
+  font-size: 15px;
   color: #223d5c;
 }
 .pilot-start span {
-  font-size: 11px;
-  color: #5f7288;
+  font-size: 12px;
+  color: #52687e;
 }
+.pilot-agenda-date {
+  display: none;
+}
+.pilot-lesson-icon { grid-area: icon; }
+.pilot-lesson-text { grid-area: lesson; min-width: 0; }
+.pilot-lesson-button .badge { grid-area: status; justify-self: end; }
+.pilot-lesson-arrow { grid-area: arrow; justify-self: end; color: #52687e; }
+.pilot-lesson-button[aria-expanded="true"] .pilot-lesson-arrow { rotate: 180deg; }
 .pilot-lesson-card {
   border: 1px solid #dce8f7;
   border-left: 3px solid #367ce8;
@@ -372,23 +376,24 @@
   border-color: #6bb696;
 }
 .pilot-lesson-button {
-  padding: 10px;
+  padding: 12px;
   width: 100%;
   text-align: left;
   display: grid;
-  grid-template-columns: auto minmax(0, 1fr) auto auto;
-  gap: 8px;
+  grid-template-columns: 58px auto minmax(0, 1fr) auto 18px;
+  grid-template-areas: "time icon lesson status arrow";
+  gap: 10px;
   align-items: center;
 }
-.pilot-lesson-button strong,
-.pilot-lesson-button small {
+.pilot-lesson-text strong,
+.pilot-lesson-text small {
   display: block;
   overflow-wrap: anywhere;
 }
-.pilot-lesson-button strong {
-  font-size: 14px;
+.pilot-lesson-text strong {
+  font-size: 15px;
 }
-.pilot-lesson-button small {
+.pilot-lesson-text small {
   margin-top: 2px;
   color: var(--muted);
   font-size: 11px;
@@ -424,10 +429,16 @@
   gap: 9px;
 }
 .pilot-attendance-row {
-  padding: 8px;
+  padding: 10px;
   border: 1px solid #e7eef6;
   border-radius: 8px;
   background: #fff;
+}
+.pilot-attendee-actions {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
 }
 .pilot-roster small {
   display: block;
@@ -829,92 +840,6 @@
     font-size: 16px;
   }
 }
-@media (max-width: 460px) {
-  .pilot-metrics {
-    gap: 7px;
-    margin: 12px 0;
-  }
-  .pilot-metrics > div {
-    gap: 5px;
-    padding: 9px;
-  }
-  .pilot-metrics .tile-icon {
-    width: 26px;
-    height: 26px;
-  }
-  .pilot-metrics .tile-icon svg {
-    width: 15px;
-  }
-  .pilot-metrics small {
-    font-size: 10px;
-  }
-  .pilot-metrics strong {
-    font-size: 19px;
-  }
-  .pilot-home-schedule .panel-header .button {
-    min-height: 37px;
-  }
-  .pilot-app .panel-header {
-    padding: 15px 13px 11px;
-    gap: 8px;
-  }
-  .pilot-app .panel-header h2 {
-    font-size: 16px;
-  }
-  .pilot-app .panel-header p {
-    margin-top: 3px;
-  }
-  .pilot-schedule .heading-actions {
-    gap: 4px;
-  }
-  .pilot-schedule .heading-actions .icon-button {
-    width: 30px;
-  }
-  .pilot-week {
-    padding-inline: 12px;
-    gap: 4px;
-  }
-  .pilot-week button {
-    min-height: 50px;
-    font-size: 10px;
-  }
-  .pilot-lessons {
-    padding-inline: 12px;
-  }
-  .pilot-lesson {
-    grid-template-columns: 39px minmax(0, 1fr);
-    gap: 4px;
-  }
-  .pilot-lesson-button {
-    grid-template-columns: auto minmax(0, 1fr) auto;
-    padding: 8px 6px;
-    gap: 5px;
-  }
-  .pilot-lesson-button > svg:last-child {
-    display: none;
-  }
-  .pilot-lesson-button strong {
-    font-size: 13px;
-  }
-  .pilot-lesson-button small {
-    font-size: 10px;
-  }
-  .pilot-lesson-button .tile-icon {
-    height: 25px;
-    width: 25px;
-  }
-  .pilot-lesson-button .badge {
-    font-size: 9px;
-    padding-inline: 5px;
-  }
-}
-@media (max-width: 365px) {
-  .pilot-metrics > div {
-    flex-direction: column;
-    align-items: flex-start;
-  }
-}
-
 .meetup-panel {
   display: grid;
   gap: 12px;
@@ -1023,7 +948,7 @@
   background: rgb(255 255 255 / 86%);
   border-color: rgb(255 255 255 / 70%);
 }
-.pilot-home-heading h1 { font-size: clamp(28px, 7vw, 45px); letter-spacing: -.055em; }
+.pilot-home-heading .pilot-greeting { font-size: clamp(28px, 7vw, 45px); letter-spacing: -.055em; }
 .pilot-app .panel {
   background: rgb(255 255 255 / 87%);
   border: 1px solid #fff;
@@ -1054,7 +979,6 @@
 .pilot-lesson-actions { display: flex; gap: 7px; flex-wrap: wrap; margin-bottom: 12px; }
 .pilot-attendance-row > span, .pilot-attendance-row .button { min-width: 0; }
 .pilot-attendance-row .button { white-space: normal; }
-.pilot-attendance-compact { display: none; }
 .pilot-lesson-detail p > svg { flex-shrink: 0; }
 .pilot-account .avatar { color: #74223f; background: #f5e2e9; }
 .pilot-profile-info dd { overflow-wrap: anywhere; }
@@ -1063,47 +987,128 @@
   .pilot-nav { background: rgb(255 255 255 / 69%); backdrop-filter: blur(25px) saturate(170%); }
 }
 @media (max-width: 760px) {
-  .pilot-wrap { width: calc(100% - 24px); }
-  .pilot-top { min-height: calc(54px + env(safe-area-inset-top, 0px)); }
-  .pilot-header .pilot-brand strong { font-size: 17px; }
-  .pilot-header .pilot-brand small { font-size: 10px; }
+  .pilot-app { background: #f3f6fa; }
+  .pilot-wrap { width: calc(100% - 32px); }
+  .pilot-top { min-height: calc(58px + env(safe-area-inset-top, 0px)); }
+  .pilot-header .pilot-brand strong { font-size: 18px; }
+  .pilot-header .pilot-brand small { font-size: 11px; }
   .pilot-brand > .ski-app-logo { flex-basis: 34px; height: 34px; }
-  .pilot-page-heading { margin-bottom: 11px; }
-  .pilot-home-heading h1 { font-size: clamp(25px, 7vw, 36px); }
-  .pilot-home-heading time { margin-top: 3px; font-size: 12px; }
-  .pilot-app .panel { border-radius: 19px; }
-  .pilot-app .panel-header { padding: 10px 12px 8px; gap: 6px; }
-  .pilot-week { padding-bottom: 8px; }
-  .pilot-week button { min-height: 44px; }
-  .pilot-home-agenda { padding-top: 4px; }
-  .pilot-lessons { padding-bottom: 7px; }
-  .pilot-lesson { padding-block: 3px; }
-  .pilot-lesson-button { min-height: 45px; }
-  .pilot-lesson-card { border-radius: 12px; }
-  .pilot-metrics {
-    gap: 0;
-    margin: 9px 0 11px;
-    border: 1px solid #fff;
-    border-radius: 15px;
-    background: rgb(255 255 255 / 77%);
-    box-shadow: 0 5px 18px #203c5410;
+  .pilot-main { padding-block: 20px calc(100px + env(safe-area-inset-bottom, 0px)); }
+  .pilot-page-heading { margin-bottom: 14px; }
+  .pilot-home-heading,
+  .pilot-home-schedule > .pilot-week,
+  .pilot-metrics { display: none; }
+  .pilot-agenda-date {
+    display: block;
+    color: #405b70;
+    font-size: 13px;
+    font-weight: 650;
+    margin-bottom: 4px;
   }
-  .pilot-metrics > .panel {
-    flex-direction: row;
-    align-items: center;
-    padding: 7px;
+  .pilot-app .pilot-schedule {
     background: transparent;
-    border: none;
+    border: 0;
     box-shadow: none;
-    border-radius: 0;
-    min-width: 0;
   }
-  .pilot-metrics > .panel + .panel { border-left: 1px solid #dfe9f1; }
-  .pilot-metrics small { font-size: 10px; line-height: 1.15; overflow-wrap: anywhere; }
-  .pilot-metrics strong { font-size: 17px; }
-  .pilot-roster .button, .pilot-lesson-actions .button { min-height: 44px; }
-  .pilot-attendance-row select { display: block; width: min(100%, 135px); min-height: 36px; margin-top: 3px; }
-  .pilot-nav button { font-size: 10.5px; }
+  .pilot-app .pilot-schedule > .panel-header {
+    padding: 0 0 14px;
+    gap: 10px;
+    align-items: center;
+    border: 0;
+  }
+  .pilot-app .pilot-home-schedule > .panel-header h1 {
+    font-size: clamp(23px, 6.2vw, 29px);
+    line-height: 1.12;
+    letter-spacing: -.037em;
+  }
+  .pilot-app .pilot-home-schedule > .panel-header p { margin-top: 5px; }
+  .pilot-app .pilot-open-timetable {
+    flex: 0 0 44px;
+    height: 44px;
+    width: 44px;
+    padding: 0;
+    border-radius: 13px;
+    color: var(--accent);
+  }
+  .pilot-open-timetable span { display: none; }
+  .pilot-schedule:not(.pilot-home-schedule) > .panel-header { flex-wrap: wrap; }
+  .pilot-schedule .heading-actions { gap: 6px; }
+  .pilot-schedule .heading-actions .button { min-height: 44px; min-width: 44px; }
+  .pilot-week {
+    padding: 0 0 14px;
+    gap: 4px;
+  }
+  .pilot-week button {
+    min-height: 49px;
+    background: #fff;
+    font-size: 11px;
+  }
+  .pilot-home-agenda { border: 0; padding: 0; }
+  .pilot-lessons {
+    display: grid;
+    gap: 10px;
+    padding: 0;
+  }
+  .pilot-lesson { padding: 0; }
+  .pilot-lesson-card,
+  .pilot-lesson-card.course {
+    background: #fff;
+    border: 1px solid #dbe6ef;
+    border-radius: 16px;
+  }
+  .pilot-lesson-button {
+    grid-template-columns: minmax(0, 1fr) auto 18px;
+    grid-template-areas:
+      "time status status"
+      "lesson lesson arrow";
+    padding: 13px 14px;
+    gap: 6px 6px;
+    border-radius: 16px;
+  }
+  .pilot-lesson-button .pilot-lesson-icon { display: none; }
+  .pilot-start {
+    display: flex;
+    align-items: baseline;
+    flex-wrap: wrap;
+    gap: 4px;
+    color: #28445d;
+  }
+  .pilot-start strong,
+  .pilot-start span { font-size: 14px; }
+  .pilot-start span::before {
+    content: "–";
+    margin-right: 4px;
+  }
+  .pilot-lesson-text strong {
+    font-size: 17px;
+    line-height: 1.22;
+    overflow-wrap: anywhere;
+  }
+  .pilot-lesson-text small {
+    font-size: 12px;
+    line-height: 1.35;
+    margin-top: 4px;
+  }
+  .pilot-lesson-button .badge {
+    font-size: 11px;
+    max-width: 125px;
+    padding: 3px 7px;
+    white-space: normal;
+    overflow-wrap: anywhere;
+  }
+  .pilot-lesson-detail { padding: 12px 14px; }
+  .pilot-lesson-actions:not(:empty) { margin-top: 10px; }
+  .pilot-roster-contact > strong { min-width: 0; overflow-wrap: anywhere; }
+  .pilot-app .pilot-roster .button,
+  .pilot-app .pilot-lesson-actions .button { min-height: 44px; }
+  .pilot-attendance-row {
+    display: grid;
+    gap: 6px;
+    background: #f8fafd;
+  }
+  .pilot-attendee { overflow-wrap: anywhere; }
+  .pilot-attendee-actions > * { flex: 1 1 112px; max-width: 100%; }
+  .pilot-attendee-actions select { min-height: 44px; min-width: 0; }
   .pilot-nav {
     width: min(420px, calc(100% - 22px));
     bottom: max(9px, env(safe-area-inset-bottom, 0px));
@@ -1111,26 +1116,66 @@
     translate: -50% 0;
     padding: 5px;
   }
-  .pilot-main { padding-bottom: calc(98px + env(safe-area-inset-bottom, 0px)); }
-  .pilot-nav button { min-height: 52px; }
-  .pilot-app .panel-header { align-items: center; }
-  .pilot-app .pilot-open-timetable {
-    flex-shrink: 0;
-    height: 44px;
-    width: 44px;
-    padding: 0;
-    border-radius: 50%;
-  }
-  .pilot-open-timetable span { display: none; }
-  .pilot-attendance-label { display: none; }
-  .pilot-attendance-compact { display: block; }
-  .pilot-main .pilot-schedule .heading-actions .icon-button { min-height: 44px; width: 44px; }
+  .pilot-nav button { min-height: 52px; font-size: 11px; }
 }
 @media (max-width: 350px) {
-  .pilot-metrics .tile-icon { display: none; }
-  .pilot-lesson-button .badge { padding-inline: 4px; max-width: 73px; overflow-wrap: anywhere; white-space: normal; }
+  .pilot-wrap { width: calc(100% - 24px); }
+  .pilot-lesson-button { padding-inline: 12px; }
   .pilot-nav button { font-size: 10px; }
 }
 @media (prefers-reduced-transparency: reduce) {
   .pilot-nav, .pilot-header { background: #fff; backdrop-filter: none; }
 }
+
+.pilot-absence-notice { margin-bottom: 14px; }
+.pilot-profile-absence {
+  display: grid;
+  gap: 8px;
+  padding-block: 14px;
+  border-block: 1px solid #e2eaf2;
+  margin-block: 16px;
+  justify-items: start;
+}
+.pilot-profile-absence .button { min-height: 44px; }
+.pilot-profile-absence ul { display: grid; gap: 5px; width: 100%; }
+.pilot-profile-absence li {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 5px 10px;
+  color: #425b71;
+  font-size: 13px;
+}
+.pilot-profile-absence small { color: #2f6c57; font-size: 12px; }
+.office-absence-list {
+  display: grid;
+  gap: 9px;
+  margin-bottom: 15px;
+}
+.office-absence-list h3 { display: flex; align-items: center; gap: 7px; font-size: 15px; }
+.office-absence-report { border: 1px solid #dce6ef; border-radius: 12px; }
+.office-absence-report summary {
+  cursor: pointer;
+  padding: 10px 12px;
+}
+.office-absence-report summary > strong { margin-inline: 5px 9px; }
+.office-absence-report summary > span { color: #536b80; font-size: 12px; }
+.office-absence-report summary > small {
+  white-space: nowrap;
+  margin-inline-start: 8px;
+  color: #8b3e05;
+  font-weight: 650;
+}
+.office-absence-content,
+.office-absence-content ul,
+.office-absence-lesson { display: grid; gap: 8px; }
+.office-absence-content { padding: 0 12px 12px; }
+.office-absence-lesson {
+  padding: 10px;
+  border-radius: 9px;
+  background: #f4f8fc;
+  align-items: start;
+}
+.office-absence-lesson > small { color: #526981; }
+.office-absence-content > .button,
+.office-absence-lesson > .button { justify-self: start; }

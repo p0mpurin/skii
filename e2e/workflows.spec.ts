@@ -357,21 +357,20 @@ test("Ski Pilot keeps chats and meet-up pins scoped to the current assignment", 
     await expect(
       instructorPage.getByRole("heading", { name: "Today’s timetable" }),
     ).toBeVisible();
-    await instructorPage
-      .getByRole("button", { name: /Wednesday.*20.*January/ })
-      .click();
+    const wednesday = instructorPage.getByRole("button", {
+      name: /Wednesday.*20.*January/,
+    });
+    await expect(wednesday).toBeHidden();
     await expect(
-      dock.getByRole("button", { name: "Home", exact: true }),
-    ).toHaveAttribute("aria-current", "page");
-    await expect(
-      instructorPage.getByRole("heading", { name: /Wednesday.*20.*January/ }),
-    ).toBeVisible();
+      instructorPage.locator(".pilot-lesson-icon").first(),
+    ).toBeHidden();
     await instructorPage
       .getByRole("button", { name: "Full timetable" })
       .click();
     await expect(
       dock.getByRole("button", { name: "Timetable", exact: true }),
     ).toHaveAttribute("aria-current", "page");
+    await wednesday.click();
     await expect(
       instructorPage.getByRole("heading", { name: /Wednesday.*20.*January/ }),
     ).toBeVisible();
@@ -820,4 +819,119 @@ test("CSV import previews and commits a 500-customer file once", async ({
   expect(
     (await (await request.get("/api/school")).json()).snapshot.customers,
   ).toHaveLength(initial + 500);
+});
+
+test("instructor absence alerts the office, which assigns a ranked replacement", async ({
+  page,
+  browser,
+  request,
+  baseURL,
+}) => {
+  const before: Snapshot = (await (await request.get("/api/school")).json())
+    .snapshot;
+  const date = "2027-02-05";
+  const booking = await request.post("/api/school?view=public", {
+    data: {
+      productId: before.products[0].id,
+      date,
+      start: 600,
+      duration: 60,
+      locationId: before.settings.locations[0].id,
+      participants: [
+        { name: "Weekend Skier", age: 35, level: "Beginner", language: "en" },
+      ],
+      customer: {
+        name: "Replacement Test Guest",
+        email: "replacement-test@example.com",
+        phone: "+393405550125",
+        language: "en",
+      },
+      checkout: "Full",
+    },
+  });
+  expect(booking.ok()).toBeTruthy();
+  const id: string = (await booking.json()).id;
+  const school: Snapshot = (await (await request.get("/api/school")).json())
+    .snapshot;
+  const reservation = school.reservations.find((item) => item.id === id)!;
+  const [first, second] = recommendations(school, reservation);
+  expect(second).toBeTruthy();
+  const assigned = await request.post("/api/school", {
+    data: {
+      type: "schedule",
+      id,
+      date,
+      start: 600,
+      duration: 60,
+      instructorId: first.instructor.id,
+    },
+  });
+  expect(assigned.ok()).toBeTruthy();
+  const context = await browser.newContext({
+    baseURL,
+    viewport: { width: 390, height: 844 },
+    isMobile: true,
+    hasTouch: true,
+  });
+  try {
+    await page.goto("/?view=planner");
+    const inbox = page.getByRole("button", {
+      name: "Recent activity",
+      exact: true,
+    });
+    await expect(inbox).toBeVisible();
+    const auth = await context.request.post("/api/session", {
+      data: { demoRole: "instructor", instructorId: first.instructor.id },
+    });
+    expect(auth.ok()).toBeTruthy();
+    const pilot = await context.newPage();
+    await pilot.goto("/instructor");
+    await pilot.getByRole("button", { name: "Profile", exact: true }).click();
+    await pilot.getByRole("button", { name: "Report my absence" }).click();
+    const form = pilot.getByRole("dialog", { name: "Report my absence" });
+    await form.getByLabel("Date").fill(date);
+    await form.getByLabel("Absence duration").selectOption("part");
+    await form.getByLabel("Start").fill("09:30");
+    await form.getByLabel("End").fill("11:30");
+    await form.getByRole("button", { name: "Notify the office" }).click();
+    await expect(pilot.getByRole("status")).toContainText(
+      "The office has been notified.",
+    );
+    await expect(inbox).toHaveAccessibleDescription("1 new absence report", {
+      timeout: 15000,
+    });
+    await inbox.click();
+    const alerts = page.getByRole("region", {
+      name: "Instructor absence reports",
+    });
+    const affected = alerts
+      .getByRole("listitem")
+      .filter({ hasText: "Replacement Test Guest" });
+    await expect(affected).toBeVisible();
+    const replacement = affected.getByLabel("Replacement instructor");
+    const replacementId = await replacement.inputValue();
+    expect(replacementId).toBeTruthy();
+    expect(replacementId).not.toBe(first.instructor.id);
+    await affected.getByRole("button", { name: "Assign replacement" }).click();
+    await expect(
+      alerts.getByText("No lessons need reassignment."),
+    ).toBeVisible();
+    await alerts.getByRole("button", { name: "Mark reviewed" }).click();
+    await expect(inbox).not.toHaveAttribute("aria-describedby");
+
+    const updated: Snapshot = (await (await request.get("/api/school")).json())
+      .snapshot;
+    expect(
+      updated.reservations.find((item) => item.id === id)?.instructorId,
+    ).toBe(replacementId);
+    const ownSchedule = await (
+      await context.request.get("/api/pilot?date=" + date)
+    ).json();
+    expect(ownSchedule.absent).toBeTruthy();
+    expect(
+      ownSchedule.lessons.some((item: { id: string }) => item.id === id),
+    ).toBeFalsy();
+  } finally {
+    await context.close();
+  }
 });

@@ -163,7 +163,18 @@ export type PrepaidCredit = {
   units?: number;
 };
 
+export type InstructorAbsenceReport = {
+  id: string;
+  instructorId: string;
+  date: string;
+  start: number;
+  end: number;
+  createdAt: string;
+  acknowledgedAt?: string;
+};
+
 export type OfficeState = {
+  instructorAbsenceReports?: InstructorAbsenceReport[];
   prepaidCredits?: PrepaidCredit[];
   partners?: SalesPartner[];
   smsBroadcasts?: SmsBroadcast[];

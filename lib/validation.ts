@@ -380,6 +380,14 @@ export const mutationSchema = z.discriminatedUnion("type", [
       .regex(/^(?:SO|PS)-[0-9]{1,10}$/),
     date: day,
   }),
+  z.object({ type: z.literal("acknowledge-instructor-absence"), id }),
+  z.object({
+    type: z.literal("replace-absent-instructor"),
+    reportId: id,
+    lessonId: id,
+    kind: z.enum(["private", "course"]),
+    instructorId: id,
+  }),
   z.object({ type: z.literal("reset") }),
 ]);
 export const publicBookingSchema = input

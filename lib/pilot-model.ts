@@ -244,6 +244,10 @@ export function updatePilotLesson(
 }
 
 export type PilotData = {
+  absenceReports: Pick<
+    import("./office-model").InstructorAbsenceReport,
+    "id" | "date" | "start" | "end"
+  >[];
   skillCodes: string[];
   instructor: { name: string; color: number; specializations: string };
   school: string;
@@ -392,6 +396,14 @@ export function pilotSchedule(
     (x) => x.weekday === new Date(date + "T12:00:00Z").getUTCDay(),
   );
   return {
+    absenceReports: (s.office.instructorAbsenceReports ?? [])
+      .filter(
+        (item) =>
+          item.instructorId === instructorId &&
+          item.date >= today &&
+          instructor.blocks.some((block) => block.id === item.id),
+      )
+      .map(({ id, date, start, end }) => ({ id, date, start, end })),
     skillCodes: s.settings.skillCodes ?? [],
     instructor: {
       name: instructor.name,
