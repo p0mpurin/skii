@@ -161,6 +161,9 @@ export type PrepaidCredit = {
   reference: string;
   productId?: string;
   units?: number;
+  /** When and by whom the sale was recorded, for the takings register. */
+  at?: string;
+  operator?: string;
 };
 
 export type InstructorAbsenceReport = {

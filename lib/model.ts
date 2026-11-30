@@ -90,9 +90,17 @@ export type Person = Name & {
   level: Level;
   language: Language;
 };
+/** Residence of a paying customer, for the takings register. */
+export type PostalAddress = {
+  street: string;
+  zip: string;
+  city: string;
+  country: string;
+};
 export type Customer = Name & {
   id: string;
   taxCode?: string;
+  address?: PostalAddress;
   email: string;
   phone: string;
   language: Language;
@@ -185,6 +193,8 @@ export type Payment = {
   at: string;
   businessDate: string;
   fiscalReference?: string;
+  /** Staff member who recorded it; online payments are recorded as "Online". */
+  operator?: string;
 };
 export type Activity = {
   id: string;

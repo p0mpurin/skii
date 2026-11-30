@@ -1,0 +1,186 @@
+/* Daily takings register (Finance). */
+.takings-controls {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 4px 20px 10px;
+}
+.takings-dates,
+.takings-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+.takings-dates .finance-month span {
+  color: var(--muted);
+  font-size: 12px;
+}
+.takings-actions .check {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  font-size: 13px;
+  color: #3b4d63;
+  white-space: nowrap;
+}
+.takings-filters select {
+  width: auto;
+}
+.takings-table {
+  max-height: min(62vh, 760px);
+  overflow: auto;
+}
+.takings-table thead th {
+  position: sticky;
+  top: 0;
+  z-index: 1;
+  background: #f7f9fc;
+}
+.takings-table td {
+  white-space: nowrap;
+  font-variant-numeric: tabular-nums;
+}
+.takings-table td small {
+  display: block;
+  color: var(--muted);
+  font-size: 11px;
+}
+.takings-time {
+  font-weight: 650;
+  color: #24364d;
+}
+.takings-amount {
+  font-weight: 700;
+}
+.takings-refund td {
+  background: #fff1f1;
+  color: #a12828;
+}
+.takings-refund .takings-customer {
+  color: #a12828;
+}
+.takings-pager {
+  padding: 8px 20px 0;
+}
+.takings-totals {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: stretch;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 14px 20px 18px;
+  border-top: 1px solid var(--border);
+  background: #fbfcfe;
+  border-radius: 0 0 16px 16px;
+}
+.takings-totals dl {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin: 0;
+}
+.takings-totals dl > div {
+  min-width: 118px;
+  padding: 8px 12px;
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  background: #fff;
+}
+.takings-totals dt {
+  font-size: 12px;
+  color: var(--muted);
+}
+.takings-totals dd {
+  margin: 2px 0 0;
+  font-size: 16px;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+}
+.takings-refunds dd {
+  color: #a12828;
+}
+.takings-grand {
+  display: grid;
+  justify-items: end;
+  align-content: center;
+  gap: 4px;
+}
+.takings-grand span {
+  color: var(--muted);
+  font-size: 12px;
+}
+.takings-grand strong {
+  padding: 8px 16px;
+  border-radius: 10px;
+  background: #0f2b47;
+  color: #fff;
+  font-size: 22px;
+  font-variant-numeric: tabular-nums;
+}
+.takings-grand strong small {
+  margin-right: 8px;
+  font-size: 12px;
+  font-weight: 600;
+  opacity: 0.75;
+}
+.takings-print-header {
+  display: none;
+}
+
+/* Printing the register shows only the register, on plain paper. */
+@media print {
+  body.printing-takings .sidebar,
+  body.printing-takings .topbar,
+  body.printing-takings .page-heading,
+  body.printing-takings .metrics-grid,
+  body.printing-takings .table-panel > .panel-header,
+  body.printing-takings .tabs,
+  body.printing-takings .takings-controls,
+  body.printing-takings .takings-filters,
+  body.printing-takings .takings-pager,
+  body.printing-takings .toast {
+    display: none !important;
+  }
+  body.printing-takings,
+  body.printing-takings .app-shell {
+    display: block;
+    background: #fff !important;
+  }
+  body.printing-takings .app-shell::before,
+  body.printing-takings .app-shell::after {
+    display: none;
+  }
+  body.printing-takings .panel {
+    border: 0 !important;
+    box-shadow: none !important;
+    background: #fff !important;
+  }
+  body.printing-takings .takings-table {
+    max-height: none;
+    overflow: visible;
+  }
+  body.printing-takings .takings-table thead th {
+    position: static;
+  }
+  body.printing-takings .takings-table td,
+  body.printing-takings .takings-table th {
+    padding: 3px 6px;
+    font-size: 10px;
+  }
+  body.printing-takings .text-link {
+    color: inherit;
+    text-decoration: none;
+  }
+  body.printing-takings .takings-print-header {
+    display: flex;
+    justify-content: space-between;
+    padding: 0 0 10px;
+    font-size: 12px;
+  }
+  body.printing-takings .takings-totals {
+    break-inside: avoid;
+  }
+}

@@ -127,6 +127,29 @@ function staffSnapshot(s: Snapshot, actor: Identity) {
     },
   };
 }
+const roleNames = {
+  owner: "Owner",
+  scheduler: "Scheduler",
+  finance: "Finance",
+  instructor: "Instructor",
+} as const;
+function staffName(actor: Identity) {
+  return actor.name?.trim() || roleNames[actor.role];
+}
+/** Stamp who took each payment or voucher sale created by this request. */
+function recordOperator(
+  s: Snapshot,
+  payments: number,
+  credits: number,
+  operator: string,
+) {
+  const at = new Date().toISOString();
+  for (const p of s.payments.slice(payments)) p.operator ??= operator;
+  for (const c of s.office.prepaidCredits?.slice(credits) ?? []) {
+    c.operator ??= operator;
+    c.at ??= at;
+  }
+}
 function allowed(actor: Identity, mutation: Mutation) {
   if (actor.role === "owner") return true;
   if (actor.role === "finance")
@@ -288,7 +311,11 @@ export async function POST(req: Request) {
           (item) => item.id === action.instructor.id,
         )?.hourlyRate;
       }
+      const payments = s.payments.length;
+      const credits = s.office.prepaidCredits?.length ?? 0;
       const res = applyMutation(s, action, key ?? undefined);
+      if (action.type !== "reset")
+        recordOperator(s, payments, credits, staffName(actor));
       return { ...res, snapshot: staffSnapshot(s, actor) };
     });
     if (

@@ -1047,3 +1047,59 @@ test("instructor absence alerts the office, which assigns a ranked replacement",
     await context.close();
   }
 });
+
+test("daily takings register records who took each payment, filters and exports", async ({
+  page,
+  request,
+}) => {
+  const initial: Snapshot = (await (await request.get("/api/school")).json())
+    .snapshot;
+  const day = initial.settings.demoDate;
+  const paid = initial.payments.find(
+    (p) => p.businessDate === day && p.method === "Card" && p.cents > 0,
+  )!;
+  const refund = await request.post("/api/school", {
+    data: {
+      type: "payment",
+      id: paid.reservationId,
+      cents: 700,
+      kind: "Refund",
+      method: "Cash",
+    },
+  });
+  expect(refund.ok()).toBeTruthy();
+  const after: Snapshot = (await refund.json()).snapshot;
+  const recorded = after.payments.find(
+    (p) => p.reservationId === paid.reservationId && p.kind === "Refund",
+  )!;
+  expect(recorded.operator).toBe("Elena Demetz");
+
+  await page.goto("/?view=finance");
+  await expect(
+    page.getByRole("button", { name: "Daily takings", exact: true }),
+  ).toBeVisible();
+  const totals = page.locator(".takings-totals");
+  await expect(totals).toContainText("Total");
+  await page.getByLabel("Type", { exact: true }).selectOption("Refund");
+  const refundRow = page.locator("tr.takings-refund").filter({
+    hasText: paid.reservationId,
+  });
+  await expect(refundRow).toContainText("Elena Demetz");
+  await expect(refundRow).toContainText("−€7".replace("−", "-"));
+  await page.getByLabel("Type", { exact: true }).selectOption("");
+  await page.getByLabel("Payment method", { exact: true }).selectOption("Cash");
+  const methods = page.locator(".takings-table tbody td:nth-child(3)");
+  await expect(methods.first()).toHaveText("Cash");
+  expect(
+    (await methods.allTextContents()).every((text) => text === "Cash"),
+  ).toBeTruthy();
+  const download = page.waitForEvent("download");
+  await page.getByRole("button", { name: "Export to Excel" }).click();
+  const file = await download;
+  expect(file.suggestedFilename()).toBe("skioffice-takings-" + day + ".csv");
+  const stream = await file.createReadStream();
+  let text = "";
+  for await (const chunk of stream) text += chunk;
+  expect(text).toContain('"Time"');
+  expect(text).toContain("Elena Demetz");
+});

@@ -110,6 +110,10 @@ export function recordPayment(
     allocation,
     at: now(),
     businessDate: paymentDay(s),
+    // Desk payments are stamped with the signed-in staff member by the API.
+    ...(method === "Stripe Connect" || method === "Simulated card"
+      ? { operator: "Online" }
+      : {}),
   });
   log(
     s,
@@ -594,6 +598,8 @@ export function applyMutation(
               reservationId: newId,
               cents,
               allocation,
+              // Keep the original recorder; never credit the person moving it.
+              operator: p.operator ?? "",
             };
           });
         s.payments.push(...split.filter((p) => p.cents !== 0));
@@ -746,6 +752,8 @@ export function applyMutation(
         "This codice fiscale belongs to another customer.",
       );
       c.skillCode = s.customers.find((item) => item.id === c.id)?.skillCode;
+      if (c.address && !Object.values(c.address).some(Boolean))
+        delete c.address;
       upsert(s.customers, c);
       return { message: "Customer saved", id: c.id };
     }

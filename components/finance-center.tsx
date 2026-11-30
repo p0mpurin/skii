@@ -14,6 +14,7 @@ import {
 } from "lucide-react";
 import { euro, formatDay, paymentDay, type Snapshot } from "@/lib/model";
 import { CreditsCenter } from "./credits-center";
+import { TakingsRegister } from "./takings-register";
 import { TaxCodeField } from "./booking";
 import { type FiscalInvoice } from "@/lib/office-model";
 import { errorMessage, type Mutate } from "@/lib/client";
@@ -58,7 +59,7 @@ export function FinanceCenter({
   onOpen: (id: string) => void;
 }) {
   const { tr, language } = useUi();
-  const [tab, setTab] = useState("Payments");
+  const [tab, setTab] = useState("Daily takings");
   const [period, setPeriod] = useState("");
   const [search, setSearch] = useState("");
   const [page, setPage] = useState(0);
@@ -306,18 +307,20 @@ export function FinanceCenter({
               <Plus size={17} /> {tr("Record instructor payment")}
             </Button>
           )}
-          <Button variant="outline" onClick={exportTable}>
-            <Download size={16} />{" "}
-            {tr(
-              tab === "Invoices"
-                ? "Export invoices"
-                : tab === "Payouts"
-                  ? "Export payouts"
-                  : tab === "Settlements"
-                    ? "Export settlements"
-                    : "Export payments",
-            )}
-          </Button>
+          {tab !== "Daily takings" && (
+            <Button variant="outline" onClick={exportTable}>
+              <Download size={16} />{" "}
+              {tr(
+                tab === "Invoices"
+                  ? "Export invoices"
+                  : tab === "Payouts"
+                    ? "Export payouts"
+                    : tab === "Settlements"
+                      ? "Export settlements"
+                      : "Export payments",
+              )}
+            </Button>
+          )}
         </div>
       </header>
       <div className="metrics-grid finance-metrics">
@@ -371,7 +374,13 @@ export function FinanceCenter({
           </div>
         </header>
         <nav className="tabs" aria-label={tr("Finance sections")}>
-          {["Payments", "Invoices", "Payouts", "Settlements"].map((t) => (
+          {[
+            "Daily takings",
+            "Payments",
+            "Invoices",
+            "Payouts",
+            "Settlements",
+          ].map((t) => (
             <button
               className={t === tab ? "selected" : ""}
               key={t}
@@ -385,41 +394,50 @@ export function FinanceCenter({
             </button>
           ))}
         </nav>
-        <div className="table-filters">
-          <Searchbox
-            placeholder={
-              tab === "Settlements"
-                ? tr("Search instructors…")
-                : tab === "Invoices"
-                  ? tr("Search invoices…")
-                  : tab === "Payouts"
-                    ? tr("Search payouts…")
-                    : tr("Search payments…")
-            }
-            value={search}
-            onChange={(v) => {
-              setSearch(v);
-              setPage(0);
-            }}
-          />
-          <label className="finance-month">
-            <CalendarDays size={15} />
-            <input
-              type="month"
-              aria-label={tr("Reporting month")}
-              value={period}
-              onChange={(e) => {
-                setPeriod(e.target.value);
+        {tab === "Daily takings" && (
+          <TakingsRegister school={school} onOpen={onOpen} />
+        )}
+        {tab !== "Daily takings" && (
+          <div className="table-filters">
+            <Searchbox
+              placeholder={
+                tab === "Settlements"
+                  ? tr("Search instructors…")
+                  : tab === "Invoices"
+                    ? tr("Search invoices…")
+                    : tab === "Payouts"
+                      ? tr("Search payouts…")
+                      : tr("Search payments…")
+              }
+              value={search}
+              onChange={(v) => {
+                setSearch(v);
                 setPage(0);
               }}
             />
-          </label>
-          {period && (
-            <Button variant="ghost" size="small" onClick={() => setPeriod("")}>
-              {tr("All dates")}
-            </Button>
-          )}
-        </div>
+            <label className="finance-month">
+              <CalendarDays size={15} />
+              <input
+                type="month"
+                aria-label={tr("Reporting month")}
+                value={period}
+                onChange={(e) => {
+                  setPeriod(e.target.value);
+                  setPage(0);
+                }}
+              />
+            </label>
+            {period && (
+              <Button
+                variant="ghost"
+                size="small"
+                onClick={() => setPeriod("")}
+              >
+                {tr("All dates")}
+              </Button>
+            )}
+          </div>
+        )}
         {tab === "Payments" &&
           (length ? (
             <div className="table-scroll">
@@ -720,7 +738,7 @@ export function FinanceCenter({
               )}
             </Empty>
           ))}
-        {length > 0 && (
+        {tab !== "Daily takings" && length > 0 && (
           <Pager page={current} size={15} count={length} onChange={setPage} />
         )}
       </section>

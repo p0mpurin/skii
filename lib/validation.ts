@@ -73,11 +73,18 @@ const shift = z
     "Working hours must contain breaks.",
   );
 const contact = z.object({ ...nameFields, email, phone, language });
+const postalAddress = z.object({
+  street: z.string().trim().max(80),
+  zip: z.string().trim().max(12),
+  city: z.string().trim().max(60),
+  country: z.string().trim().max(60),
+});
 const customer = contact.extend({
   id,
   family: z.array(personSchema).max(30),
   notes,
   taxCode,
+  address: postalAddress.optional(),
 });
 const input = z.object({
   productId: id.optional(),

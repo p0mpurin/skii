@@ -260,6 +260,7 @@ async function updateRefund(chargeId: string) {
       cents: -schoolDelta,
       kind: "Refund",
       method: "Stripe Connect",
+      operator: "Online",
       at: new Date().toISOString(),
       businessDate: paymentDay(s),
       allocation: {

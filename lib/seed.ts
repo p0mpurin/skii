@@ -20,6 +20,25 @@ import {
 } from "./model";
 import { groupSeats, price, recommendations } from "./rules";
 
+const deskStaff = ["Luca Runggaldier", "Elena Demetz", "Anna Pichler"];
+const towns = [
+  ["Ortisei", "39046", "Italia"],
+  ["Milano", "20121", "Italia"],
+  ["Bolzano", "39100", "Italia"],
+  ["München", "80331", "Deutschland"],
+  ["Verona", "37121", "Italia"],
+  ["Innsbruck", "6020", "Österreich"],
+  ["Bologna", "40121", "Italia"],
+  ["Stuttgart", "70173", "Deutschland"],
+] as const;
+const streets = [
+  "Via Roma",
+  "Via Dante",
+  "Hauptstraße",
+  "Via Mazzini",
+  "Bahnhofstraße",
+  "Corso Italia",
+];
 function demoPayment(s: Snapshot, r: Reservation, index: number): Payment {
   const online = r.source === "Online storefront";
   const at =
@@ -35,6 +54,7 @@ function demoPayment(s: Snapshot, r: Reservation, index: number): Payment {
     allocation: bookingAmounts(s, r, online ? "Simulation" : "Desk"),
     at,
     businessDate: at.slice(0, 10),
+    operator: online ? "Online" : deskStaff[index % deskStaff.length],
   };
 }
 
@@ -272,6 +292,12 @@ export function seed(
             ]
           : [],
       notes: i % 13 === 0 ? "Visiting Val Gardena with family." : "",
+      address: {
+        street: streets[i % streets.length] + " " + (1 + (i % 87)),
+        zip: towns[i % towns.length][1],
+        city: towns[i % towns.length][0],
+        country: towns[i % towns.length][2],
+      },
     }),
   );
   const courses: Course[] = (
@@ -718,7 +744,11 @@ function addStressSeason(data: Snapshot, date: string) {
           String((index * 7) % 60).padStart(2, "0") +
           ":00Z"
         : shiftDate(offset > 0 ? date : day, -(1 + (index % 18))) +
-          "T09:15:00Z",
+          "T" +
+          String(7 + (index % 10)).padStart(2, "0") +
+          ":" +
+          String((index * 13) % 60).padStart(2, "0") +
+          ":00Z",
       smsOptIn: offset === 0 && index % 3 === 0,
     };
     const r: Reservation = {
@@ -760,6 +790,25 @@ function addStressSeason(data: Snapshot, date: string) {
       data.settings.locations[n % 3].id,
       n % 5 === 4 ? "Snowboard" : "Ski",
     );
+  }
+  // A few desk refunds on the demo day (shortened lessons, bad weather).
+  const refundable = data.payments.filter(
+    (p) => p.businessDate === date && p.method !== "Simulated card",
+  );
+  for (let n = 0; n < Math.min(6, refundable.length); n++) {
+    const original = refundable[(n * 29) % refundable.length];
+    const cents = [1200, 2000, 1500, 3200, 1200, 4500][n];
+    data.payments.push({
+      id: "refund-demo-" + n,
+      reservationId: original.reservationId,
+      cents: -cents,
+      kind: "Refund",
+      method: n % 2 ? "Card" : "Cash",
+      allocation: { gross: -cents, fee: 0, school: -cents, provider: "Desk" },
+      at: date + "T" + String(9 + n).padStart(2, "0") + ":3" + n + ":00Z",
+      businessDate: date,
+      operator: deskStaff[n % deskStaff.length],
+    });
   }
   data.nextNumber = number;
 }

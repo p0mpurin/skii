@@ -119,7 +119,9 @@ export function Customers({
               <span className="count">{school.customers.length}</span>
             </h2>
             <p>
-              {tr("Search by guest, family member, email, phone or Codice fiscale")}
+              {tr(
+                "Search by guest, family member, email, phone or Codice fiscale",
+              )}
             </p>
           </div>
           <span className="tile-icon blue">
@@ -264,6 +266,12 @@ export function CustomerEditor({
           email: String(data.get("email")),
           phone: String(data.get("phone")),
           notes: String(data.get("notes")),
+          address: {
+            street: String(data.get("street") ?? ""),
+            zip: String(data.get("zip") ?? ""),
+            city: String(data.get("city") ?? ""),
+            country: String(data.get("country") ?? ""),
+          },
           language,
           family,
         },
@@ -316,6 +324,41 @@ export function CustomerEditor({
             </Field>
             <Field label={tr("Preferred language")}>
               <LanguageSelect value={language} onChange={setLanguage} />
+            </Field>
+          </div>
+          <h3>{tr("Residence")}</h3>
+          <div className="form-grid">
+            <Field label={tr("Street")}>
+              <input
+                name="street"
+                autoComplete="street-address"
+                maxLength={80}
+                defaultValue={customer?.address?.street}
+              />
+            </Field>
+            <Field label={tr("Postal code")}>
+              <input
+                name="zip"
+                autoComplete="postal-code"
+                maxLength={12}
+                defaultValue={customer?.address?.zip}
+              />
+            </Field>
+            <Field label={tr("Town")}>
+              <input
+                name="city"
+                autoComplete="address-level2"
+                maxLength={60}
+                defaultValue={customer?.address?.city}
+              />
+            </Field>
+            <Field label={tr("Country")}>
+              <input
+                name="country"
+                autoComplete="country-name"
+                maxLength={60}
+                defaultValue={customer?.address?.country}
+              />
             </Field>
           </div>
           <div className="inline-heading">
@@ -446,7 +489,9 @@ export function Instructors({
       instructor,
       availability: instructorDayStatus(instructor, day),
     }));
-  const absences = matching.filter(({ availability }) => "absent" in availability);
+  const absences = matching.filter(
+    ({ availability }) => "absent" in availability,
+  );
   const list = absencesOnly ? absences : matching;
   return (
     <>
@@ -525,7 +570,9 @@ export function Instructors({
           let hours = "";
           if (availability.status === "scheduled") {
             hours =
-              clock(availability.shift.start) + "–" + clock(availability.shift.end);
+              clock(availability.shift.start) +
+              "–" +
+              clock(availability.shift.end);
           } else if (availability.status === "absent") {
             hours = tr("Full shift");
           } else if (availability.status === "partial") {
@@ -560,7 +607,11 @@ export function Instructors({
                 {hours && (
                   <span>
                     <span>
-                      {tr(availability.status === "scheduled" ? "Shift" : "Absent hours")}
+                      {tr(
+                        availability.status === "scheduled"
+                          ? "Shift"
+                          : "Absent hours",
+                      )}
                     </span>
                     <strong>{hours}</strong>
                   </span>
@@ -579,7 +630,9 @@ export function Instructors({
       {!list.length && (
         <Empty
           title={tr(
-            absencesOnly ? "No matching absences today" : "No matching instructors",
+            absencesOnly
+              ? "No matching absences today"
+              : "No matching instructors",
           )}
         />
       )}
