@@ -18,9 +18,10 @@ import {
   shiftDate,
   romeDate,
   type AddOnService,
+  type SpokenLanguage,
   type DeskMethod,
 } from "./model";
-import { groupSeats, price, recommendations } from "./rules";
+import { assignments, groupSeats, price, recommendations } from "./rules";
 import { shiftSummary } from "./takings";
 
 const deskStaff = ["Luca Runggaldier", "Elena Demetz", "Anna Pichler"];
@@ -217,14 +218,20 @@ export function seed(
         : i % 3 === 0
           ? ["Ski", "Snowboard"]
           : ["Ski"],
-    languages:
-      i % 4 === 0
+    // A few instructors also teach in another language.
+    languages: [
+      ...((i % 4 === 0
         ? ["it", "de", "en"]
         : i % 4 === 1
           ? ["de", "en"]
           : i % 4 === 2
             ? ["it", "en"]
-            : ["it", "de"],
+            : ["it", "de"]) as SpokenLanguage[]),
+      ...(i % 11 === 1 ? (["fr"] as const) : []),
+      ...(i % 13 === 2 ? (["ru"] as const) : []),
+      ...(i % 17 === 3 ? (["pl"] as const) : []),
+      ...(i % 19 === 5 ? (["es"] as const) : []),
+    ],
     qualifications: [
       "Level 1",
       "Level 2",
@@ -238,6 +245,15 @@ export function seed(
         ? ["seceda", "mont-seuc", ...(i % 2 === 0 ? ["danter"] : [])]
         : ["mont-seuc", "danter"],
     hourlyRate: [4500, 4800, 4500, 5000][i % 4],
+    symbols: [
+      ...(i % 3 === 0 ? ["kids"] : []),
+      ...(i % 7 === 0 ? ["race"] : []),
+      ...(i % 9 === 4 ? ["freeride"] : []),
+      ...(i % 14 === 6 ? ["adaptive"] : []),
+      ...(i % 8 === 1 ? ["host"] : []),
+    ],
+    membership:
+      i % 13 === 12 ? "External" : i % 10 === 7 ? "Associate" : "Member",
     preferredLessonIds: i % 6 === 4 ? ["snowboard-private"] : ["ski-private"],
     specializations: [
       "Carving and family lessons",
@@ -261,6 +277,7 @@ export function seed(
               date,
               start: 540,
               end: 990,
+              kind: i === 5 || i === 14 ? "Unavailable" : "Absent",
               reason:
                 i === 5
                   ? "Annual leave"
@@ -618,6 +635,35 @@ export function seed(
     minAge: 13,
   });
   if (stress) addStressSeason(data, date);
+  addDemoDuties(data, date);
+  data.settings.symbols = [
+    {
+      id: "kids",
+      name: "Great with small children",
+      icon: "Child",
+      color: "green",
+    },
+    { id: "race", name: "Race training", icon: "Award", color: "amber" },
+    {
+      id: "freeride",
+      name: "Freeride and off-piste",
+      icon: "Mountain",
+      color: "violet",
+    },
+    {
+      id: "adaptive",
+      name: "Adaptive skiing",
+      icon: "Adaptive skiing",
+      color: "blue",
+    },
+    {
+      id: "host",
+      name: "Hotel guest host",
+      icon: "Letters",
+      color: "red",
+      letters: "H",
+    },
+  ];
   data.settings.services = demoServices();
   addDemoCash(data, date);
   return data;
@@ -1033,4 +1079,35 @@ function addDemoCash(data: Snapshot, date: string) {
       note: n === 2 ? "€5 short, change given twice to one guest" : "",
     };
   });
+}
+
+/** A few paid duties on the demo day, only on hours that are still free. */
+function addDemoDuties(data: Snapshot, date: string) {
+  const duties = [
+    ["School duty", "Papers to the accountant", 810, 900],
+    ["Field work", "Set up the kids' area", 540, 630],
+    ["Course duty", "Race timing", 900, 960],
+    ["Ski club", "Ski Club Gardena", 840, 960],
+  ] as const;
+  let next = 0;
+  for (const instructor of data.instructors.slice(18)) {
+    if (next >= duties.length) break;
+    const [kind, reason, start, end] = duties[next];
+    const busy =
+      instructor.blocks.some((b) => b.date === date) ||
+      assignments(data, instructor.id, date).some(
+        (a) => a.start < end && start < a.start + a.duration,
+      );
+    if (busy) continue;
+    instructor.blocks.push({
+      id: "duty-demo-" + next,
+      date,
+      start,
+      end,
+      kind,
+      reason,
+      rate: instructor.hourlyRate,
+    });
+    next++;
+  }
 }

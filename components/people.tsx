@@ -1,6 +1,9 @@
 "use client";
 import { CustomerStatement } from "./customer-statement";
 import { useUi } from "@/components/app-language";
+import { BlockTimeDialog } from "./block-dialogs";
+import { LanguageFlags, SymbolMark, SymbolMarks } from "./instructor-marks";
+import { Ban } from "lucide-react";
 import { useState, type FormEvent } from "react";
 import {
   ArrowUpRight,
@@ -13,7 +16,6 @@ import {
   ClockAlert,
   Plus,
   Users,
-  X,
 } from "lucide-react";
 import {
   active,
@@ -36,6 +38,12 @@ import {
   type Language,
   type Person,
   type Snapshot,
+  isPaidBlock,
+  memberships,
+  type Block,
+  type Membership,
+  spokenLanguages,
+  spokenLanguageNames,
 } from "@/lib/model";
 import { assignments } from "@/lib/rules";
 import { instructorDayStatus } from "@/lib/instructor-absences";
@@ -580,7 +588,11 @@ export function Instructors({
               </span>
               <span className="instructor-card-disciplines">
                 {i.disciplines.map((value) => tr(value)).join(" · ")} ·{" "}
-                {i.languages.map((l) => l.toUpperCase()).join(" / ")}
+                <LanguageFlags languages={i.languages} />
+                <SymbolMarks
+                  symbols={school.settings.symbols}
+                  assigned={i.symbols}
+                />
               </span>
               <span className="instructor-card-hours">
                 {hours && (
@@ -633,6 +645,7 @@ export function InstructorEditor({
   onBooking: (id: string) => void;
 }) {
   const { tr, language: uiLocale } = useUi();
+  const [blocking, setBlocking] = useState(false);
   const [tab, setTab] = useState("Profile");
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
@@ -702,6 +715,8 @@ export function InstructorEditor({
           locations: data.getAll("location").map(String),
           shifts,
           blocks: person?.blocks ?? [],
+          symbols: data.getAll("symbols").map(String),
+          membership: String(data.get("membership") ?? "Member") as Membership,
         },
       },
       true,
@@ -774,9 +789,9 @@ export function InstructorEditor({
           <Checks
             title={tr("Languages")}
             name="language"
-            options={[...languages]}
+            options={[...spokenLanguages]}
             checked={person?.languages ?? ["en"]}
-            labels={languageNames}
+            labels={spokenLanguageNames}
           />
           <Checks
             title={tr("Qualifications")}
@@ -863,6 +878,31 @@ export function InstructorEditor({
               );
             })}
           </div>
+          {!!school.settings.symbols?.length && (
+            <fieldset className="symbol-picker">
+              <legend>{tr("Instructor symbols")}</legend>
+              {school.settings.symbols.map((symbol) => (
+                <label key={symbol.id}>
+                  <input
+                    type="checkbox"
+                    name="symbols"
+                    value={symbol.id}
+                    defaultChecked={person?.symbols?.includes(symbol.id)}
+                  />
+                  <SymbolMark symbol={symbol} />
+                  {symbol.name}
+                </label>
+              ))}
+            </fieldset>
+          )}
+          <Field label={tr("Relationship with the school")}>
+            <select
+              name="membership"
+              defaultValue={person?.membership ?? "Member"}
+            >
+              {memberships.map(labelOption)}
+            </select>
+          </Field>
           <label className="check">
             <input
               type="checkbox"
@@ -881,93 +921,27 @@ export function InstructorEditor({
       )}
       {tab === "Absences" && person && (
         <div className="dialog-form">
-          <form
-            className="stack"
-            onSubmit={(e) => {
-              e.preventDefault();
-              const data = new FormData(e.currentTarget);
+          <Button onClick={() => setBlocking(true)}>
+            <Ban size={15} aria-hidden /> {tr("Block time")}
+          </Button>
+          <BlockList
+            blocks={person.blocks}
+            busy={busy}
+            onRemove={(ids) =>
               void run({
-                type: "absence",
+                type: "remove-blocks",
                 instructorId: person.id,
-                block: {
-                  id: crypto.randomUUID(),
-                  date: String(data.get("date")),
-                  start: minutes(String(data.get("start"))),
-                  end: minutes(String(data.get("end"))),
-                  reason: String(data.get("reason")),
-                },
-              });
-            }}
-          >
-            <h3>{tr("Register absence")}</h3>
-            <div className="form-grid">
-              <Field label={tr("Date")}>
-                <input
-                  name="date"
-                  type="date"
-                  required
-                  defaultValue={school.settings.demoDate}
-                />
-              </Field>
-              <Field label={tr("Reason")}>
-                <input
-                  name="reason"
-                  required
-                  placeholder={tr("Holiday, training, sick leave…")}
-                />
-              </Field>
-              <Field label={tr("Start")}>
-                <input
-                  name="start"
-                  type="time"
-                  defaultValue={clock(school.settings.open)}
-                  required
-                />
-              </Field>
-              <Field label={tr("End")}>
-                <input
-                  name="end"
-                  type="time"
-                  defaultValue={clock(school.settings.close)}
-                  required
-                />
-              </Field>
-            </div>
-            <ErrorText error={error} />
-            <Button type="submit" disabled={busy}>
-              {tr("Add absence")}
-            </Button>
-          </form>
-          <h3>{tr("Recorded absences")}</h3>
-          {person.blocks.length ? (
-            person.blocks.map((b) => (
-              <div className="mini-row" key={b.id}>
-                <span>
-                  <strong>{b.reason}</strong>
-                  <small>
-                    {formatDay(b.date, undefined, uiLocale)} · {clock(b.start)}–
-                    {clock(b.end)}
-                  </small>
-                </span>
-                <Button
-                  variant="ghost"
-                  size="icon"
-                  disabled={busy}
-                  aria-label={tr("Remove {name}", { name: b.reason })}
-                  onClick={() =>
-                    void run({
-                      type: "remove-absence",
-                      instructorId: person.id,
-                      id: b.id,
-                    })
-                  }
-                >
-                  <X size={15} />
-                </Button>
-              </div>
-            ))
-          ) : (
-            <Empty title={tr("No scheduled absences")} />
+                ids,
+              })
+            }
+          />
+          {blocking && (
+            <BlockTimeDialog
+              school={school}
+              mutate={mutate}
+              draft={{ instructorId: person.id }}
+              onClose={() => setBlocking(false)}
+            />
           )}
         </div>
       )}
@@ -1049,5 +1023,94 @@ export function Checks({
         </label>
       ))}
     </fieldset>
+  );
+}
+
+/** Blocks of one instructor with counts and multiple deletion. */
+function BlockList({
+  blocks,
+  busy,
+  onRemove,
+}: {
+  blocks: Block[];
+  busy: boolean;
+  onRemove: (ids: string[]) => void;
+}) {
+  const { tr, language } = useUi();
+  const [chosen, setChosen] = useState<string[]>([]);
+  const sorted = blocks.toSorted(
+    (a, b) => a.date.localeCompare(b.date) || a.start - b.start,
+  );
+  const selected = chosen.filter((id) => blocks.some((b) => b.id === id));
+  const absences = new Set(
+    blocks.filter((b) => b.kind === "Absent").map((b) => b.date),
+  ).size;
+  const duty = blocks
+    .filter(isPaidBlock)
+    .reduce((sum, b) => sum + b.end - b.start, 0);
+  if (!blocks.length) return <Empty title={tr("No scheduled absences")} />;
+  return (
+    <>
+      <p className="muted">
+        {tr("{absences} days absent · {hours} h of paid duties", {
+          absences,
+          hours: duty / 60,
+        })}
+      </p>
+      <div className="block-tools">
+        <label className="check">
+          <input
+            type="checkbox"
+            checked={selected.length === blocks.length}
+            onChange={(e) =>
+              setChosen(e.target.checked ? blocks.map((b) => b.id) : [])
+            }
+          />{" "}
+          {tr("Select all")}
+        </label>
+        <Button
+          variant="outline"
+          size="small"
+          disabled={busy || !selected.length}
+          onClick={() => {
+            onRemove(selected);
+            setChosen([]);
+          }}
+        >
+          {tr("Delete selected ({count})", { count: selected.length })}
+        </Button>
+      </div>
+      <div className="block-list">
+        {sorted.map((b) => (
+          <label className="mini-row" key={b.id}>
+            <input
+              type="checkbox"
+              checked={selected.includes(b.id)}
+              onChange={() =>
+                setChosen(
+                  selected.includes(b.id)
+                    ? selected.filter((id) => id !== b.id)
+                    : [...selected, b.id],
+                )
+              }
+            />
+            <span>
+              <strong>
+                {tr(b.kind ?? "Unavailable")}
+                {b.reason !== b.kind ? " · " + b.reason : ""}
+              </strong>
+              <small>
+                {formatDay(
+                  b.date,
+                  { weekday: "short", day: "numeric", month: "short" },
+                  language,
+                )}{" "}
+                · {clock(b.start)}–{clock(b.end)}
+              </small>
+            </span>
+          </label>
+        ))}
+      </div>
+    </>
   );
 }

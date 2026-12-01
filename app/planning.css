@@ -1,0 +1,402 @@
+/* Instructor blocks on the board. */
+.lesson.block {
+  background: repeating-linear-gradient(
+    135deg,
+    #eceff4 0 7px,
+    #e4e8ef 7px 14px
+  );
+  border-color: #c6cedb;
+  border-left-color: #7b879a;
+  color: #3f4b60;
+}
+.lesson.block.absent {
+  background: repeating-linear-gradient(
+    135deg,
+    #ffe9ed 0 7px,
+    #ffdfe5 7px 14px
+  );
+  border-color: #f2bcc8;
+  border-left-color: #c9405c;
+  color: #8f2c42;
+}
+.lesson.block.school-duty,
+.lesson.block.field-work,
+.lesson.block.course-duty,
+.lesson.block.office {
+  background: #e4f4f5;
+  border-color: #b9dfe2;
+  border-left-color: #23868e;
+  color: #175b61;
+}
+.lesson.block.ski-club {
+  background: #fbeedc;
+  border-color: #efd3a6;
+  border-left-color: #c67a14;
+  color: #7d4b07;
+}
+.plan-cell.selected {
+  background: #cfe3ff;
+  box-shadow: inset 0 0 0 1px #7fb0f5;
+}
+.plan-weekend,
+.plan-today {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  background: rgb(214 140 40 / 8%);
+}
+.plan-today {
+  background: rgb(23 101 233 / 8%);
+}
+.place-dot {
+  display: inline-block;
+  width: 7px;
+  height: 7px;
+  margin-right: 4px;
+  border-radius: 50%;
+  vertical-align: 1px;
+}
+.place-0 {
+  background: #1765e9;
+}
+.place-1 {
+  background: #1d9a5b;
+}
+.place-2 {
+  background: #d1620b;
+}
+.place-3 {
+  background: #8b46c7;
+}
+.place-4 {
+  background: #c0305a;
+}
+.place-5 {
+  background: #0f8b93;
+}
+.planner-legend {
+  flex-wrap: wrap;
+}
+.planner-hint {
+  flex-basis: 100%;
+  color: var(--muted);
+}
+.plan-standing {
+  display: flex;
+  gap: 6px;
+  font-variant-numeric: tabular-nums;
+}
+.plan-standing em {
+  font-style: normal;
+  font-weight: 650;
+  color: #8a5a0a;
+}
+.plan-standing em.external {
+  color: #8b46c7;
+}
+.language-chips {
+  display: flex;
+  gap: 4px;
+}
+.language-chips button {
+  flex: 1;
+  min-height: 36px;
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  background: #fff;
+  font-weight: 650;
+}
+.language-chips button[aria-pressed="true"] {
+  background: var(--accent);
+  border-color: var(--accent);
+  color: #fff;
+}
+.selection-menu > div {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 8px;
+}
+.block-swatch {
+  width: 10px;
+  height: 10px;
+  border-radius: 3px;
+  background: #7b879a;
+}
+.block-swatch.absent {
+  background: #c9405c;
+}
+.block-swatch.school-duty,
+.block-swatch.field-work,
+.block-swatch.course-duty,
+.block-swatch.office {
+  background: #23868e;
+}
+.block-swatch.ski-club {
+  background: #c67a14;
+}
+.weekday-picker {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  border: 0;
+  padding: 0;
+  margin: 0;
+}
+.weekday-picker legend {
+  padding: 0 0 6px;
+  font-size: 12.5px;
+  font-weight: 620;
+}
+.dialog-form .weekday-picker label {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  padding: 6px 10px;
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  text-transform: capitalize;
+}
+.block-tools {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 8px;
+}
+.block-list {
+  display: grid;
+  gap: 6px;
+  max-height: 46vh;
+  overflow: auto;
+}
+.block-list .mini-row {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  justify-content: flex-start;
+}
+.block-list input {
+  width: auto;
+}
+.display-absence.duty {
+  background: #e4f4f5;
+  border-color: #b9dfe2;
+  color: #175b61;
+}
+
+/* Group course board. */
+.course-board {
+  overflow: auto;
+}
+.course-grid {
+  display: grid;
+}
+.course-row {
+  display: contents;
+}
+.course-head,
+.course-name,
+.course-track {
+  border-bottom: 1px solid #e9eff6;
+  border-right: 1px solid #e3ebf6;
+}
+.course-head {
+  padding: 8px 10px;
+  background: #f8fafd;
+  font-size: 12.5px;
+}
+.course-head.is-weekend {
+  background: #fdf4e6;
+}
+.course-head.is-today {
+  background: #e8f1ff;
+}
+.course-hours {
+  position: relative;
+  display: block;
+  height: 16px;
+}
+.course-hours small {
+  position: absolute;
+  color: var(--muted);
+}
+.course-name {
+  display: grid;
+  align-content: center;
+  padding: 8px 12px;
+  text-align: left;
+  background: #fff;
+  position: sticky;
+  left: 0;
+  z-index: 2;
+}
+.course-name small {
+  color: var(--muted);
+}
+.course-track {
+  position: relative;
+  min-height: 58px;
+}
+.course-track.is-weekend {
+  background: #fffaf2;
+}
+.course-session {
+  position: absolute;
+  top: 5px;
+  bottom: 5px;
+  display: grid;
+  align-content: center;
+  padding: 2px 8px;
+  overflow: hidden;
+  text-align: left;
+  white-space: nowrap;
+  font-size: 12px;
+  border-radius: 8px;
+  border: 1px solid #bfe6d2;
+  background: #e3f6ed;
+  color: #1c6b50;
+}
+.course-session small {
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.course-session.unassigned {
+  background: #fff3da;
+  border-color: #f2d99e;
+  color: #82520f;
+}
+
+/* The board switches add controls: let the toolbar wrap instead of squeezing
+   the instructor search away. */
+.planner-controls {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+}
+.planner-navigation {
+  flex-wrap: wrap;
+}
+.planner-tools {
+  flex: 1 1 380px;
+  grid-template-columns: minmax(180px, 286px) auto auto;
+}
+@container (max-width: 460px) {
+  .planner-tools {
+    grid-template-columns: minmax(0, 1fr) auto auto;
+    flex-basis: 100%;
+  }
+}
+
+/* Language flags and the school's own instructor symbols. */
+.language-flags,
+.symbol-marks {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  vertical-align: -1px;
+}
+.language-flag {
+  width: 15px;
+  height: 10px;
+  flex: none;
+  border-radius: 2px;
+  box-shadow: 0 0 0 1px rgb(16 36 64 / 18%);
+}
+.plan-shift .language-flags {
+  margin-right: 6px;
+}
+.symbol-marks {
+  margin-left: 5px;
+}
+.symbol-mark {
+  display: inline-grid;
+  place-items: center;
+  flex: none;
+  width: 17px;
+  height: 17px;
+  border-radius: 5px;
+}
+.symbol-blue {
+  background: #e3eeff;
+  color: #1b55b0;
+}
+.symbol-green {
+  background: #e2f5ea;
+  color: #1c7350;
+}
+.symbol-amber {
+  background: #fff0d4;
+  color: #94590a;
+}
+.symbol-red {
+  background: #ffe6ea;
+  color: #ab2f4b;
+}
+.symbol-violet {
+  background: #efe9ff;
+  color: #6543ad;
+}
+.instructor-card-disciplines .language-flags {
+  margin-right: 4px;
+}
+.language-chips button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+}
+.symbol-picker {
+  display: grid;
+  gap: 6px;
+  border: 0;
+  padding: 0;
+  margin: 0;
+}
+.symbol-picker legend {
+  padding-bottom: 6px;
+  font-size: 12.5px;
+  font-weight: 620;
+}
+.dialog-form .symbol-picker label {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.symbol-picker input {
+  width: auto;
+}
+.symbol-setting {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto auto auto;
+  align-items: center;
+  gap: 8px;
+  margin-top: 8px;
+}
+.symbol-setting select {
+  width: auto;
+}
+
+.symbol-mark b {
+  font-size: 10px;
+  line-height: 1;
+}
+.symbol-setting {
+  display: flex;
+  flex-wrap: wrap;
+}
+.symbol-setting > input:not(.symbol-letters) {
+  flex: 1 1 200px;
+  width: auto;
+}
+.symbol-setting .symbol-letters {
+  width: 56px;
+  text-align: center;
+}
+.language-chips {
+  flex-wrap: wrap;
+}
+.language-chips button {
+  min-width: 64px;
+}
+.plan-instructor .language-flags {
+  gap: 2px;
+}

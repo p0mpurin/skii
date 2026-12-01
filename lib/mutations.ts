@@ -20,6 +20,9 @@ import {
   deskMethods,
   accountCredit,
   deskStamp,
+  isPaidBlock,
+  shiftDate,
+  weekday,
   euro,
 } from "./model";
 import { shiftSummary } from "./takings";
@@ -40,6 +43,9 @@ import {
   voucher,
   overlaps,
   windowOf,
+  assignments,
+  seasonDate,
+  seasonMessage,
 } from "./rules";
 import { seed } from "./seed";
 import { affectedLessons, replacementOptions } from "./instructor-absences";
@@ -825,7 +831,10 @@ export function applyMutation(
     case "absence": {
       const i = s.instructors.find((i) => i.id === mutation.instructorId);
       requireRule(i, "Instructor not found.");
-      upsert(i.blocks, mutation.block);
+      upsert(i.blocks, {
+        ...mutation.block,
+        rate: isPaidBlock(mutation.block) ? i.hourlyRate : undefined,
+      });
       log(
         s,
         "Instructor absence registered",
@@ -841,6 +850,97 @@ export function applyMutation(
       requireRule(i, "Instructor not found.");
       i.blocks = i.blocks.filter((b) => b.id !== mutation.id);
       return { message: "Absence removed", id: i.id };
+    }
+    case "bulk-block": {
+      const i = s.instructors.find((i) => i.id === mutation.instructorId);
+      requireRule(i, "Instructor not found.");
+      const { from, to, start, end, kind, weekdays } = mutation;
+      requireRule(start < end, "End time must follow start time.");
+      requireRule(
+        validDate(from) && validDate(to) && from <= to,
+        "Choose a valid date range.",
+      );
+      requireRule(seasonDate(s, from) && seasonDate(s, to), seasonMessage(s));
+      let added = 0;
+      let skipped = 0;
+      for (let date = from; date <= to; date = shiftDate(date, 1)) {
+        if (!weekdays.includes(weekday(date))) continue;
+        // Never stack two blocks on the same hours.
+        if (
+          i.blocks.some(
+            (b) => b.date === date && b.start < end && start < b.end,
+          )
+        ) {
+          skipped++;
+          continue;
+        }
+        i.blocks.push({
+          id: randomUUID(),
+          date,
+          start,
+          end,
+          kind,
+          reason: mutation.reason || kind,
+          rate: isPaidBlock({ kind }) ? i.hourlyRate : undefined,
+        });
+        added++;
+      }
+      requireRule(added, "No day in this range is free to block.");
+      requireRule(i.blocks.length <= 800, "Too many blocks for one season.");
+      log(s, "Instructor time blocked", i.name + " · " + kind + " · " + added);
+      return {
+        message: skipped
+          ? "Time blocked. Days that were already blocked were skipped."
+          : "Time blocked",
+        id: i.id,
+      };
+    }
+    case "remove-blocks": {
+      const i = s.instructors.find((i) => i.id === mutation.instructorId);
+      requireRule(i, "Instructor not found.");
+      const ids = new Set(mutation.ids);
+      i.blocks = i.blocks.filter((b) => !ids.has(b.id));
+      log(s, "Instructor blocks removed", i.name);
+      return { message: "Blocks removed", id: i.id };
+    }
+    case "move-block": {
+      const source = s.instructors.find((i) => i.id === mutation.instructorId);
+      const target = s.instructors.find(
+        (i) => i.id === mutation.toInstructorId,
+      );
+      requireRule(source && target, "Instructor not found.");
+      const block = source.blocks.find((b) => b.id === mutation.id);
+      requireRule(block, "This block no longer exists.");
+      const { date, start, end } = mutation;
+      requireRule(start < end, "End time must follow start time.");
+      requireRule(validDate(date), "Choose a valid date.");
+      requireRule(date === block.date || seasonDate(s, date), seasonMessage(s));
+      requireRule(
+        !target.blocks.some(
+          (b) =>
+            b.id !== block.id &&
+            b.date === date &&
+            b.start < end &&
+            start < b.end,
+        ),
+        "This time is already blocked.",
+      );
+      requireRule(
+        !assignments(s, target.id, date).some(
+          (a) => a.start < end && start < a.start + a.duration,
+        ),
+        "Move the lesson at this time first.",
+      );
+      source.blocks = source.blocks.filter((b) => b.id !== block.id);
+      target.blocks.push({
+        ...block,
+        date,
+        start,
+        end,
+        rate: isPaidBlock(block) ? target.hourlyRate : undefined,
+      });
+      log(s, "Instructor block moved", target.name + " · " + date);
+      return { message: "Block moved", id: block.id };
     }
     case "customer": {
       const c: Customer = mutation.customer;

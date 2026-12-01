@@ -32,7 +32,7 @@ export type DisplayRow = {
   color: number;
   shift: Window | null;
   breaks: Window[];
-  absence: (Window & { reason: string }) | null;
+  absence: (Window & { reason: string; duty?: boolean }) | null;
   lessons: DisplayLesson[];
 };
 
@@ -285,7 +285,10 @@ export function DisplayBoard({
                   )}
                   {row.absence && (
                     <div
-                      className="display-absence"
+                      className={cn(
+                        "display-absence",
+                        row.absence.duty && "duty",
+                      )}
                       style={{
                         left: pct(row.absence.start) + "%",
                         width:

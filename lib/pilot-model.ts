@@ -11,6 +11,7 @@ import {
   shiftDate,
   type Person,
   type Snapshot,
+  isPaidBlock,
 } from "./model";
 import { isAwaitingCheckout, lessonUTC, type Message } from "./office-model";
 import { schedulingUpdate, requireRule } from "./rules";
@@ -415,6 +416,6 @@ export function pilotSchedule(
     lessons: lessons.sort((a, b) => a.start - b.start),
     threads,
     working: shift ? { start: shift.start, end: shift.end } : null,
-    absent: instructor.blocks.some((b) => b.date === date),
+    absent: instructor.blocks.some((b) => b.date === date && !isPaidBlock(b)),
   };
 }

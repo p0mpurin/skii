@@ -157,6 +157,13 @@ export function Admin({
     }),
     [actor.name, actor.role],
   );
+  // Return focus to "Open customer profile" once the profile has closed,
+  // however long the page behind it takes to redraw.
+  useEffect(() => {
+    if (modal?.type !== "reservation" || modal.customerProfile) return;
+    customerProfileTrigger.current?.focus();
+    customerProfileTrigger.current = null;
+  }, [modal]);
   const staffName =
     actor.name ??
     (actor.role === "finance"
@@ -670,17 +677,7 @@ export function Admin({
           school={school}
           customer={school.customers.find((x) => x.id === customerId)}
           mutate={mutate}
-          onClose={
-            fromBooking && selected
-              ? () => {
-                  open(selected.id);
-                  requestAnimationFrame(() => {
-                    customerProfileTrigger.current?.focus();
-                    customerProfileTrigger.current = null;
-                  });
-                }
-              : close
-          }
+          onClose={fromBooking && selected ? () => open(selected.id) : close}
           onBooking={open}
         />
       )}

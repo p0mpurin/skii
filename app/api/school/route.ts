@@ -100,7 +100,11 @@ function staffSnapshot(s: Snapshot, actor: Identity) {
     },
     instructors:
       actor.role === "scheduler"
-        ? s.instructors.map((item) => ({ ...item, hourlyRate: undefined }))
+        ? s.instructors.map((item) => ({
+            ...item,
+            hourlyRate: undefined,
+            blocks: item.blocks.map((b) => ({ ...b, rate: undefined })),
+          }))
         : s.instructors,
     office: {
       ...s.office,

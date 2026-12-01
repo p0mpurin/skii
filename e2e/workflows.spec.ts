@@ -1135,3 +1135,33 @@ test("the cash desk records an entry and closes the shift against the count", as
   await expect(page.locator(".cash-closes")).toContainText("Balanced");
   await expect(page.locator(".cash-shift-head")).toContainText("0 records");
 });
+
+test("the planner blocks time, shows the course board and edits a block", async ({
+  page,
+}) => {
+  await page.goto("/?view=planner");
+  await page.getByRole("button", { name: "Block time" }).click();
+  const dialog = page.getByRole("dialog", { name: "Block instructor time" });
+  await dialog.getByLabel("Instructor").selectOption({ index: 1 });
+  await dialog.getByLabel("Type of block").selectOption("Office");
+  await dialog.getByLabel("From").fill("2027-02-08");
+  await dialog.getByLabel("To", { exact: true }).fill("2027-02-12");
+  await dialog.getByRole("button", { name: "Block time" }).click();
+  await expect(dialog).toBeHidden();
+  await page.getByLabel("Planner date").fill("2027-02-09");
+  const block = page.locator(".lesson.block.office");
+  await expect(block).toHaveCount(1);
+  await block.locator(".lesson-main").click();
+  const editor = page.getByRole("dialog", { name: "Edit block" });
+  await editor.getByRole("button", { name: "Delete block" }).click();
+  await expect(block).toHaveCount(0);
+
+  await page.getByLabel("Planner date").fill("2027-01-19");
+  await page
+    .getByRole("group", { name: "Board" })
+    .getByRole("button", { name: "Courses" })
+    .click();
+  await expect(
+    page.getByRole("region", { name: "Course board" }),
+  ).toContainText("Alpine Kids");
+});

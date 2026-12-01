@@ -1,5 +1,6 @@
 "use client";
 import { SalesPartners } from "./sales-partners";
+import { SymbolMark } from "./instructor-marks";
 import { SmsBroadcast } from "./sms-broadcast";
 import { CustomerImport } from "./customer-import";
 import { LanguagePicker, useUi } from "@/components/app-language";
@@ -25,6 +26,10 @@ import {
   DEFAULT_LOOKBACK_DAYS,
   type Settings as SettingsData,
   type AddOnService,
+  type InstructorSymbol,
+  type SymbolIcon,
+  symbolColors,
+  symbolIcons,
   type ServiceCategory,
   serviceCategories,
   type Snapshot,
@@ -311,6 +316,7 @@ export function Settings({
   const [locations, setLocations] = useState(s.locations);
   const [roles, setRoles] = useState(s.roles);
   const [services, setServices] = useState<AddOnService[]>(s.services ?? []);
+  const [symbols, setSymbols] = useState<InstructorSymbol[]>(s.symbols ?? []);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   const [importOpen, setImportOpen] = useState(false);
@@ -363,6 +369,8 @@ export function Settings({
                 .filter(Boolean),
             ),
           ],
+          travelMinutes: Number(read("travel")),
+          absencePenaltyHours: Number(read("penalty")),
           seasonStart: read("seasonStart"),
           seasonEnd: read("seasonEnd"),
           planningLookbackDays: Number(read("lookback")),
@@ -370,6 +378,7 @@ export function Settings({
           locations,
           roles,
           services: services.filter((item) => item.name.trim()),
+          symbols: symbols.filter((item) => item.name.trim()),
           languages: s.languages,
         },
       });
@@ -473,6 +482,26 @@ export function Settings({
         <section className="panel settings-panel">
           <h2>{tr("Booking and pricing")}</h2>
           <div className="form-grid">
+            <Field label={tr("Travel between meeting areas (min)")}>
+              <input
+                name="travel"
+                type="number"
+                min="0"
+                max="180"
+                required
+                defaultValue={s.travelMinutes ?? 30}
+              />
+            </Field>
+            <Field label={tr("Turn-order points per absence")}>
+              <input
+                name="penalty"
+                type="number"
+                min="0"
+                max="40"
+                required
+                defaultValue={s.absencePenaltyHours ?? 4}
+              />
+            </Field>
             <Field label={tr("Season starts")}>
               <input
                 name="seasonStart"
@@ -661,6 +690,94 @@ export function Settings({
               />
             </Field>
           )}
+        </section>
+        <section className="panel settings-panel">
+          <div className="inline-heading">
+            <h2>{tr("Instructor symbols")}</h2>
+            <Button
+              variant="outline"
+              size="small"
+              disabled={symbols.length >= 20}
+              onClick={() =>
+                setSymbols([
+                  ...symbols,
+                  {
+                    id: crypto.randomUUID(),
+                    name: "",
+                    icon: "Star",
+                    color: "blue",
+                  },
+                ])
+              }
+            >
+              <Plus size={15} /> {tr("Add symbol")}
+            </Button>
+          </div>
+          <p className="muted">
+            {tr(
+              "Your own marks, shown next to instructors on the planner and their cards.",
+            )}
+          </p>
+          {symbols.map((item, i) => {
+            const update = (patch: Partial<InstructorSymbol>) =>
+              setSymbols(
+                symbols.map((x, n) => (n === i ? { ...x, ...patch } : x)),
+              );
+            return (
+              <div className="symbol-setting" key={item.id}>
+                <SymbolMark symbol={item} />
+                <input
+                  required
+                  maxLength={40}
+                  aria-label={tr("Meaning of the symbol")}
+                  placeholder={tr("Meaning of the symbol")}
+                  value={item.name}
+                  onChange={(e) => update({ name: e.target.value })}
+                />
+                <select
+                  aria-label={tr("Symbol")}
+                  value={item.icon}
+                  onChange={(e) =>
+                    update({ icon: e.target.value as SymbolIcon })
+                  }
+                >
+                  {symbolIcons.map(labelOption)}
+                </select>
+                {item.icon === "Letters" && (
+                  <input
+                    className="symbol-letters"
+                    required
+                    maxLength={2}
+                    aria-label={tr("Letters shown")}
+                    placeholder="H"
+                    value={item.letters ?? ""}
+                    onChange={(e) =>
+                      update({ letters: e.target.value.toUpperCase() })
+                    }
+                  />
+                )}
+                <select
+                  aria-label={tr("Colour")}
+                  value={item.color}
+                  onChange={(e) =>
+                    update({
+                      color: e.target.value as InstructorSymbol["color"],
+                    })
+                  }
+                >
+                  {symbolColors.map(labelOption)}
+                </select>
+                <Button
+                  size="icon"
+                  variant="ghost"
+                  aria-label={tr("Remove symbol")}
+                  onClick={() => setSymbols(symbols.filter((_, n) => n !== i))}
+                >
+                  <X size={16} />
+                </Button>
+              </div>
+            );
+          })}
         </section>
         <section className="panel settings-panel">
           <div className="inline-heading">

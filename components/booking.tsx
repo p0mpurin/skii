@@ -50,6 +50,9 @@ import {
   type Source,
   type Status,
   type Voucher,
+  spokenLanguages,
+  spokenLanguageNames,
+  type SpokenLanguage,
 } from "@/lib/model";
 import {
   groupSeats,
@@ -358,7 +361,7 @@ export function BookingForm({
             : (read("deskPayment") as BookingInput["deskPaymentMethod"]),
           instructorId: c ? null : read("instructor") || null,
           requiredLanguage: (read("requiredLanguage") ||
-            null) as Language | null,
+            null) as SpokenLanguage | null,
           notes: read("notes"),
         },
       });
@@ -490,9 +493,9 @@ export function BookingForm({
               <Field label={tr("Required language")}>
                 <select name="requiredLanguage">
                   <option value="">{tr("Any language")}</option>
-                  {languages.map((l) => (
+                  {spokenLanguages.map((l) => (
                     <option key={l} value={l}>
-                      {tr(languageNames[l])}
+                      {tr(spokenLanguageNames[l])}
                     </option>
                   ))}
                 </select>

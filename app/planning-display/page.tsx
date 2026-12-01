@@ -14,6 +14,7 @@ import {
   active,
   clampDate,
   formatDay,
+  isPaidBlock,
   planningRange,
   privateSessions,
   romeDate,
@@ -143,6 +144,7 @@ export default async function PlanningDisplay({
               start: absence.start,
               end: absence.end,
               reason: tr(absence.reason),
+              duty: isPaidBlock(absence),
             }
           : null,
         lessons: (lessons.get(i.id) ?? []).sort((a, b) => a.start - b.start),
@@ -159,7 +161,7 @@ export default async function PlanningDisplay({
     lessons: all.length,
     guests: all.reduce((n, l) => n + l.count, 0),
     teaching: rows.filter((row) => row.lessons.length).length,
-    absent: rows.filter((row) => row.absence).length,
+    absent: rows.filter((row) => row.absence && !row.absence.duty).length,
     unassigned: unassigned.length,
   };
   const link = (overrides: Record<string, string | undefined>) => {

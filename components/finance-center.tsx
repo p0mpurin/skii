@@ -12,7 +12,13 @@ import {
   Plus,
   Wallet,
 } from "lucide-react";
-import { euro, formatDay, paymentDay, type Snapshot } from "@/lib/model";
+import {
+  euro,
+  formatDay,
+  paymentDay,
+  type Snapshot,
+  isPaidBlock,
+} from "@/lib/model";
 import { CreditsCenter } from "./credits-center";
 import { TakingsRegister, type CashViewer } from "./takings-register";
 import { TaxCodeField } from "./booking";
@@ -153,11 +159,26 @@ export function FinanceCenter({
       const payments = (school.office.instructorPayments ?? []).filter(
         (item) => item.instructorId === instructor.id && month(item.date),
       );
-      const minutes = deliveries.reduce((sum, item) => sum + item.duration, 0);
-      const earned = deliveries.reduce(
-        (sum, item) => sum + Math.round((item.duration * item.rate) / 60),
-        0,
+      // Paid duties count once their day has arrived, like delivered lessons.
+      const duties = instructor.blocks.filter(
+        (b) => isPaidBlock(b) && b.date <= paymentDay(school) && month(b.date),
       );
+      const dutyMinutes = duties.reduce((sum, b) => sum + b.end - b.start, 0);
+      const minutes =
+        dutyMinutes + deliveries.reduce((sum, item) => sum + item.duration, 0);
+      const earned =
+        deliveries.reduce(
+          (sum, item) => sum + Math.round((item.duration * item.rate) / 60),
+          0,
+        ) +
+        duties.reduce(
+          (sum, b) =>
+            sum +
+            Math.round(
+              ((b.end - b.start) * (b.rate ?? instructor.hourlyRate ?? 0)) / 60,
+            ),
+          0,
+        );
       const paid = (kind: "Advance" | "Settlement") =>
         payments
           .filter((item) => item.kind === kind)
@@ -167,6 +188,7 @@ export function FinanceCenter({
       return {
         instructor,
         minutes,
+        dutyMinutes,
         earned,
         advances,
         settled,

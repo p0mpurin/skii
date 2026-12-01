@@ -7,6 +7,19 @@ export const languageNames: Record<Language, string> = {
   it: "Italian",
   de: "German",
 };
+/**
+ * Languages instructors can teach in. The app itself is translated into the
+ * first three only.
+ */
+export const spokenLanguages = [...languages, "fr", "es", "ru", "pl"] as const;
+export type SpokenLanguage = (typeof spokenLanguages)[number];
+export const spokenLanguageNames: Record<SpokenLanguage, string> = {
+  ...languageNames,
+  fr: "French",
+  es: "Spanish",
+  ru: "Russian",
+  pl: "Polish",
+};
 export const levels = ["Beginner", "Intermediate", "Advanced"] as const;
 export type Level = (typeof levels)[number];
 export const ageGroups = ["Children", "Teens", "Adults"] as const;
@@ -62,7 +75,73 @@ export const qualifications = [
 ];
 export type Window = { start: number; end: number };
 export type Shift = Window & { weekday: number; breaks: Window[] };
-export type Block = Window & { id: string; date: string; reason: string };
+/**
+ * Why an instructor's time is blocked. "Absent" is counted against them,
+ * "Unavailable" is not; duties and ski-club hours are paid work.
+ */
+export const blockKinds = [
+  "Unavailable",
+  "Absent",
+  "School duty",
+  "Field work",
+  "Course duty",
+  "Ski club",
+  "Office",
+] as const;
+export type BlockKind = (typeof blockKinds)[number];
+export const paidBlockKinds: readonly BlockKind[] = [
+  "School duty",
+  "Field work",
+  "Course duty",
+  "Ski club",
+];
+export type Block = Window & {
+  id: string;
+  date: string;
+  reason: string;
+  kind?: BlockKind;
+  /** Hourly rate in cents when paid work was booked. */
+  rate?: number;
+};
+export const isPaidBlock = (block: Pick<Block, "kind">) =>
+  !!block.kind && paidBlockKinds.includes(block.kind);
+export const memberships = ["Member", "Associate", "External"] as const;
+export type Membership = (typeof memberships)[number];
+export const symbolIcons = [
+  "Star",
+  "Child",
+  "Award",
+  "Mountain",
+  "Heart",
+  "Shield",
+  "Snowflake",
+  "Flag",
+  "Adaptive skiing",
+  "Skier",
+  "First aid",
+  "Medal",
+  "Teacher",
+  "Photo",
+  "Night",
+  "Letters",
+] as const;
+export type SymbolIcon = (typeof symbolIcons)[number];
+export const symbolColors = [
+  "blue",
+  "green",
+  "amber",
+  "red",
+  "violet",
+] as const;
+/** A mark the school invents to describe its instructors. */
+export type InstructorSymbol = {
+  id: string;
+  name: string;
+  icon: SymbolIcon;
+  color: (typeof symbolColors)[number];
+  /** One or two characters shown instead of an icon, for "Letters". */
+  letters?: string;
+};
 export type Instructor = Name & {
   id: string;
   taxCode?: string;
@@ -71,7 +150,7 @@ export type Instructor = Name & {
   color: number;
   active: boolean;
   disciplines: Discipline[];
-  languages: Language[];
+  languages: SpokenLanguage[];
   qualifications: string[];
   ageGroups: AgeGroup[];
   levels: Level[];
@@ -79,6 +158,10 @@ export type Instructor = Name & {
   specializations: string;
   preferredLessonIds?: string[];
   hourlyRate?: number;
+  /** School members get priority over associates and external instructors. */
+  membership?: Membership;
+  /** Ids of the school symbols shown next to this instructor. */
+  symbols?: string[];
   shifts: Shift[];
   blocks: Block[];
 };
@@ -181,7 +264,7 @@ export type Reservation = {
   status: Status;
   instructorId: string | null;
   preferredInstructorId: string | null;
-  requiredLanguage: Language | null;
+  requiredLanguage: SpokenLanguage | null;
   total: number;
   notes: string;
   createdAt: string;
@@ -304,6 +387,11 @@ export type Settings = {
   autoAssign?: boolean;
   requireTaxCode?: boolean;
   skillCodes?: string[];
+  /** Minutes an instructor needs to get between two meeting areas. */
+  symbols?: InstructorSymbol[];
+  travelMinutes?: number;
+  /** Ranking points added for each absence. */
+  absencePenaltyHours?: number;
   /** Services sold on behalf of third parties (rental, transport…). */
   services?: AddOnService[];
   /** First and last lesson day of the winter season (YYYY-MM-DD). */
@@ -346,7 +434,7 @@ export type BookingInput = {
   source: Source;
   instructorId?: string | null;
   preferredInstructorId?: string | null;
-  requiredLanguage?: Language | null;
+  requiredLanguage?: SpokenLanguage | null;
   notes?: string;
   smsOptIn?: boolean;
   partnerId?: string;
@@ -415,6 +503,27 @@ export type Mutation =
   | { type: "instructor"; instructor: Instructor }
   | { type: "absence"; instructorId: string; block: Block }
   | { type: "remove-absence"; instructorId: string; id: string }
+  | {
+      type: "bulk-block";
+      instructorId: string;
+      kind: BlockKind;
+      reason: string;
+      from: string;
+      to: string;
+      weekdays: number[];
+      start: number;
+      end: number;
+    }
+  | { type: "remove-blocks"; instructorId: string; ids: string[] }
+  | {
+      type: "move-block";
+      instructorId: string;
+      id: string;
+      toInstructorId: string;
+      date: string;
+      start: number;
+      end: number;
+    }
   | { type: "customer"; customer: Customer }
   | { type: "course"; course: Course }
   | { type: "product"; product: Product }
@@ -600,7 +709,9 @@ export function accountCredit(state: Snapshot, customerId: string) {
       .map((r) => r.id),
   );
   const used = state.payments
-    .filter((p) => p.method === "Account credit" && bookings.has(p.reservationId))
+    .filter(
+      (p) => p.method === "Account credit" && bookings.has(p.reservationId),
+    )
     .reduce((sum, p) => sum + p.cents, 0);
   return held - used;
 }

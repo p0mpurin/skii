@@ -10,6 +10,7 @@ import {
   type Session,
   type Snapshot,
   type Window,
+  isPaidBlock,
 } from "./model";
 import {
   isAwaitingCheckout,
@@ -29,10 +30,13 @@ export type ReportInput = { id: string; date: string; hours?: Window };
 
 export function instructorDayStatus(instructor: Instructor, date: string) {
   if (!instructor.active) return { status: "inactive" } as const;
-  const shift = instructor.shifts.find((item) => item.weekday === weekday(date));
+  const shift = instructor.shifts.find(
+    (item) => item.weekday === weekday(date),
+  );
   if (!shift) return { status: "off-duty" } as const;
+  // Paid duties keep an instructor away from lessons but are not absences.
   const blocks = instructor.blocks.filter(
-    (item) => item.date === date && overlaps(item, shift),
+    (item) => item.date === date && overlaps(item, shift) && !isPaidBlock(item),
   );
   const boundaries = [
     shift.start,
@@ -112,6 +116,7 @@ export function reportInstructorAbsence(
     createdAt: new Date().toISOString(),
   };
   instructor.blocks.push({
+    kind: "Absent",
     id,
     date,
     start,

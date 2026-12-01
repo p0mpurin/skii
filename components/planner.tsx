@@ -1,6 +1,13 @@
 "use client";
 import { useUi } from "@/components/app-language";
-import { useId, useMemo, useRef, useState, type CSSProperties } from "react";
+import {
+  useId,
+  useMemo,
+  useRef,
+  useState,
+  type CSSProperties,
+  useEffect,
+} from "react";
 import {
   DndContext,
   useDraggable,
@@ -27,14 +34,13 @@ import {
   TriangleAlert,
   PanelRightClose,
   PanelRightOpen,
+  Ban,
 } from "lucide-react";
 import {
   active,
   disciplines,
   clock,
   formatDay,
-  languageNames,
-  languages,
   lessonName,
   qualifications,
   privateSessions,
@@ -43,11 +49,28 @@ import {
   shiftDate,
   weekday,
   type Instructor,
+  type Block,
   type Snapshot,
   type Reservation,
+  spokenLanguages,
+  spokenLanguageNames,
 } from "@/lib/model";
 import { isAwaitingCheckout } from "@/lib/office-model";
-import { recommendations, schedulingWarning } from "@/lib/rules";
+import {
+  DEFAULT_TRAVEL_MINUTES,
+  recommendations,
+  schedulingWarning,
+  travelWarnings,
+} from "@/lib/rules";
+import { instructorRanking } from "@/lib/ranking";
+import {
+  BlockTimeDialog,
+  EditBlockDialog,
+  SelectionDialog,
+  type BlockDraft,
+} from "./block-dialogs";
+import { CourseBoard } from "./course-board";
+import { LanguageFlag, LanguageFlags, SymbolMarks } from "./instructor-marks";
 import { errorMessage, type Mutate } from "@/lib/client";
 import {
   Avatar,
@@ -75,6 +98,9 @@ type Entry = {
   warning?: string | null;
   courseId?: string;
   reservationId?: string;
+  locationId?: string;
+  place?: number;
+  block?: Block;
 };
 /**
  * One drop target per instructor day keeps a 150-instructor board fast; the
@@ -105,19 +131,37 @@ function DropCell({
   blocked,
   covered,
   ariaLabel,
+  selected,
+  onSelectStart,
+  onSelectMove,
+  onMenu,
 }: {
   slot: Slot;
   onNew: () => void;
   blocked: boolean;
   covered: boolean;
   ariaLabel: string;
+  selected: boolean;
+  onSelectStart: () => void;
+  onSelectMove: () => void;
+  onMenu: () => void;
 }) {
   return (
     <button
       type="button"
       data-instructor={slot.instructorId}
       data-start={slot.start}
-      className={cn("plan-cell", blocked && "blocked")}
+      className={cn("plan-cell", blocked && "blocked", selected && "selected")}
+      onPointerDown={(e) => {
+        if (e.button !== 0 || e.pointerType === "touch") return;
+        e.preventDefault();
+        onSelectStart();
+      }}
+      onPointerEnter={onSelectMove}
+      onContextMenu={(e) => {
+        e.preventDefault();
+        onMenu();
+      }}
       disabled={blocked || covered}
       aria-label={ariaLabel}
       onClick={onNew}
@@ -132,12 +176,14 @@ function Lesson({
   max,
   onOpen,
   onResize,
+  onDelete,
 }: {
   entry: Entry;
   min: number;
   max: number;
   onOpen: () => void;
   onResize: (duration: number) => Promise<void>;
+  onDelete?: () => void;
 }) {
   const { tr } = useUi();
   const { attributes, listeners, setNodeRef, transform, isDragging } =
@@ -172,6 +218,12 @@ function Lesson({
           : undefined,
       }}
       title={entry.warning ?? entry.label}
+      onKeyDown={(e) => {
+        if (onDelete && (e.key === "Delete" || e.key === "Backspace")) {
+          e.preventDefault();
+          onDelete();
+        }
+      }}
     >
       <button className="lesson-main" onClick={onOpen}>
         <strong>
@@ -179,6 +231,9 @@ function Lesson({
           {entry.delivered && (
             <Check size={13} aria-label={tr("Completed")} />
           )}{" "}
+          {entry.place !== undefined && (
+            <i className={"place-dot place-" + (entry.place % 6)} aria-hidden />
+          )}
           {entry.label}
         </strong>
         <small>
@@ -279,7 +334,29 @@ export function Planner({
   const [search, setSearch] = useState("");
   const [filters, setFilters] = useState(false);
   const [discipline, setDiscipline] = useState("");
-  const [language, setLanguage] = useState("");
+  const [spoken, setSpoken] = useState<string[]>([]);
+  const [marked, setMarked] = useState("");
+  const [board, setBoard] = useState<"Instructors" | "Courses">("Instructors");
+  const [byTurn, setByTurn] = useState(false);
+  const [blocking, setBlocking] = useState<BlockDraft | null>(null);
+  const [editing, setEditing] = useState<{
+    instructorId: string;
+    block: Block;
+  } | null>(null);
+  const [selection, setSelection] = useState<{
+    instructorId: string;
+    date: string;
+    anchor: number;
+    end: number;
+  } | null>(null);
+  const [menu, setMenu] = useState<{
+    instructorId: string;
+    date: string;
+    start: number;
+    end: number;
+  } | null>(null);
+  const dragged = useRef(false);
+  const dateInput = useRef<HTMLInputElement>(null);
   const [qualification, setQualification] = useState("");
   const [location, setLocation] = useState("");
   const [busy, setBusy] = useState(false);
@@ -288,21 +365,36 @@ export function Planner({
   const viewportId = useId();
   const filtersId = useId();
   const queueId = useId();
-  const activeFilters = [discipline, language, qualification, location].filter(
-    Boolean,
-  ).length;
+  const activeFilters = [
+    discipline,
+    spoken.length,
+    qualification,
+    location,
+    marked,
+  ].filter(Boolean).length;
   const customers = useMemo(
     () => new Map(school.customers.map((c) => [c.id, c.name])),
     [school.customers],
   );
-  const instructors = school.instructors.filter(
+  const standing = useMemo(
+    () => instructorRanking(school, today),
+    [school, today],
+  );
+  const matching = school.instructors.filter(
     (i) =>
       i.active &&
       i.name.toLowerCase().includes(search.toLowerCase()) &&
       (!discipline || i.disciplines.some((d) => d === discipline)) &&
-      (!language || i.languages.some((l) => l === language)) &&
+      (!spoken.length || i.languages.some((l) => spoken.includes(l))) &&
       (!qualification || i.qualifications.includes(qualification)) &&
-      (!location || i.locations.includes(location)),
+      (!location || i.locations.includes(location)) &&
+      (!marked || !!i.symbols?.includes(marked)),
+  );
+  const instructors = matching.toSorted((a, b) =>
+    byTurn
+      ? (standing.get(a.id)?.position ?? 0) -
+        (standing.get(b.id)?.position ?? 0)
+      : a.name.localeCompare(b.name),
   );
   const pending = school.reservations
     .filter(
@@ -345,6 +437,7 @@ export function Planner({
         (item) => item.sessionId + "|" + item.date + "|" + item.start,
       ),
     );
+    const places = new Map(school.settings.locations.map((l, n) => [l.id, n]));
     function add(key: string, e: Entry) {
       const list = result.get(key);
       if (list) list.push(e);
@@ -370,6 +463,8 @@ export function Planner({
               start: slot.start,
               duration: slot.duration,
               reservationId: r.id,
+              locationId: r.locationId,
+              place: places.get(r.locationId),
               kind:
                 r.status === "Pending"
                   ? "pending"
@@ -405,11 +500,33 @@ export function Planner({
           ),
           draggable: false,
           courseId: c.id,
+          locationId: c.locationId,
+          place: places.get(c.locationId),
           warning,
         });
     }
+    const needed = school.settings.travelMinutes ?? DEFAULT_TRAVEL_MINUTES;
+    const areas = new Map(school.settings.locations.map((l) => [l.id, l.name]));
+    for (const list of result.values()) {
+      const travel = travelWarnings(
+        list.map((e) => ({ ...e, locationId: e.locationId ?? "" })),
+        needed,
+      );
+      for (const entry of list) {
+        const issue = travel.get(entry.id);
+        if (issue)
+          entry.warning ??= tr(
+            "Only {minutes} min to get from {from} to {to}",
+            {
+              minutes: issue.gap,
+              from: areas.get(issue.from) ?? "",
+              to: areas.get(issue.to) ?? "",
+            },
+          );
+      }
+    }
     return result;
-  }, [school, customers, visibleDays]);
+  }, [school, customers, visibleDays, tr]);
   async function run(action: Parameters<Mutate>[0]) {
     setBusy(true);
     try {
@@ -435,6 +552,75 @@ export function Planner({
   }
   const min = Math.floor(school.settings.open / 30) * 30;
   const max = Math.ceil(school.settings.close / 30) * 30;
+  function moveBlock(
+    instructorId: string,
+    block: Block,
+    to: { instructorId: string; date: string; start: number; end: number },
+  ) {
+    return run({
+      type: "move-block",
+      instructorId,
+      id: block.id,
+      toInstructorId: to.instructorId,
+      date: to.date,
+      start: to.start,
+      end: to.end,
+    });
+  }
+  function removeBlock(instructorId: string, block: Block) {
+    if (window.confirm(tr("Delete this block?")))
+      void run({ type: "remove-blocks", instructorId, ids: [block.id] });
+  }
+  // A drag across cells selects a period; a plain click still books.
+  const selecting = useRef(selection);
+  useEffect(() => {
+    selecting.current = selection;
+  }, [selection]);
+  useEffect(() => {
+    function release() {
+      const current = selecting.current;
+      if (!current) return;
+      selecting.current = null;
+      setSelection(null);
+      if (current.end === current.anchor) return;
+      dragged.current = true;
+      setTimeout(() => (dragged.current = false), 0);
+      setMenu({
+        instructorId: current.instructorId,
+        date: current.date,
+        start: Math.min(current.anchor, current.end),
+        end: Math.max(current.anchor, current.end) + 30,
+      });
+    }
+    window.addEventListener("pointerup", release);
+    return () => window.removeEventListener("pointerup", release);
+  }, []);
+  useEffect(() => {
+    function keys(e: KeyboardEvent) {
+      const target = e.target as HTMLElement;
+      if (
+        e.metaKey ||
+        e.ctrlKey ||
+        e.altKey ||
+        /INPUT|TEXTAREA|SELECT/.test(target.tagName) ||
+        document.querySelector("[role=dialog]")
+      )
+        return;
+      if (e.key === "F6" || e.key.toLowerCase() === "c") {
+        e.preventDefault();
+        setBoard((b) => (b === "Courses" ? "Instructors" : "Courses"));
+      } else if (e.key.toLowerCase() === "d") {
+        e.preventDefault();
+        dateInput.current?.focus();
+        dateInput.current?.showPicker?.();
+      } else if (e.key.toLowerCase() === "t") {
+        e.preventDefault();
+        setDay(today);
+      }
+    }
+    window.addEventListener("keydown", keys);
+    return () => window.removeEventListener("keydown", keys);
+  }, [today]);
   function drop(event: DragEndEvent) {
     const target = event.over?.data.current as
       Pick<Slot, "instructorId" | "date"> | undefined;
@@ -454,7 +640,21 @@ export function Planner({
       max - 30,
       Math.max(min, Math.round(minute / 15) * 15),
     );
-    void change(String(event.active.id), { ...target, start });
+    const id = String(event.active.id);
+    if (id.startsWith("block:")) {
+      const [, owner, blockId] = id.split(":");
+      const block = school.instructors
+        .find((i) => i.id === owner)
+        ?.blocks.find((b) => b.id === blockId);
+      if (block)
+        void moveBlock(owner, block, {
+          ...target,
+          start,
+          end: Math.min(max, start + block.end - block.start),
+        });
+      return;
+    }
+    void change(id, { ...target, start });
   }
   const slots = Array.from(
     { length: (max - min) / 30 },
@@ -466,6 +666,12 @@ export function Planner({
     const blocks = i.blocks.filter((b) => b.date === d);
     return (
       <PlanTrack key={d} instructorId={i.id} date={d}>
+        {mode === "Week" && [0, 6].includes(weekday(d)) && (
+          <i className="plan-weekend" aria-hidden />
+        )}
+        {mode === "Week" && d === today && (
+          <i className="plan-today" aria-hidden />
+        )}
         {d === today && now !== null && now > min && now < max && (
           <i
             className="plan-now"
@@ -513,7 +719,39 @@ export function Planner({
                   }
                   blocked={blocked}
                   covered={covered}
+                  selected={
+                    selection?.instructorId === i.id &&
+                    selection.date === d &&
+                    start >= Math.min(selection.anchor, selection.end) &&
+                    start <= Math.max(selection.anchor, selection.end)
+                  }
+                  onSelectStart={() =>
+                    setSelection({
+                      instructorId: i.id,
+                      date: d,
+                      anchor: start,
+                      end: start,
+                    })
+                  }
+                  onSelectMove={() =>
+                    setSelection((current) =>
+                      current &&
+                      current.instructorId === i.id &&
+                      current.date === d
+                        ? { ...current, end: start }
+                        : current,
+                    )
+                  }
+                  onMenu={() =>
+                    setMenu({
+                      instructorId: i.id,
+                      date: d,
+                      start,
+                      end: start + 30,
+                    })
+                  }
                   onNew={() =>
+                    !dragged.current &&
                     onNew({
                       date: d,
                       start,
@@ -526,6 +764,36 @@ export function Planner({
             );
           })}
         </div>
+        {blocks.map((block) => {
+          const kind = block.kind ?? "Unavailable";
+          return (
+            <Lesson
+              key={"block-" + block.id}
+              entry={{
+                id: "block:" + i.id + ":" + block.id,
+                label: tr(kind),
+                subtitle: block.reason === kind ? "" : block.reason,
+                start: block.start,
+                duration: block.end - block.start,
+                kind: "block " + kind.toLowerCase().replace(" ", "-"),
+                draggable: true,
+                block,
+              }}
+              min={min}
+              max={max}
+              onOpen={() => setEditing({ instructorId: i.id, block })}
+              onDelete={() => removeBlock(i.id, block)}
+              onResize={(duration) =>
+                moveBlock(i.id, block, {
+                  instructorId: i.id,
+                  date: d,
+                  start: block.start,
+                  end: Math.min(max, block.start + duration),
+                })
+              }
+            />
+          );
+        })}
         {lessons.map((entry) => (
           <Lesson
             key={entry.id}
@@ -562,6 +830,9 @@ export function Planner({
               <Monitor size={16} /> {tr("Display")}
             </a>
           </Button>
+          <Button variant="outline" onClick={() => setBlocking({ from: day })}>
+            <Ban size={16} aria-hidden /> {tr("Block time")}
+          </Button>
           <Button variant="outline" onClick={() => setCheckingIn(true)}>
             <ScanLine size={16} /> {tr("Check in")}
           </Button>
@@ -570,6 +841,61 @@ export function Planner({
           </Button>
         </div>
       </header>
+      {blocking && (
+        <BlockTimeDialog
+          school={school}
+          mutate={mutate}
+          draft={blocking}
+          onClose={() => setBlocking(null)}
+        />
+      )}
+      {editing && (
+        <EditBlockDialog
+          school={school}
+          mutate={mutate}
+          instructorId={editing.instructorId}
+          block={editing.block}
+          onClose={() => setEditing(null)}
+        />
+      )}
+      {menu && (
+        <SelectionDialog
+          name={
+            school.instructors.find((i) => i.id === menu.instructorId)?.name ??
+            ""
+          }
+          date={menu.date}
+          start={menu.start}
+          end={menu.end}
+          onClose={() => setMenu(null)}
+          onBooking={() => {
+            const person = school.instructors.find(
+              (i) => i.id === menu.instructorId,
+            );
+            setMenu(null);
+            onNew({
+              date: menu.date,
+              start: menu.start,
+              instructorId: menu.instructorId,
+              locationId: location || person?.locations[0],
+            });
+          }}
+          onBlock={(kind) => {
+            setMenu(null);
+            void run({
+              type: "bulk-block",
+              instructorId: menu.instructorId,
+              kind,
+              reason: "",
+              from: menu.date,
+              to: menu.date,
+              weekdays: [weekday(menu.date)],
+              start: menu.start,
+              end: menu.end,
+            });
+          }}
+        />
+      )}
       {checkingIn && (
         <TicketCheckIn
           day={day}
@@ -623,6 +949,7 @@ export function Planner({
                     )}
                   </time>
                   <input
+                    ref={dateInput}
                     type="date"
                     aria-label={tr("Planner date")}
                     value={day}
@@ -658,6 +985,39 @@ export function Planner({
                 </Button>
               )}
             </div>
+            <div className="segmented" role="group" aria-label={tr("Board")}>
+              {(["Instructors", "Courses"] as const).map((x) => (
+                <button
+                  key={x}
+                  type="button"
+                  className={board === x ? "selected" : ""}
+                  aria-pressed={board === x}
+                  title={tr("Switch board (C or F6)")}
+                  onClick={() => setBoard(x)}
+                >
+                  {tr(x)}
+                </button>
+              ))}
+            </div>
+            {board === "Instructors" && (
+              <div
+                className="segmented"
+                role="group"
+                aria-label={tr("Instructor order")}
+              >
+                {[false, true].map((value) => (
+                  <button
+                    key={String(value)}
+                    type="button"
+                    className={byTurn === value ? "selected" : ""}
+                    aria-pressed={byTurn === value}
+                    onClick={() => setByTurn(value)}
+                  >
+                    {value ? tr("Turn order") : "A–Z"}
+                  </button>
+                ))}
+              </div>
+            )}
             <div
               className="segmented planner-view"
               role="group"
@@ -684,7 +1044,9 @@ export function Planner({
             <Searchbox
               value={search}
               onChange={setSearch}
-              placeholder="Search instructors…"
+              placeholder={
+                board === "Courses" ? "Search courses…" : "Search instructors…"
+              }
             />
             <Button
               className="planner-tool"
@@ -734,18 +1096,44 @@ export function Planner({
                 </option>
               ))}
             </select>
-            <select
+            <div
+              className="language-chips"
+              role="group"
               aria-label={tr("Language")}
-              value={language}
-              onChange={(e) => setLanguage(e.target.value)}
             >
-              <option value="">{tr("All languages")}</option>
-              {languages.map((l) => (
-                <option key={l} value={l}>
-                  {tr(languageNames[l])}
-                </option>
+              {spokenLanguages.map((l) => (
+                <button
+                  key={l}
+                  type="button"
+                  aria-pressed={spoken.includes(l)}
+                  title={tr(spokenLanguageNames[l])}
+                  aria-label={tr(spokenLanguageNames[l])}
+                  onClick={() =>
+                    setSpoken(
+                      spoken.includes(l)
+                        ? spoken.filter((x) => x !== l)
+                        : [...spoken, l],
+                    )
+                  }
+                >
+                  <LanguageFlag language={l} /> {l.toUpperCase()}
+                </button>
               ))}
-            </select>
+            </div>
+            {!!school.settings.symbols?.length && (
+              <select
+                aria-label={tr("Symbol")}
+                value={marked}
+                onChange={(e) => setMarked(e.target.value)}
+              >
+                <option value="">{tr("All symbols")}</option>
+                {school.settings.symbols.map((symbol) => (
+                  <option key={symbol.id} value={symbol.id}>
+                    {symbol.name}
+                  </option>
+                ))}
+              </select>
+            )}
             <select
               aria-label={tr("Qualification")}
               value={qualification}
@@ -783,143 +1171,196 @@ export function Planner({
           onDragEnd={drop}
         >
           <section className="panel planner-board">
-            <PlannerTimeline
-              viewport={scrollPane}
-              viewportId={viewportId}
-              days={days}
-              start={min}
-              end={max}
-              open={school.settings.open}
-              close={school.settings.close}
-              detailed={detailed}
-              onScale={setDetailed}
-            />
-            <div
-              ref={scrollPane}
-              id={viewportId}
-              className="planner-scroll"
-              role="region"
-              aria-label={tr("Instructor timetable")}
-              tabIndex={0}
-              onKeyDown={(event) => {
-                if (event.target !== event.currentTarget) return;
-                const pane = event.currentTarget;
-                switch (event.key) {
-                  case "Home":
-                    pane.scrollLeft = 0;
-                    break;
-                  case "End":
-                    pane.scrollLeft = pane.scrollWidth;
-                    break;
-                  case "ArrowLeft":
-                    pane.scrollLeft -= 120;
-                    break;
-                  case "ArrowRight":
-                    pane.scrollLeft += 120;
-                    break;
-                  default:
-                    return;
-                }
-                event.preventDefault();
-              }}
-            >
-              <div
-                className={cn("planner-grid", mode === "Week" && "week")}
-                style={
-                  {
-                    "--plan-days": days.length,
-                    "--plan-day-min":
-                      slots.length *
-                        (mode === "Week" ? 26 : detailed ? 48 : 25) +
-                      "px",
-                  } as CSSProperties
-                }
-              >
-                <div className="plan-head instructor-sticky">
-                  <strong>{tr("Instructor")}</strong>
-                  <small>
-                    {instructors.length} {tr("resources")}
-                  </small>
-                </div>
-                {days.map((d) => (
-                  <div className="plan-head day-head" key={d}>
-                    {mode === "Week" && (
-                      <strong>
-                        {formatDay(
-                          d,
-                          {
-                            weekday: "short",
-                            day: "numeric",
-                            month: "short",
-                          },
-                          uiLocale,
-                        )}
-                      </strong>
-                    )}
-                    <div
-                      className="plan-times"
-                      style={{
-                        gridTemplateColumns: `repeat(${slots.length},1fr)`,
-                      }}
-                    >
-                      {slots.map((t) => (
-                        <span key={t}>
-                          {t % 60 === 0 && (mode === "Day" || t % 120 === 0)
-                            ? clock(t)
-                            : ""}
-                        </span>
-                      ))}
+            {board === "Courses" ? (
+              <CourseBoard
+                school={school}
+                days={days}
+                min={min}
+                max={max}
+                search={search}
+                location={location}
+                discipline={discipline}
+                onCourse={onCourse}
+              />
+            ) : (
+              <>
+                <PlannerTimeline
+                  viewport={scrollPane}
+                  viewportId={viewportId}
+                  days={days}
+                  start={min}
+                  end={max}
+                  open={school.settings.open}
+                  close={school.settings.close}
+                  detailed={detailed}
+                  onScale={setDetailed}
+                />
+                <div
+                  ref={scrollPane}
+                  id={viewportId}
+                  className="planner-scroll"
+                  role="region"
+                  aria-label={tr("Instructor timetable")}
+                  tabIndex={0}
+                  onKeyDown={(event) => {
+                    if (event.target !== event.currentTarget) return;
+                    const pane = event.currentTarget;
+                    switch (event.key) {
+                      case "Home":
+                        pane.scrollLeft = 0;
+                        break;
+                      case "End":
+                        pane.scrollLeft = pane.scrollWidth;
+                        break;
+                      case "ArrowLeft":
+                        pane.scrollLeft -= 120;
+                        break;
+                      case "ArrowRight":
+                        pane.scrollLeft += 120;
+                        break;
+                      default:
+                        return;
+                    }
+                    event.preventDefault();
+                  }}
+                >
+                  <div
+                    className={cn("planner-grid", mode === "Week" && "week")}
+                    style={
+                      {
+                        "--plan-days": days.length,
+                        "--plan-day-min":
+                          slots.length *
+                            (mode === "Week" ? 26 : detailed ? 48 : 25) +
+                          "px",
+                      } as CSSProperties
+                    }
+                  >
+                    <div className="plan-head instructor-sticky">
+                      <strong>{tr("Instructor")}</strong>
+                      <small>
+                        {instructors.length} {tr("resources")}
+                      </small>
                     </div>
-                  </div>
-                ))}
-                {instructors.map((i) => (
-                  <div className="plan-row" key={i.id}>
-                    <div className="instructor-sticky plan-instructor">
-                      <Avatar name={i.name} color={i.color} size="small" />
-                      <div>
-                        <strong>{i.name}</strong>
-                        {mode === "Day" ? (
-                          <small className="plan-shift">
-                            {(() => {
-                              const shift = i.shifts.find(
-                                (item) => item.weekday === weekday(day),
-                              );
-                              return shift
-                                ? clock(shift.start) + "–" + clock(shift.end)
-                                : tr("Off duty");
-                            })()}
-                          </small>
-                        ) : (
-                          <small>
-                            {i.disciplines.map((item) => tr(item)).join(" / ")}{" "}
-                            ·{" "}
-                            {i.languages.map((l) => l.toUpperCase()).join(" ")}
-                          </small>
+                    {days.map((d) => (
+                      <div className="plan-head day-head" key={d}>
+                        {mode === "Week" && (
+                          <strong>
+                            {formatDay(
+                              d,
+                              {
+                                weekday: "short",
+                                day: "numeric",
+                                month: "short",
+                              },
+                              uiLocale,
+                            )}
+                          </strong>
                         )}
+                        <div
+                          className="plan-times"
+                          style={{
+                            gridTemplateColumns: `repeat(${slots.length},1fr)`,
+                          }}
+                        >
+                          {slots.map((t) => (
+                            <span key={t}>
+                              {t % 60 === 0 && (mode === "Day" || t % 120 === 0)
+                                ? clock(t)
+                                : ""}
+                            </span>
+                          ))}
+                        </div>
                       </div>
-                    </div>
-                    {days.map((d) => track(i, d))}
+                    ))}
+                    {instructors.map((i) => (
+                      <div className="plan-row" key={i.id}>
+                        <div className="instructor-sticky plan-instructor">
+                          <Avatar name={i.name} color={i.color} size="small" />
+                          <div>
+                            <strong>
+                              {i.name}
+                              <SymbolMarks
+                                symbols={school.settings.symbols}
+                                assigned={i.symbols}
+                              />
+                            </strong>
+                            {(byTurn ||
+                              (i.membership && i.membership !== "Member")) && (
+                              <small className="plan-standing">
+                                {byTurn &&
+                                  "#" +
+                                    standing.get(i.id)?.position +
+                                    " · " +
+                                    tr("{points} pts", {
+                                      points: standing.get(i.id)?.points ?? 0,
+                                    })}
+                                {i.membership && i.membership !== "Member" && (
+                                  <em className={i.membership.toLowerCase()}>
+                                    {tr(i.membership)}
+                                  </em>
+                                )}
+                              </small>
+                            )}
+                            {mode === "Day" ? (
+                              <small className="plan-shift">
+                                <LanguageFlags languages={i.languages} />
+                                {(() => {
+                                  const shift = i.shifts.find(
+                                    (item) => item.weekday === weekday(day),
+                                  );
+                                  return shift
+                                    ? clock(shift.start) +
+                                        "–" +
+                                        clock(shift.end)
+                                    : tr("Off duty");
+                                })()}
+                              </small>
+                            ) : (
+                              <small>
+                                <LanguageFlags languages={i.languages} />{" "}
+                                {i.disciplines
+                                  .map((item) => tr(item))
+                                  .join(" / ")}
+                              </small>
+                            )}
+                          </div>
+                        </div>
+                        {days.map((d) => track(i, d))}
+                      </div>
+                    ))}
                   </div>
-                ))}
-              </div>
-              {!instructors.length && (
-                <Empty title={tr("No matching instructors")} />
-              )}
-            </div>
-            <div className="planner-legend">
-              <span>
-                <i className="private" aria-hidden /> {tr("Private")}
-              </span>
-              <span>
-                <i className="group" aria-hidden /> {tr("Group")}
-              </span>
-              <span>
-                <i className="pending" aria-hidden /> {tr("Pending")}
-              </span>
-              <span>
-                <i className="blocked" aria-hidden /> {tr("Unavailable")}
-              </span>
-            </div>
+                  {!instructors.length && (
+                    <Empty title={tr("No matching instructors")} />
+                  )}
+                </div>
+                <div className="planner-legend">
+                  <span>
+                    <i className="private" aria-hidden /> {tr("Private")}
+                  </span>
+                  <span>
+                    <i className="group" aria-hidden /> {tr("Group")}
+                  </span>
+                  <span>
+                    <i className="pending" aria-hidden /> {tr("Pending")}
+                  </span>
+                  <span>
+                    <i className="blocked" aria-hidden /> {tr("Unavailable")}
+                  </span>
+                  {school.settings.locations.map((l, n) => (
+                    <span key={l.id}>
+                      <i className={"place-dot place-" + (n % 6)} aria-hidden />{" "}
+                      {l.name}
+                    </span>
+                  ))}
+                  <span className="planner-hint">
+                    {tr(
+                      "Drag across empty cells or right-click to block time. Keys: C boards, D date, T today.",
+                    )}
+                  </span>
+                </div>
+              </>
+            )}
           </section>
           {queue && (
             <section className="panel queue" id={queueId}>

@@ -23,6 +23,10 @@ The season runs from **1 December to 31 March** by default. Change the dates and
 
 To test a large school, open **Demo mode → Load stress test**. It loads 150 instructors, 5,000 clients and about 6,500 lessons around the demo date. Set `PISTE_DEMO_SCALE=stress` to start a fresh demo at that size.
 
+## Planning board
+
+Drag across empty cells, or right-click one, to book or block that time. Blocks have a type: unavailable, absent (counted against the instructor), school duty, field work, course duty and ski club (paid, and included in settlements), or office. Move, stretch, edit or delete them on the board. **Block time** covers a whole period on chosen weekdays. **Turn order** ranks school members before associates and external instructors, then by hours given and absences. **Courses** shows group courses as rows (keys: C or F6 boards, D date, T today). Instructors show flags for the languages they teach in (English, Italian, German, French, Spanish, Russian, Polish) and the school's own symbols, defined in **Settings → Instructor symbols** with an icon or one or two letters; the planner filters by both. Coloured dots mark the meeting area, and a warning appears when two lessons in different areas leave too little travel time (set in Settings).
+
 ## Planning display
 
 Open **Planning → Display** on a wall screen. It shows one day as a linear timeline with instructors as rows and a live now line. Guest names are shortened to the first name and surname initial. Large schools default to compact rows. Pages rotate every 15 seconds when instructors don't fit on one screen. Select **Full screen** to hide the controls.

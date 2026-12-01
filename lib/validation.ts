@@ -57,8 +57,25 @@ export const personSchema = z
 const range = z
   .object({ start: minute, end: minute })
   .refine((w) => w.start < w.end, "End time must follow start time.");
+const blockKind = z.enum([
+  "Unavailable",
+  "Absent",
+  "School duty",
+  "Field work",
+  "Course duty",
+  "Ski club",
+  "Office",
+]);
 const block = z
-  .object({ id, date: day, reason: text, start: minute, end: minute })
+  .object({
+    id,
+    date: day,
+    reason: text,
+    start: minute,
+    end: minute,
+    kind: blockKind.optional(),
+    rate: cents.optional(),
+  })
   .refine((w) => w.start < w.end, "End time must follow start time.");
 const shift = z
   .object({
@@ -73,6 +90,7 @@ const shift = z
       sh.breaks.every((b) => b.start >= sh.start && b.end <= sh.end),
     "Working hours must contain breaks.",
   );
+const spokenLanguage = z.enum(["en", "it", "de", "fr", "es", "ru", "pl"]);
 const contact = z.object({ ...nameFields, email, phone, language });
 const postalAddress = z.object({
   street: z.string().trim().max(80),
@@ -99,7 +117,7 @@ const input = z.object({
   source: z.enum(sources),
   instructorId: id.nullable().optional(),
   preferredInstructorId: id.nullable().optional(),
-  requiredLanguage: language.nullable().optional(),
+  requiredLanguage: spokenLanguage.nullable().optional(),
   notes: notes.optional(),
   smsOptIn: z.boolean().optional(),
   partnerId: z.uuid().optional(),
@@ -134,7 +152,7 @@ const instructor = contact.omit({ language: true }).extend({
   active: z.boolean(),
   taxCode,
   disciplines: z.array(discipline).min(1).max(disciplines.length),
-  languages: z.array(language).min(1).max(3),
+  languages: z.array(spokenLanguage).min(1).max(7),
   qualifications: z.array(text).max(15),
   ageGroups: z.array(z.enum(ageGroups)).max(3),
   levels: z.array(level).max(3),
@@ -148,7 +166,9 @@ const instructor = contact.omit({ language: true }).extend({
     .refine(
       (shifts) => new Set(shifts.map((s) => s.weekday)).size === shifts.length,
     ),
-  blocks: z.array(block).max(200),
+  blocks: z.array(block).max(800),
+  membership: z.enum(["Member", "Associate", "External"]).optional(),
+  symbols: z.array(id).max(20).optional(),
 });
 const channelRates = {
   onlineRate: cents.min(1).optional(),
@@ -238,6 +258,37 @@ const settings = contact.omit({ language: true }).extend({
   autoAssign: z.boolean().optional(),
   requireTaxCode: z.boolean().optional(),
   skillCodes: z.array(z.string().trim().min(1).max(30)).max(30).optional(),
+  symbols: z
+    .array(
+      z.object({
+        id,
+        name: z.string().trim().min(1).max(40),
+        letters: z.string().trim().max(2).optional(),
+        icon: z.enum([
+          "Adaptive skiing",
+          "Skier",
+          "First aid",
+          "Medal",
+          "Teacher",
+          "Photo",
+          "Night",
+          "Letters",
+          "Star",
+          "Child",
+          "Award",
+          "Mountain",
+          "Heart",
+          "Shield",
+          "Snowflake",
+          "Flag",
+        ]),
+        color: z.enum(["blue", "green", "amber", "red", "violet"]),
+      }),
+    )
+    .max(20)
+    .optional(),
+  travelMinutes: z.number().int().min(0).max(180).optional(),
+  absencePenaltyHours: z.number().int().min(0).max(40).optional(),
   services: z
     .array(
       z.object({
@@ -295,6 +346,31 @@ export const mutationSchema = z.discriminatedUnion("type", [
   z.object({ type: z.literal("instructor"), instructor }),
   z.object({ type: z.literal("absence"), instructorId: id, block }),
   z.object({ type: z.literal("remove-absence"), instructorId: id, id }),
+  z.object({
+    type: z.literal("bulk-block"),
+    instructorId: id,
+    kind: blockKind,
+    reason: z.string().trim().max(160),
+    from: day,
+    to: day,
+    weekdays: z.array(z.number().int().min(0).max(6)).min(1).max(7),
+    start: minute,
+    end: minute,
+  }),
+  z.object({
+    type: z.literal("remove-blocks"),
+    instructorId: id,
+    ids: z.array(id).min(1).max(800),
+  }),
+  z.object({
+    type: z.literal("move-block"),
+    instructorId: id,
+    id,
+    toInstructorId: id,
+    date: day,
+    start: minute,
+    end: minute,
+  }),
   z.object({ type: z.literal("customer"), customer }),
   z.object({ type: z.literal("course"), course }),
   z.object({ type: z.literal("product"), product }),

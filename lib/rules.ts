@@ -25,8 +25,44 @@ import {
   type Voucher,
   type Session,
 } from "./model";
+import { instructorRanking } from "./ranking";
 
 export class RuleError extends Error {}
+const scheduleIndex = Symbol("scheduleIndex");
+const turns = new WeakMap<Snapshot, ReturnType<typeof instructorRanking>>();
+/** Cached only for read-only snapshots, whose contents cannot change. */
+function turnOrder(s: Snapshot) {
+  if (!(scheduleIndex in s)) return instructorRanking(s, today(s));
+  let ranking = turns.get(s);
+  if (!ranking) turns.set(s, (ranking = instructorRanking(s, today(s))));
+  return ranking;
+}
+/** Instructors who change meeting area need this long between two lessons. */
+export const DEFAULT_TRAVEL_MINUTES = 30;
+export function travelWarnings(
+  lessons: {
+    id: string;
+    start: number;
+    duration: number;
+    locationId: string;
+  }[],
+  needed: number,
+) {
+  const sorted = lessons.toSorted((a, b) => a.start - b.start);
+  const warnings = new Map<string, { from: string; to: string; gap: number }>();
+  for (let n = 1; n < sorted.length; n++) {
+    const previous = sorted[n - 1];
+    const next = sorted[n];
+    const gap = next.start - previous.start - previous.duration;
+    if (previous.locationId !== next.locationId && gap >= 0 && gap < needed)
+      warnings.set(next.id, {
+        from: previous.locationId,
+        to: next.locationId,
+        gap,
+      });
+  }
+  return warnings;
+}
 const today = (s: Snapshot) => (s.demo ? s.settings.demoDate : romeDate());
 /** Lessons can only be booked or moved within the configured season. */
 export function seasonDate(s: Snapshot, date: string) {
@@ -145,7 +181,6 @@ type Lesson = Pick<
   | "requiredLanguage"
   | "packageDays"
 > & { qualification?: string };
-const scheduleIndex = Symbol("scheduleIndex");
 type IndexedSnapshot = Snapshot & {
   [scheduleIndex]?: Map<string, Reservation[]>;
 };
@@ -281,6 +316,7 @@ export function recommendations(
           .map((previous) => allocation(s, previous))
       : [],
   );
+  const turn = turnOrder(s);
   return s.instructors
     .flatMap((i) => {
       if (
@@ -344,6 +380,8 @@ export function recommendations(
     .sort(
       (a, b) =>
         b.score - a.score ||
+        (turn.get(a.instructor.id)?.position ?? 0) -
+          (turn.get(b.instructor.id)?.position ?? 0) ||
         a.instructor.name.localeCompare(b.instructor.name) ||
         a.instructor.id.localeCompare(b.instructor.id),
     );
