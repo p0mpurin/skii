@@ -167,6 +167,8 @@ export type Instructor = Name & {
 };
 export type Person = Name & {
   id?: string;
+  /** Keeps ages right from one season to the next. */
+  birthYear?: number;
   sex?: Sex;
   skillCode?: string;
   age: number;
@@ -184,6 +186,11 @@ export type Customer = Name & {
   id: string;
   taxCode?: string;
   address?: PostalAddress;
+  /** Where the guest is staying, for reaching them during the week. */
+  hotel?: string;
+  nationality?: string;
+  /** Privacy consent recorded at the desk, and the marketing opt-in. */
+  consent?: { privacyAt?: string; marketing?: boolean };
   email: string;
   phone: string;
   language: Language;
@@ -244,6 +251,10 @@ export type Reservation = {
   contact?: Pick<Customer, "name" | "email" | "phone" | "language">;
   smsOptIn?: boolean;
   salesPartner?: { id: string; commissionPercent: number };
+  /** The guest asked for this instructor by name. */
+  requested?: boolean;
+  /** Bookings paid together in one desk sale. */
+  saleId?: string;
   /** Price reduction given at the desk, with the reason staff recorded. */
   discount?: { cents: number; reason: string; listPrice: number };
   /** Add-on services sold with the lesson and collected for third parties. */
@@ -289,6 +300,7 @@ export type Payment = {
   operator?: string;
   /** Corrections to the payment method, oldest first. */
   changes?: MethodChange[];
+  saleId?: string;
 };
 export type DeskMethod = "Cash" | "Card" | "Bank transfer";
 export const deskMethods: DeskMethod[] = ["Cash", "Card", "Bank transfer"];
@@ -387,6 +399,9 @@ export type Settings = {
   autoAssign?: boolean;
   requireTaxCode?: boolean;
   skillCodes?: string[];
+  /** Customer details the desk must fill in before selling. */
+  requiredFields?: ("phone" | "address")[];
+  requirePrivacy?: boolean;
   /** Minutes an instructor needs to get between two meeting areas. */
   symbols?: InstructorSymbol[];
   travelMinutes?: number;
@@ -427,6 +442,11 @@ export type BookingInput = {
   customer: Name & {
     id?: string;
     taxCode?: string;
+    address?: PostalAddress;
+    hotel?: string;
+    nationality?: string;
+    privacy?: boolean;
+    marketing?: boolean;
     email: string;
     phone: string;
     language: Language;
@@ -439,6 +459,7 @@ export type BookingInput = {
   smsOptIn?: boolean;
   partnerId?: string;
   prepaidCode?: string;
+  requested?: boolean;
   /** Desk-only: price reduction and the reason for it. */
   discount?: { cents: number; reason: string };
   /** Desk-only: add-on services sold with the lesson. */
@@ -547,6 +568,7 @@ export type Mutation =
   | { type: "invoice"; invoice: import("./office-model").FiscalInvoice }
   | { type: "request-info"; id: string; fields: ("phone" | "participants")[] }
   | { type: "payment-method"; id: string; method: DeskMethod }
+  | { type: "sale"; items: BookingInput[] }
   | {
       type: "cash-entry";
       entry: {

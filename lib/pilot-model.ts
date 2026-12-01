@@ -31,6 +31,8 @@ export type PilotLesson = {
   start: number;
   duration: number;
   meetingPoint: string;
+  /** The guest asked for this instructor by name. */
+  requested?: boolean;
   location: string;
   status: string;
   delivered: boolean;
@@ -340,6 +342,7 @@ export function pilotSchedule(
             ...location(r.locationId),
             group: false,
             package: (r.packageDays ?? 1) > 1,
+            requested: r.requested,
             parties: parties([r], slot.id, slot.start),
           })),
       ),

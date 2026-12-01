@@ -218,7 +218,9 @@ export function Admin({
           generation.current++;
           const result = await submitAdmin(
             action,
-            action.type === "booking" ? crypto.randomUUID() : undefined,
+            action.type === "booking" || action.type === "sale"
+              ? crypto.randomUUID()
+              : undefined,
           );
           generation.current++;
           setData((previous) => ({

@@ -180,6 +180,51 @@ function schedule(
     r.id,
   );
 }
+/** Details the school insists on before the desk may sell. */
+function requireCustomerDetails(s: Snapshot, input: BookingInput) {
+  const saved = s.customers.find((c) => c.id === input.customer.id);
+  const needs = s.settings.requiredFields ?? [];
+  requireRule(
+    !needs.includes("phone") || input.customer.phone || saved?.phone,
+    "Enter the paying customer’s phone number.",
+  );
+  const address = input.customer.address;
+  requireRule(
+    !needs.includes("address") ||
+      (address?.street && address.city) ||
+      (saved?.address?.street && saved.address.city),
+    "Enter the paying customer’s street and town.",
+  );
+  requireRule(
+    !s.settings.requirePrivacy ||
+      input.customer.privacy ||
+      saved?.consent?.privacyAt,
+    "Record the customer’s privacy consent.",
+  );
+}
+function saveCustomerDetails(
+  s: Snapshot,
+  customerId: string,
+  input: BookingInput,
+) {
+  const customer = s.customers.find((c) => c.id === customerId);
+  if (!customer) return;
+  const { address, hotel, nationality, privacy, marketing } = input.customer;
+  if (address && Object.values(address).some(Boolean))
+    customer.address = address;
+  if (hotel) customer.hotel = hotel;
+  if (nationality) customer.nationality = nationality;
+  if (privacy || marketing !== undefined)
+    customer.consent = {
+      privacyAt:
+        customer.consent?.privacyAt ?? (privacy ? deskStamp(s) : undefined),
+      marketing: marketing ?? customer.consent?.marketing,
+    };
+  for (const person of input.participants) {
+    const member = customer.family.find((f) => f.name === person.name);
+    if (member && person.birthYear) member.birthYear = person.birthYear;
+  }
+}
 export function reserveBooking(
   s: Snapshot,
   input: BookingInput,
@@ -391,6 +436,7 @@ export function applyMutation(
           quantity: line.quantity,
         };
       });
+      if (!online) requireCustomerDetails(s, input);
       const extrasMethod = input.deskPaymentMethod;
       requireRule(
         !extras.length || (!!extrasMethod && extrasMethod !== "Account credit"),
@@ -413,6 +459,11 @@ export function applyMutation(
         log(s, "Discount given", euro(cents) + " · " + reason.trim(), r.id);
       }
       if (extras.length) r.extras = extras;
+      if (input.requested && r.instructorId) {
+        r.requested = true;
+        r.preferredInstructorId = r.instructorId;
+      }
+      if (!online) saveCustomerDetails(s, r.customerId, input);
       if (input.deskPaymentMethod === "Account credit") {
         requireRule(
           !input.prepaidCode,
@@ -480,6 +531,40 @@ export function applyMutation(
         id: r.id,
         voucher: voucher(s, r),
       };
+    }
+    case "sale": {
+      // Several lessons paid together: all are booked, or none.
+      const saleId = key ?? randomUUID();
+      const done = s.reservations.filter((r) => r.saleId === saleId);
+      if (done.length) return { message: "Sale saved", id: done.at(-1)!.id };
+      let customerId: string | undefined;
+      let first: string | undefined;
+      let voucherView: Voucher | undefined;
+      for (const [index, item] of mutation.items.entries()) {
+        requireRule(
+          item.source !== "Online storefront" && !item.prepaidCode,
+          "Sell prepaid and online bookings one at a time.",
+        );
+        const result = applyMutation(
+          s,
+          {
+            type: "booking",
+            input: customerId
+              ? { ...item, customer: { ...item.customer, id: customerId } }
+              : item,
+          },
+          saleId + "-" + index,
+          actor,
+        );
+        const r = s.reservations.find((x) => x.id === result.id)!;
+        r.saleId = saleId;
+        for (const p of s.payments)
+          if (p.reservationId === r.id) p.saleId = saleId;
+        customerId = r.customerId;
+        first ??= r.id;
+        voucherView ??= result.voucher;
+      }
+      return { message: "Sale saved", id: first, voucher: voucherView };
     }
     case "schedule": {
       const { id, date, start, duration, instructorId } = mutation;
@@ -954,6 +1039,10 @@ export function applyMutation(
         "This codice fiscale belongs to another customer.",
       );
       c.skillCode = s.customers.find((item) => item.id === c.id)?.skillCode;
+      // The profile form does not edit these: keep what the desk recorded.
+      c.hotel ??= saved?.hotel;
+      c.nationality ??= saved?.nationality;
+      c.consent ??= saved?.consent;
       if (c.address && !Object.values(c.address).some(Boolean))
         delete c.address;
       upsert(s.customers, c);
@@ -1276,22 +1365,29 @@ export function applyMutation(
         return { message: "Payment method unchanged", id: record.id };
       // One sale is one correction: the lesson and its extras move together.
       const reservationId = payment?.reservationId ?? entry?.reservationId;
+      const saleId = s.reservations.find((r) => r.id === reservationId)?.saleId;
+      const together = new Set(
+        saleId
+          ? s.reservations.filter((r) => r.saleId === saleId).map((r) => r.id)
+          : reservationId
+            ? [reservationId]
+            : [],
+      );
       const sale: { method: string; changes?: MethodChange[] }[] = [
         ...s.payments.filter(
           (p) =>
             p === payment ||
-            (!!reservationId &&
-              p.reservationId === reservationId &&
-              p.at === record.at &&
+            (together.has(p.reservationId) &&
+              (saleId ? !!p.saleId : p.at === record.at) &&
               p.method === record.method),
         ),
         ...(s.office.cashEntries ?? []).filter(
           (e) =>
             e === entry ||
             (!e.deletedAt &&
-              !!reservationId &&
-              e.reservationId === reservationId &&
-              e.at === record.at &&
+              !!e.reservationId &&
+              together.has(e.reservationId) &&
+              (!!saleId || e.at === record.at) &&
               e.method === record.method),
         ),
       ];

@@ -309,8 +309,10 @@ export async function POST(req: Request) {
     if (!actor || !allowed(actor, parsed.data))
       return json({ error: "Your role cannot make this change." }, 403);
     if (
-      parsed.data.type === "booking" &&
-      parsed.data.input.source === "Online storefront"
+      (parsed.data.type === "booking" &&
+        parsed.data.input.source === "Online storefront") ||
+      (parsed.data.type === "sale" &&
+        parsed.data.items.some((item) => item.source === "Online storefront"))
     )
       return json({ error: "Select the desk booking source." }, 400);
     const result = await repository.transact((s) => {
@@ -334,6 +336,7 @@ export async function POST(req: Request) {
       !result.snapshot.demo &&
       [
         "booking",
+        "sale",
         "status",
         "schedule",
         "bulk",

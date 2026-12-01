@@ -1,7 +1,15 @@
 "use client";
 import Image from "next/image";
 import { useUi } from "@/components/app-language";
-import { useState, type FormEvent } from "react";
+import { useRef, useState, type FormEvent } from "react";
+import {
+  CustomerDetailFields,
+  detailsOf,
+  FamilyPicker,
+  lineTotal,
+  printInstructorTicket,
+  SaleLines,
+} from "./sale-extras";
 import {
   CalendarDays,
   Check,
@@ -53,6 +61,7 @@ import {
   spokenLanguages,
   spokenLanguageNames,
   type SpokenLanguage,
+  shiftDate,
 } from "@/lib/model";
 import {
   groupSeats,
@@ -75,6 +84,7 @@ import {
 export type Draft = {
   date?: string;
   start?: number;
+  duration?: number;
   instructorId?: string;
   locationId?: string;
 };
@@ -241,6 +251,24 @@ export function PersonFields({
             }
           />
         </Field>
+        <Field label={tr("Year of birth")}>
+          <input
+            type="number"
+            min={1900}
+            max={new Date().getFullYear()}
+            value={person.birthYear ?? ""}
+            onChange={(e) => {
+              const birthYear = Number(e.target.value) || undefined;
+              onChange({
+                ...person,
+                birthYear,
+                ...(birthYear && birthYear > 1900
+                  ? { age: new Date().getFullYear() - birthYear }
+                  : {}),
+              });
+            }}
+          />
+        </Field>
         <Field label={tr("Skill level")}>
           <select
             value={person.level}
@@ -286,9 +314,16 @@ export function BookingForm({
   const c = school.courses.find((c) => c.id === option);
   const p = school.products.find((p) => p.id === option) ?? fallback;
   const [date, setDate] = useState(draft.date ?? school.settings.demoDate);
-  const [duration, setDuration] = useState(
-    fallback.durations.includes(120) ? 120 : fallback.durations[0],
-  );
+  const [duration, setDuration] = useState(() => {
+    const wanted = draft.duration ?? 120;
+    return fallback.durations.reduce((best, d) =>
+      Math.abs(d - wanted) < Math.abs(best - wanted) ? d : best,
+    );
+  });
+  const [lines, setLines] = useState<BookingInput[]>([]);
+  const [details, setDetails] = useState(() => detailsOf());
+  const [requested, setRequested] = useState(false);
+  const form = useRef<HTMLFormElement>(null);
   const [people, setPeople] = useState([emptyPerson()]);
   const [query, setQuery] = useState("");
   const [contact, setContact] = useState<BookingInput["customer"]>({
@@ -328,43 +363,86 @@ export function BookingForm({
         )
         .slice(0, 5)
     : [];
+  /** The lesson currently described by the form. */
+  function currentLine(data: FormData): BookingInput {
+    const read = (name: string) => String(data.get(name) ?? "");
+    return {
+      productId: c ? undefined : p.id,
+      courseId: c?.id,
+      date: c?.sessions[0].date ?? date,
+      start: c?.sessions[0].start ?? minutes(read("start")),
+      duration: c?.sessions[0].duration ?? duration,
+      locationId: c?.locationId ?? read("location"),
+      participants: people,
+      customer: {
+        ...contact,
+        address: {
+          street: details.street,
+          zip: details.zip,
+          city: details.city,
+          country: details.country,
+        },
+        hotel: details.hotel,
+        nationality: details.nationality,
+        privacy: details.privacy,
+        marketing: details.marketing,
+      },
+      source: read("source") as Source,
+      partnerId: read("partner") || undefined,
+      smsOptIn: !!data.get("smsOptIn"),
+      requested,
+      prepaidCode: useCredit ? read("prepaidCode") : undefined,
+      discount: discountCents
+        ? { cents: discountCents, reason: read("discountReason") }
+        : undefined,
+      extras: Object.entries(extras)
+        .filter(([, quantity]) => quantity > 0)
+        .map(([serviceId, quantity]) => ({ serviceId, quantity })),
+      deskPaymentMethod: useCredit
+        ? undefined
+        : (read("deskPayment") as BookingInput["deskPaymentMethod"]),
+      instructorId: c ? null : read("instructor") || null,
+      requiredLanguage: (read("requiredLanguage") ||
+        null) as SpokenLanguage | null,
+      notes: read("notes"),
+    };
+  }
+  function addToSale(nextDay: boolean) {
+    if (!form.current) return;
+    const line = currentLine(new FormData(form.current));
+    if (line.participants.some((person) => !person.name.trim())) {
+      setError("Name every participant before adding the lesson.");
+      return;
+    }
+    setError("");
+    setLines((all) => [...all, line]);
+    setDiscountOn(false);
+    setDiscount("");
+    setExtras({});
+    if (nextDay && !c) setDate(shiftDate(date, 1));
+  }
+  const saleTotal =
+    lines.reduce((sum, line) => sum + lineTotal(school, line), 0) +
+    total +
+    extrasTotal;
   async function save(e: FormEvent<HTMLFormElement>) {
     e.preventDefault();
     setBusy(true);
     setError("");
-    const data = new FormData(e.currentTarget);
-    const read = (name: string) => String(data.get(name) ?? "");
+    const input = currentLine(new FormData(e.currentTarget));
     try {
-      const result = await mutate({
-        type: "booking",
-        input: {
-          productId: c ? undefined : p.id,
-          courseId: c?.id,
-          date: c?.sessions[0].date ?? date,
-          start: c?.sessions[0].start ?? minutes(read("start")),
-          duration: c?.sessions[0].duration ?? duration,
-          locationId: c?.locationId ?? read("location"),
-          participants: people,
-          customer: contact,
-          source: read("source") as Source,
-          partnerId: read("partner") || undefined,
-          smsOptIn: !!data.get("smsOptIn"),
-          prepaidCode: useCredit ? read("prepaidCode") : undefined,
-          discount: discountCents
-            ? { cents: discountCents, reason: read("discountReason") }
-            : undefined,
-          extras: Object.entries(extras)
-            .filter(([, quantity]) => quantity > 0)
-            .map(([serviceId, quantity]) => ({ serviceId, quantity })),
-          deskPaymentMethod: useCredit
-            ? undefined
-            : (read("deskPayment") as BookingInput["deskPaymentMethod"]),
-          instructorId: c ? null : read("instructor") || null,
-          requiredLanguage: (read("requiredLanguage") ||
-            null) as SpokenLanguage | null,
-          notes: read("notes"),
-        },
-      });
+      const result = await mutate(
+        lines.length
+          ? {
+              type: "sale",
+              // One payment covers every line.
+              items: [...lines, input].map((line) => ({
+                ...line,
+                deskPaymentMethod: input.deskPaymentMethod,
+              })),
+            }
+          : { type: "booking", input },
+      );
       if (result.id) onSaved(result.id);
     } catch (err) {
       setError(errorMessage(err));
@@ -379,7 +457,13 @@ export function BookingForm({
       onClose={onClose}
       drawer
     >
-      <form className="dialog-form" onSubmit={save}>
+      <form className="dialog-form" ref={form} onSubmit={save}>
+        <SaleLines
+          school={school}
+          lines={lines}
+          money={(cents) => euro(cents, language)}
+          onRemove={(index) => setLines(lines.filter((_, n) => n !== index))}
+        />
         <h3>{tr("Lesson details")}</h3>
         <div className="form-grid">
           <Field label={tr("Lesson or course")} wide>
@@ -490,6 +574,14 @@ export function BookingForm({
                     ))}
                 </select>
               </Field>
+              <label className="check field-wide">
+                <input
+                  type="checkbox"
+                  checked={requested}
+                  onChange={(e) => setRequested(e.target.checked)}
+                />{" "}
+                {tr("The guest asked for this instructor")}
+              </label>
               <Field label={tr("Required language")}>
                 <select name="requiredLanguage">
                   <option value="">{tr("Any language")}</option>
@@ -549,6 +641,7 @@ export function BookingForm({
                   key={x.id}
                   onClick={() => {
                     setContact({ ...x, id: x.id });
+                    setDetails(detailsOf(x));
                     setQuery("");
                     if (!people[0].name && !c)
                       setPeople([
@@ -582,9 +675,10 @@ export function BookingForm({
               variant="ghost"
               size="icon"
               aria-label={tr("Change customer")}
-              onClick={() =>
-                setContact({ name: "", email: "", phone: "", language: "en" })
-              }
+              onClick={() => {
+                setContact({ name: "", email: "", phone: "", language: "en" });
+                setDetails(detailsOf());
+              }}
             >
               <X size={16} />
             </Button>
@@ -626,6 +720,15 @@ export function BookingForm({
             </Field>
           </div>
         )}
+        <CustomerDetailFields
+          school={school}
+          value={details}
+          consented={
+            !!school.customers.find((x) => x.id === contact.id)?.consent
+              ?.privacyAt
+          }
+          onChange={setDetails}
+        />
         <div className="inline-heading">
           <h3>{tr("Participants")}</h3>
           <Button
@@ -645,6 +748,14 @@ export function BookingForm({
             <Plus size={14} /> {tr("Add participant")}
           </Button>
         </div>
+        <FamilyPicker
+          family={
+            school.customers.find((x) => x.id === contact.id)?.family ?? []
+          }
+          people={people}
+          limit={c ? Math.min(20, groupSeats(school, c)) : p.maxParticipants}
+          onChange={setPeople}
+        />
         {people.map((person, index) => (
           <PersonFields
             key={index}
@@ -757,24 +868,48 @@ export function BookingForm({
         <Field label={tr("Internal notes")}>
           <textarea name="notes" rows={2} />
         </Field>
+        {!useCredit && (
+          <div className="sale-add">
+            <Button
+              variant="outline"
+              size="small"
+              disabled={lines.length >= 19}
+              onClick={() => addToSale(false)}
+            >
+              <Plus size={14} /> {tr("Add another lesson to this sale")}
+            </Button>
+            {!c && (
+              <Button
+                variant="outline"
+                size="small"
+                disabled={lines.length >= 19}
+                onClick={() => addToSale(true)}
+              >
+                {tr("Add and repeat next day")}
+              </Button>
+            )}
+          </div>
+        )}
         <ErrorText error={error} />
         <footer className="dialog-actions">
           <div>
             <small>
-              {extrasTotal
-                ? tr("Lesson {lesson} + extras {extras}", {
-                    lesson: euro(total, language),
-                    extras: euro(extrasTotal, language),
-                  })
-                : discountCents
-                  ? tr("List price {price}, discount {discount}", {
-                      price: euro(listPrice, language),
-                      discount: euro(discountCents, language),
+              {lines.length
+                ? tr("Sale of {count} lessons", { count: lines.length + 1 })
+                : extrasTotal
+                  ? tr("Lesson {lesson} + extras {extras}", {
+                      lesson: euro(total, language),
+                      extras: euro(extrasTotal, language),
                     })
-                  : tr("Booking total")}
+                  : discountCents
+                    ? tr("List price {price}, discount {discount}", {
+                        price: euro(listPrice, language),
+                        discount: euro(discountCents, language),
+                      })
+                    : tr("Booking total")}
             </small>
             <strong>
-              {euro(Number.isFinite(total) ? total + extrasTotal : 0, language)}
+              {euro(Number.isFinite(saleTotal) ? saleTotal : 0, language)}
             </strong>
           </div>
           <Button type="submit" disabled={busy}>
@@ -1045,6 +1180,9 @@ export function ReservationDrawer({
   );
   const course = school.courses.find((c) => c.id === r.courseId);
   const packageDays = r.packageDays ?? 1;
+  const soldBy = school.payments.find(
+    (x) => x.reservationId === r.id,
+  )?.operator;
   const issue = schedulingWarning(school, r);
   const pay = paymentInfo(school, r);
   const stripePayment = pay.entries.some((p) => p.method === "Stripe Connect");
@@ -1130,6 +1268,30 @@ export function ReservationDrawer({
         <ErrorText error={error} />
         {tab === "Details" && (
           <>
+            <div className="sale-facts">
+              {soldBy && (
+                <span>
+                  {tr("Sold by {name}", {
+                    name: soldBy === "Online" ? tr("Online") : soldBy,
+                  })}
+                </span>
+              )}
+              {r.requested && (
+                <span>{tr("Guest asked for this instructor")}</span>
+              )}
+              {r.saleId && (
+                <span>{tr("Part of a sale of several lessons")}</span>
+              )}
+              <Button
+                variant="outline"
+                size="small"
+                onClick={() =>
+                  printInstructorTicket(school, r.id, tr, language)
+                }
+              >
+                {tr("Instructor ticket")}
+              </Button>
+            </div>
             {(r.checkIns?.length ?? 0) > 0 && (
               <p className="notice">{tr("Checked in")}</p>
             )}

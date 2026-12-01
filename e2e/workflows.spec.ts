@@ -1165,3 +1165,44 @@ test("the planner blocks time, shows the course board and edits a block", async 
     page.getByRole("region", { name: "Course board" }),
   ).toContainText("Alpine Kids");
 });
+
+test("the desk sells two days in one sale with family details and one payment", async ({
+  page,
+  request,
+}) => {
+  await page.goto("/?view=planner");
+  await page.getByRole("button", { name: "New booking" }).first().click();
+  const form = page.getByRole("dialog", { name: "New reservation" });
+  await form.getByLabel("Date", { exact: true }).fill("2027-02-15");
+  await form.getByLabel("Start time").fill("10:00");
+  await form.getByLabel("First name", { exact: true }).first().fill("Basket");
+  await form.getByLabel("Surname", { exact: true }).first().fill("Parent");
+  await form.getByLabel("Codice fiscale").fill("BSKPRN80A01H501X");
+  await form.getByLabel("Email").fill("basket-parent@example.com");
+  await form.getByLabel("Town").fill("Ortisei");
+  await form.getByLabel("First name", { exact: true }).last().fill("Basket");
+  await form.getByLabel("Surname", { exact: true }).last().fill("Child");
+  await form.getByLabel("Year of birth").fill("2016");
+  await form.getByLabel("Sex").selectOption("Female");
+  await form.getByRole("button", { name: "Add and repeat next day" }).click();
+  await expect(
+    form.getByRole("list", { name: "Lessons in this sale" }),
+  ).toContainText("10:00–12:00");
+  await expect(form.getByLabel("Date", { exact: true })).toHaveValue(
+    "2027-02-16",
+  );
+  await form.getByLabel("Full payment collected").selectOption("Cash");
+  await form.getByRole("button", { name: "Create reservation" }).click();
+  await expect(form).toBeHidden();
+  const snapshot: Snapshot = (await (await request.get("/api/school")).json())
+    .snapshot;
+  const customer = snapshot.customers.find(
+    (c) => c.email === "basket-parent@example.com",
+  )!;
+  const sold = snapshot.reservations.filter(
+    (r) => r.customerId === customer.id,
+  );
+  expect(sold.map((r) => r.date).sort()).toEqual(["2027-02-15", "2027-02-16"]);
+  expect(new Set(sold.map((r) => r.saleId)).size).toBe(1);
+  expect(customer.address?.city).toBe("Ortisei");
+});

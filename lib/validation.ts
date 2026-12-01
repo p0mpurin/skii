@@ -42,6 +42,7 @@ const imageUrl = z
   .optional();
 export const personSchema = z
   .object({
+    birthYear: z.number().int().min(1900).max(2100).optional(),
     ...nameFields,
     sex: z.enum(sexes).optional(),
     skillCode: z.string().trim().max(30).optional(),
@@ -113,7 +114,23 @@ const input = z.object({
   duration,
   locationId: id,
   participants: z.array(personSchema).min(1).max(20),
-  customer: contact.extend({ id: id.optional(), taxCode }),
+  customer: contact.extend({
+    id: id.optional(),
+    taxCode,
+    address: z
+      .object({
+        street: z.string().trim().max(80),
+        zip: z.string().trim().max(12),
+        city: z.string().trim().max(60),
+        country: z.string().trim().max(60),
+      })
+      .optional(),
+    hotel: z.string().trim().max(120).optional(),
+    nationality: z.string().trim().max(60).optional(),
+    privacy: z.boolean().optional(),
+    marketing: z.boolean().optional(),
+  }),
+  requested: z.boolean().optional(),
   source: z.enum(sources),
   instructorId: id.nullable().optional(),
   preferredInstructorId: id.nullable().optional(),
@@ -287,6 +304,11 @@ const settings = contact.omit({ language: true }).extend({
     )
     .max(20)
     .optional(),
+  requiredFields: z
+    .array(z.enum(["phone", "address"]))
+    .max(2)
+    .optional(),
+  requirePrivacy: z.boolean().optional(),
   travelMinutes: z.number().int().min(0).max(180).optional(),
   absencePenaltyHours: z.number().int().min(0).max(40).optional(),
   services: z
@@ -314,6 +336,7 @@ const settings = contact.omit({ language: true }).extend({
 });
 export const mutationSchema = z.discriminatedUnion("type", [
   z.object({ type: z.literal("booking"), input }),
+  z.object({ type: z.literal("sale"), items: z.array(input).min(1).max(20) }),
   z.object({
     type: z.literal("schedule"),
     id,
@@ -552,6 +575,7 @@ export const publicBookingSchema = input
     prepaidCode: true,
     discount: true,
     extras: true,
+    requested: true,
     instructorId: true,
     requiredLanguage: true,
     customer: true,

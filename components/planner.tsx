@@ -458,7 +458,7 @@ export function Planner({
           if (shown.has(slot.date))
             add(r.instructorId + "|" + slot.date, {
               id: slot.id,
-              label: customer,
+              label: (r.requested ? "★ " : "") + customer,
               subtitle: r.discipline,
               start: slot.start,
               duration: slot.duration,
@@ -876,6 +876,7 @@ export function Planner({
             onNew({
               date: menu.date,
               start: menu.start,
+              duration: menu.end - menu.start,
               instructorId: menu.instructorId,
               locationId: location || person?.locations[0],
             });

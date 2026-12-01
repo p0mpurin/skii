@@ -723,7 +723,10 @@ function LessonCard({
             {lesson.group ? <Users size={17} /> : <Snowflake size={17} />}
           </span>
           <span className="pilot-lesson-text">
-            <strong>{tr(lesson.title)}</strong>
+            <strong>
+              {lesson.requested ? "★ " : ""}
+              {tr(lesson.title)}
+            </strong>
             <small>
               <MapPin size={13} /> {lesson.location} · {total}{" "}
               {total === 1 ? tr("participant") : tr("participants")}
@@ -734,6 +737,7 @@ function LessonCard({
         </button>
         {open && (
           <div className="pilot-lesson-detail">
+            {lesson.requested && <p>★ {tr("Asked for you")}</p>}
             <p>
               <MapPin size={16} /> {lesson.meetingPoint}
             </p>

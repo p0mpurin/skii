@@ -23,6 +23,10 @@ The season runs from **1 December to 31 March** by default. Change the dates and
 
 To test a large school, open **Demo mode → Load stress test**. It loads 150 instructors, 5,000 clients and about 6,500 lessons around the demo date. Set `PISTE_DEMO_SCALE=stress` to start a fresh demo at that size.
 
+## Desk sales
+
+A desk booking can take several lessons in one sale (**Add another lesson** or **Add and repeat next day**), paid with one method and sold all or none; correcting the method changes the whole sale. Saved family members are ticked per lesson, a year of birth keeps ages right, and the form records address, hotel, nationality and privacy consent. Settings can make phone, address or consent mandatory. Mark when the guest asked for the instructor (shown with a star, including in Ski Pilot). A booking shows who sold it and prints an instructor ticket.
+
 ## Planning board
 
 Drag across empty cells, or right-click one, to book or block that time. Blocks have a type: unavailable, absent (counted against the instructor), school duty, field work, course duty and ski club (paid, and included in settlements), or office. Move, stretch, edit or delete them on the board. **Block time** covers a whole period on chosen weekdays. **Turn order** ranks school members before associates and external instructors, then by hours given and absences. **Courses** shows group courses as rows (keys: C or F6 boards, D date, T today). Instructors show flags for the languages they teach in (English, Italian, German, French, Spanish, Russian, Polish) and the school's own symbols, defined in **Settings → Instructor symbols** with an icon or one or two letters; the planner filters by both. Coloured dots mark the meeting area, and a warning appears when two lessons in different areas leave too little travel time (set in Settings).

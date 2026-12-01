@@ -400,3 +400,65 @@
 .plan-instructor .language-flags {
   gap: 2px;
 }
+
+/* Desk sale: family, extra lines and facts on a booking. */
+.family-picker {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+}
+.family-picker small {
+  flex-basis: 100%;
+  color: var(--muted);
+}
+.family-picker button {
+  padding: 5px 10px;
+  border: 1px solid var(--border);
+  border-radius: 999px;
+  background: #fff;
+}
+.family-picker button[aria-pressed="true"] {
+  background: var(--accent);
+  border-color: var(--accent);
+  color: #fff;
+}
+.sale-add,
+.sale-facts {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+.sale-facts {
+  margin-bottom: 12px;
+  color: #45596f;
+  font-size: 13px;
+}
+.sale-facts button {
+  margin-left: auto;
+}
+.sale-lines {
+  display: grid;
+  gap: 6px;
+  padding: 0;
+  margin: 0;
+  list-style: none;
+}
+.sale-lines li {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 8px 10px;
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  background: #f6f9ff;
+}
+.sale-lines li > span {
+  display: grid;
+  flex: 1;
+  min-width: 0;
+}
+.sale-lines small {
+  color: var(--muted);
+}

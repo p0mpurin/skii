@@ -370,6 +370,10 @@ export function Settings({
             ),
           ],
           travelMinutes: Number(read("travel")),
+          requiredFields: data.getAll("required").map(String) as (
+            "phone" | "address"
+          )[],
+          requirePrivacy: !!data.get("requirePrivacy"),
           absencePenaltyHours: Number(read("penalty")),
           seasonStart: read("seasonStart"),
           seasonEnd: read("seasonEnd"),
@@ -482,6 +486,32 @@ export function Settings({
         <section className="panel settings-panel">
           <h2>{tr("Booking and pricing")}</h2>
           <div className="form-grid">
+            <label className="check">
+              <input
+                type="checkbox"
+                name="required"
+                value="phone"
+                defaultChecked={s.requiredFields?.includes("phone")}
+              />{" "}
+              {tr("Desk must record a phone number")}
+            </label>
+            <label className="check">
+              <input
+                type="checkbox"
+                name="required"
+                value="address"
+                defaultChecked={s.requiredFields?.includes("address")}
+              />{" "}
+              {tr("Desk must record the address")}
+            </label>
+            <label className="check">
+              <input
+                type="checkbox"
+                name="requirePrivacy"
+                defaultChecked={s.requirePrivacy}
+              />{" "}
+              {tr("Desk must record privacy consent")}
+            </label>
             <Field label={tr("Travel between meeting areas (min)")}>
               <input
                 name="travel"
