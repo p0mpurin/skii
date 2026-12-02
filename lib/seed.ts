@@ -48,7 +48,12 @@ function demoPayment(s: Snapshot, r: Reservation, index: number): Payment {
   const at =
     r.createdAt.slice(0, 10) <= s.settings.demoDate
       ? r.createdAt
-      : s.settings.demoDate + "T10:30:00Z";
+      : s.settings.demoDate +
+        "T0" +
+        (8 + (index % 3)) +
+        ":" +
+        String((index * 7) % 60).padStart(2, "0") +
+        ":00Z";
   return {
     id: "p" + index,
     reservationId: r.id,
@@ -58,7 +63,10 @@ function demoPayment(s: Snapshot, r: Reservation, index: number): Payment {
     allocation: bookingAmounts(s, r, online ? "Simulation" : "Desk"),
     at,
     businessDate: at.slice(0, 10),
-    operator: online ? "Online" : deskStaff[index % deskStaff.length],
+    // Demo payments fall on every ninth booking: spread them over the desk.
+    operator: online
+      ? "Online"
+      : deskStaff[Math.floor(index / 9) % deskStaff.length],
   };
 }
 
