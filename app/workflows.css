@@ -1085,28 +1085,6 @@ button.mini-row:hover {
   font-size: 12px;
   font-variant-numeric: tabular-nums;
 }
-.planner-timeline-scroll {
-  display: grid;
-  grid-template-columns: auto minmax(0, 1fr) auto;
-  align-items: center;
-  gap: 9px;
-}
-.planner-timeline-scroll .icon-button {
-  width: 34px;
-  min-height: 34px;
-}
-.planner-timeline-scroll input[type="range"] {
-  width: 100%;
-  min-width: 0;
-  height: 28px;
-  margin: 0;
-  padding: 0;
-  border: 0;
-  border-radius: 4px;
-  background: transparent;
-  accent-color: #326ab1;
-  cursor: ew-resize;
-}
 .planner-scroll {
   max-height: min(64vh, 730px);
   min-height: 220px;
@@ -1430,7 +1408,6 @@ button.mini-row:hover {
     grid-template-columns: minmax(0, 1fr);
   }
   .planner-board { --plan-instructor-width: 121px; }
-  .planner-timeline-scroll .icon-button { width: 44px; min-height: 44px; }
   .plan-instructor { padding-inline: 8px; }
   .plan-instructor .avatar { display: none; }
   .plan-instructor > div { width: 100%; }

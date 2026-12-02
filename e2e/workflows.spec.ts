@@ -325,43 +325,40 @@ test("weekly planner remains navigable with 50 instructors", async ({
   );
 });
 
-test("day and week timelines reach the last slot with visible navigation", async ({
+test("day and week timelines scroll to the last slot with a visible range", async ({
   page,
 }) => {
   await page.setViewportSize({ width: 1280, height: 850 });
   await page.goto("/?view=planner");
   const grid = page.getByRole("region", { name: "Instructor timetable" });
-  const slider = page.getByRole("slider", { name: "Timetable position" });
-  const left = page.getByRole("button", { name: "Scroll timetable left" });
-  const right = page.getByRole("button", { name: "Scroll timetable right" });
+  const label = page.locator(".planner-time-label");
+  const scroll = () => grid.evaluate((element) => element.scrollLeft);
+  const atEnd = () =>
+    grid.evaluate(
+      (element) =>
+        element.scrollLeft >= element.scrollWidth - element.clientWidth - 1,
+    );
   const fit = page.getByRole("button", { name: "Fit day" });
   await expect(fit).toHaveAttribute("aria-pressed", "true");
   await expect(grid).toBeVisible();
-  await expect(slider).toBeHidden();
-  await expect(
-    page.getByText("09:00–16:30 visible", { exact: true }),
-  ).toBeVisible();
+  // The timetable scrolls with its own scrollbar; no separate slider.
+  await expect(page.getByRole("slider")).toHaveCount(0);
+  await expect(label).toHaveText("09:00–16:30 visible");
 
   await page.getByRole("button", { name: "Larger slots" }).click();
-  await expect(slider).toBeVisible();
-  await expect(left).toBeDisabled();
-  await right.click();
-  await expect
-    .poll(() => grid.evaluate((element) => element.scrollLeft))
-    .toBeGreaterThan(0);
-  await slider.focus();
-  await slider.press("End");
-  await expect(right).toBeDisabled();
-  await expect(slider).toHaveAttribute("aria-valuetext", /16:30 visible$/);
+  await grid.focus();
+  await grid.press("End");
+  await expect.poll(scroll).toBeGreaterThan(0);
+  await expect.poll(atEnd).toBe(true);
+  await expect(label).toHaveText(/16:30 visible$/);
 
   await fit.click();
   await page.setViewportSize({ width: 390, height: 844 });
-  await expect(slider).toBeVisible();
   const instructor = page.locator(".plan-head.instructor-sticky");
   const pinnedBefore = (await instructor.boundingBox())!.x;
   await grid.focus();
   await grid.press("End");
-  await expect(right).toBeDisabled();
+  await expect.poll(atEnd).toBe(true);
   expect(
     Math.abs((await instructor.boundingBox())!.x - pinnedBefore),
   ).toBeLessThan(2);
@@ -369,14 +366,14 @@ test("day and week timelines reach the last slot with visible navigation", async
     390,
   );
   await grid.press("Home");
-  await expect(left).toBeDisabled();
+  await expect.poll(scroll).toBe(0);
 
   await page.getByRole("button", { name: "Week", exact: true }).click();
   await expect(page.locator(".day-head")).toHaveCount(7);
   await grid.focus();
   await grid.press("End");
-  await expect(right).toBeDisabled();
-  await expect(slider).toHaveAttribute("aria-valuetext", /Sun.*24.*Jan/);
+  await expect.poll(atEnd).toBe(true);
+  await expect(label).toHaveText(/Sun.*24.*Jan/);
 });
 
 test("Ski Pilot keeps chats and meet-up pins scoped to the current assignment", async ({

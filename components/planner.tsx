@@ -1187,7 +1187,6 @@ export function Planner({
               <>
                 <PlannerTimeline
                   viewport={scrollPane}
-                  viewportId={viewportId}
                   days={days}
                   start={min}
                   end={max}
