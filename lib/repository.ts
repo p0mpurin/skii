@@ -107,10 +107,13 @@ function postgresRepository(
     },
   };
 }
-const blobToken = process.env.BLOB_READ_WRITE_TOKEN;
+// A read-write token, or the store a Vercel project is connected to through
+// OIDC (the library finds the store and the identity token by itself).
+const blobToken = process.env.BLOB_READ_WRITE_TOKEN || undefined;
+const blobStore = !!(blobToken || process.env.BLOB_STORE_ID);
 const blobPath =
   "piste/" + (process.env.VERCEL_ENV ?? "local") + "/" + tenant + ".json";
-function blobRepository(token: string): SchoolRepository {
+function blobRepository(token?: string): SchoolRepository {
   async function snapshot() {
     const blob = await get(blobPath, {
       access: "private",
@@ -171,12 +174,12 @@ export const repository = database
   ? postgresRepository(database)
   : !demo
     ? unavailable
-    : blobToken
+    : blobStore
       ? blobRepository(blobToken)
       : file;
 export const durability = database
   ? "postgres"
-  : blobToken
+  : blobStore
     ? "blob"
     : hosted
       ? "temporary"
