@@ -4,7 +4,13 @@ import { dirname, join } from "node:path";
 import { tmpdir } from "node:os";
 import { randomUUID } from "node:crypto";
 import postgres from "postgres";
-import { get, put, BlobPreconditionFailedError } from "@vercel/blob";
+import {
+  get,
+  head,
+  put,
+  BlobNotFoundError,
+  BlobPreconditionFailedError,
+} from "@vercel/blob";
 import type { Snapshot } from "./model";
 import { seed, upgradeDemoPayments } from "./seed";
 import {
@@ -121,21 +127,32 @@ function blobRepository(token?: string): SchoolRepository {
       useCache: false,
     });
     if (!blob || blob.statusCode !== 200) return null;
-    return {
-      state: restoreSnapshot(
-        (await new Response(blob.stream).json()) as Snapshot,
-      ),
-      etag: blob.blob.etag,
-    };
+    return restoreSnapshot(
+      (await new Response(blob.stream).json()) as Snapshot,
+    );
+  }
+  /** The stored ETag. A download's ETag can differ once the CDN compresses
+   *  the file, and a write conditioned on it would never match. */
+  async function version() {
+    try {
+      return (await head(blobPath, { token })).etag;
+    } catch (error) {
+      if (error instanceof BlobNotFoundError) return null;
+      throw error;
+    }
   }
   return {
     async read() {
-      return (await snapshot())?.state ?? initialSnapshot();
+      return (await snapshot()) ?? initialSnapshot();
     },
     async transact(operation) {
       for (let attempt = 0; attempt < 8; attempt++) {
-        const prior = await snapshot();
-        const state = prior?.state ?? initialSnapshot();
+        // Version first: if the file changes before the download, the
+        // write below is refused and the whole step runs again.
+        const etag = await version();
+        const stored = etag ? await snapshot() : null;
+        if (etag && !stored) continue;
+        const state = stored ?? initialSnapshot();
         const result = operation(state);
         pruneMeetupLocations(state);
         try {
@@ -143,14 +160,14 @@ function blobRepository(token?: string): SchoolRepository {
             access: "private",
             token,
             contentType: "application/json",
-            allowOverwrite: !!prior,
-            ifMatch: prior?.etag,
+            allowOverwrite: !!etag,
+            ifMatch: etag ?? undefined,
           });
           return result;
         } catch (error) {
           if (
             !(error instanceof BlobPreconditionFailedError) &&
-            (prior || !(await snapshot()))
+            (etag || !(await version()))
           )
             throw error;
           await new Promise((resolve) =>
