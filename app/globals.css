@@ -119,7 +119,7 @@ textarea {
   color: #fff;
   background: var(--accent);
   border-color: var(--accent);
-  box-shadow: 0 1px 2px #0b3e882c;
+  box-shadow: 0 4px 10px -6px #0b3e8866;
 }
 .button.primary:hover:not(:disabled) {
   background: var(--accent-dark);
@@ -129,7 +129,7 @@ textarea {
   background: #fff;
   border-color: #dce4ee;
   color: #28374d;
-  box-shadow: 0 1px 2px #1b355409;
+  box-shadow: none;
 }
 .button.outline:not(:focus-visible) {
   outline: none;

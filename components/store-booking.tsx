@@ -22,6 +22,7 @@ import {
   MountainSnow,
   Plus,
   ShieldCheck,
+  ShoppingBag,
   Snowflake,
   Sparkles,
   UserRound,
@@ -47,7 +48,12 @@ import {
 } from "@/lib/model";
 import { channelRate, price } from "@/lib/rules";
 import { DEFAULT_ONLINE_FEE } from "@/lib/office-model";
-import { checkout, errorMessage, schoolRequest } from "@/lib/client";
+import {
+  checkout,
+  checkoutCart,
+  errorMessage,
+  schoolRequest,
+} from "@/lib/client";
 import { useUi } from "./app-language";
 import { Avatar, Button, ErrorText, Field, cn } from "./ui";
 import { emptyPerson, NameFields, TaxCodeField } from "./booking";
@@ -56,6 +62,13 @@ import { LanguageFlag } from "./instructor-marks";
 type Quote = { start: number; price: number; preferredAvailable: boolean };
 type DayInfo = { date: string; count: number; from: number | null };
 type StepKey = "lesson" | "when" | "skiers" | "pay";
+/** A lesson put aside to pay together with others. */
+export type CartItem = {
+  key: string;
+  title: string;
+  price: number;
+  input: Omit<BookingInput, "source" | "customer">;
+};
 
 const levelTone: Record<Person["level"], string> = {
   Beginner: "green",
@@ -99,14 +112,19 @@ export function BookingFlow({
   school,
   partner,
   close,
-  onConfirm,
+  onPaid,
+  cart,
+  onCart,
   defaults,
 }: {
+  /** A lesson or course to book; empty to check out the cart alone. */
   id: string;
   school: PublicSchool;
   partner: string;
   close: () => void;
-  onConfirm: (v: Voucher) => void;
+  onPaid: (vouchers: Voucher[]) => void;
+  cart: CartItem[];
+  onCart: (items: CartItem[]) => void;
   defaults: { age?: number; level?: Person["level"]; language?: Language };
 }) {
   const { tr } = useUi();
@@ -114,10 +132,15 @@ export function BookingFlow({
   const l = useLocale() as Language;
   const p = school.products.find((x) => x.id === id);
   const course = school.courses.find((c) => c.id === id);
-  const title = tr(p?.name ?? course?.name ?? "");
-  const steps: StepKey[] = course
-    ? ["lesson", "skiers", "pay"]
-    : ["lesson", "when", "skiers", "pay"];
+  const cartOnly = !p && !course;
+  const title = cartOnly ? tr("Your cart") : tr(p?.name ?? course?.name ?? "");
+  const steps: StepKey[] = cartOnly
+    ? ["pay"]
+    : course
+      ? ["lesson", "skiers", "pay"]
+      : ["lesson", "when", "skiers", "pay"];
+  // Card checkout pays one lesson per session, so the cart is demo-only.
+  const canCart = school.checkoutMode !== "stripe";
   const [stepIndex, setStepIndex] = useState(0);
   const step = steps[stepIndex];
 
@@ -217,7 +240,9 @@ export function BookingFlow({
       ) * qty
     : (quote?.price ?? estimate);
   const fee = school.settings.onlineFeeCents ?? DEFAULT_ONLINE_FEE;
-  const dueNow = total + fee;
+  const cartTotal = cart.reduce((sum, item) => sum + item.price, 0);
+  const lessons = cart.length + (cartOnly ? 0 : 1);
+  const dueNow = (cartOnly ? 0 : total) + cartTotal + fee * lessons;
   const start = course?.sessions[0].start ?? quote?.start;
 
   // Which days of the visible month still have room.
@@ -350,6 +375,20 @@ export function BookingFlow({
     setBusy(true);
     if (!retryKey.current) retryKey.current = crypto.randomUUID();
     try {
+      if (cart.length) {
+        const paying = { customer: contact, smsOptIn, simulateFailure: fail };
+        const { vouchers } = await checkoutCart(
+          [
+            ...cart.map((item) => ({ ...item.input, ...paying })),
+            ...(cartOnly ? [] : [{ ...current(), ...paying }]),
+          ],
+          retryKey.current,
+        );
+        announce();
+        onCart([]);
+        onPaid(vouchers);
+        return;
+      }
       const result = await checkout(
         {
           productId: p?.id,
@@ -374,10 +413,8 @@ export function BookingFlow({
       }
       if (!result.voucher)
         throw new Error("Booking confirmation is unavailable.");
-      const ch = new BroadcastChannel("skioffice-school");
-      ch.postMessage("booking");
-      ch.close();
-      onConfirm(result.voucher);
+      announce();
+      onPaid([result.voucher]);
     } catch (err) {
       setError(errorMessage(err));
     } finally {
@@ -385,6 +422,35 @@ export function BookingFlow({
     }
   }
 
+  /** This lesson as the server books it, without the payer. */
+  function current(): CartItem["input"] {
+    return {
+      productId: p?.id,
+      courseId: course?.id,
+      date,
+      start: start!,
+      duration,
+      locationId,
+      participants: people,
+      partnerId: partner || undefined,
+      preferredInstructorId: preferred || null,
+      checkout: "Full",
+    };
+  }
+  function addToCart() {
+    if (!body.current?.closest("form")?.reportValidity()) return;
+    onCart([
+      ...cart,
+      { key: crypto.randomUUID(), title, price: total, input: current() },
+    ]);
+    close();
+  }
+  function remove(key: string) {
+    const rest = cart.filter((item) => item.key !== key);
+    retryKey.current = "";
+    onCart(rest);
+    if (cartOnly && !rest.length) close();
+  }
   const stepLabel: Record<StepKey, string> = {
     lesson: course ? tr("Course") : tr("Your lesson"),
     when: tr("Date & time"),
@@ -392,7 +458,10 @@ export function BookingFlow({
     pay: tr("Pay"),
   };
   const canContinue =
-    !busy && (step !== "when" || !!quote) && !!school.settings.publicEnabled;
+    !busy &&
+    (step !== "when" || !!quote) &&
+    !!school.settings.publicEnabled &&
+    lessons > 0;
   const cta =
     step === "pay"
       ? busy
@@ -426,11 +495,14 @@ export function BookingFlow({
           </button>
           <div className="bk-title">
             <small>
-              {course ? t("groupType") : t("privateType")} ·{" "}
-              {tr("Step {step} of {count}", {
-                step: stepIndex + 1,
-                count: steps.length,
-              })}
+              {cartOnly
+                ? tr("{count} lessons", { count: cart.length })
+                : (course ? t("groupType") : t("privateType")) +
+                  " · " +
+                  tr("Step {step} of {count}", {
+                    step: stepIndex + 1,
+                    count: steps.length,
+                  })}
             </small>
             <h2>{title}</h2>
           </div>
@@ -445,7 +517,11 @@ export function BookingFlow({
             </button>
           )}
         </header>
-        <ol className="bk-progress" aria-label={tr("Booking steps")}>
+        <ol
+          className="bk-progress"
+          aria-label={tr("Booking steps")}
+          hidden={cartOnly}
+        >
           {steps.map((key, n) => (
             <li
               key={key}
@@ -786,7 +862,11 @@ export function BookingFlow({
                             key={d}
                             aria-label={formatDay(
                               d,
-                              { weekday: "long", day: "numeric", month: "long" },
+                              {
+                                weekday: "long",
+                                day: "numeric",
+                                month: "long",
+                              },
                               l,
                             )}
                             aria-pressed={d === date}
@@ -1132,10 +1212,13 @@ export function BookingFlow({
               onClick={() => setSummaryOpen(!summaryOpen)}
             >
               <span>
-                {tr("Your booking")}
+                {cart.length
+                  ? tr("{count} lessons", { count: lessons })
+                  : tr("Your booking")}
                 <small>
                   {[
-                    date && formatDay(date, { day: "numeric", month: "short" }, l),
+                    date &&
+                      formatDay(date, { day: "numeric", month: "short" }, l),
                     start !== undefined && clock(start),
                     qty === 1
                       ? tr("1 person")
@@ -1149,67 +1232,126 @@ export function BookingFlow({
               <ChevronDown size={17} className={cn(summaryOpen && "flip")} />
             </button>
             <div className="bk-summary-body">
-              <div className="bk-summary-head">
-                <span className="bk-summary-icon">
-                  {course ? (
-                    <Users size={20} />
-                  ) : p?.discipline === "Snowboard" ? (
-                    <Snowflake size={20} />
-                  ) : (
-                    <MountainSnow size={20} />
-                  )}
-                </span>
-                <span>
-                  <strong>{title}</strong>
-                  <small>
-                    {course ? t("groupType") : t("privateType")}
-                  </small>
-                </span>
-              </div>
-              <dl>
-                <Row icon={<CalendarDays size={15} />} label={t("date")}>
-                  {course
-                    ? course.sessions.length > 1
-                      ? formatDay(course.sessions[0].date, undefined, l) +
-                        " → " +
-                        formatDay(course.sessions.at(-1)!.date, undefined, l)
-                      : formatDay(course.sessions[0].date, undefined, l)
-                    : date
-                      ? formatDay(date, undefined, l)
-                      : "—"}
-                </Row>
-                <Row icon={<Clock3 size={15} />} label={tr("Time")}>
-                  {start !== undefined
-                    ? clock(start) + "–" + clock(start + duration)
-                    : hours(duration)}
-                </Row>
-                <Row icon={<Users size={15} />} label={t("quantity")}>
-                  {qty}
-                </Row>
-                <Row icon={<MapPin size={15} />} label={t("meeting")}>
-                  {place?.meetingPoint ?? place?.name ?? "—"}
-                </Row>
-                {!course && (
-                  <Row icon={<UserRound size={15} />} label={tr("Instructor")}>
-                    {instructor?.name ?? t("any")}
-                    {teachIn && (
-                      <>
-                        {" · "}
-                        <LanguageFlag language={teachIn} />
-                      </>
+              {!cartOnly && (
+                <div className="bk-summary-head">
+                  <span className="bk-summary-icon">
+                    {course ? (
+                      <Users size={20} />
+                    ) : p?.discipline === "Snowboard" ? (
+                      <Snowflake size={20} />
+                    ) : (
+                      <MountainSnow size={20} />
                     )}
-                  </Row>
-                )}
-              </dl>
-              <div className="bk-prices">
-                <div>
-                  <span>{t("lessonPrice")}</span>
-                  <span>{euro(total, l)}</span>
+                  </span>
+                  <span>
+                    <strong>{title}</strong>
+                    <small>{course ? t("groupType") : t("privateType")}</small>
+                  </span>
                 </div>
+              )}
+              {!cartOnly && (
+                <dl>
+                  <Row icon={<CalendarDays size={15} />} label={t("date")}>
+                    {course
+                      ? course.sessions.length > 1
+                        ? formatDay(course.sessions[0].date, undefined, l) +
+                          " → " +
+                          formatDay(course.sessions.at(-1)!.date, undefined, l)
+                        : formatDay(course.sessions[0].date, undefined, l)
+                      : date
+                        ? formatDay(date, undefined, l)
+                        : "—"}
+                  </Row>
+                  <Row icon={<Clock3 size={15} />} label={tr("Time")}>
+                    {start !== undefined
+                      ? clock(start) + "–" + clock(start + duration)
+                      : hours(duration)}
+                  </Row>
+                  <Row icon={<Users size={15} />} label={t("quantity")}>
+                    {qty}
+                  </Row>
+                  <Row icon={<MapPin size={15} />} label={t("meeting")}>
+                    {place?.meetingPoint ?? place?.name ?? "—"}
+                  </Row>
+                  {!course && (
+                    <Row
+                      icon={<UserRound size={15} />}
+                      label={tr("Instructor")}
+                    >
+                      {instructor?.name ?? t("any")}
+                      {teachIn && (
+                        <>
+                          {" · "}
+                          <LanguageFlag language={teachIn} />
+                        </>
+                      )}
+                    </Row>
+                  )}
+                </dl>
+              )}
+              {cart.length > 0 && (
+                <div className="bk-cart">
+                  <small>
+                    {cartOnly ? tr("Lessons") : tr("Also in your cart")}
+                  </small>
+                  <ul>
+                    {cart.map((item) => (
+                      <li key={item.key}>
+                        <span>
+                          <strong>{item.title}</strong>
+                          <small>
+                            {formatDay(
+                              item.input.date,
+                              {
+                                weekday: "short",
+                                day: "numeric",
+                                month: "short",
+                              },
+                              l,
+                            )}{" "}
+                            · {clock(item.input.start)} ·{" "}
+                            {item.input.participants.length === 1
+                              ? tr("1 person")
+                              : tr("{count} people", {
+                                  count: item.input.participants.length,
+                                })}
+                          </small>
+                        </span>
+                        <span>{euro(item.price, l)}</span>
+                        <button
+                          type="button"
+                          className="bk-remove"
+                          aria-label={tr("Remove {name}", { name: item.title })}
+                          disabled={busy}
+                          onClick={() => remove(item.key)}
+                        >
+                          <X size={14} />
+                        </button>
+                      </li>
+                    ))}
+                  </ul>
+                </div>
+              )}
+              <div className="bk-prices">
+                {!cartOnly && (
+                  <div>
+                    <span>{t("lessonPrice")}</span>
+                    <span>{euro(total, l)}</span>
+                  </div>
+                )}
+                {cart.length > 0 && (
+                  <div>
+                    <span>{tr("Cart ({count})", { count: cart.length })}</span>
+                    <span>{euro(cartTotal, l)}</span>
+                  </div>
+                )}
                 {fee > 0 && (
                   <div>
-                    <span>{t("serviceFee")}</span>
-                    <span>{euro(fee, l)}</span>
+                    <span>
+                      {t("serviceFee")}
+                      {lessons > 1 ? " × " + lessons : ""}
+                    </span>
+                    <span>{euro(fee * lessons, l)}</span>
                   </div>
                 )}
                 <div className="bk-total">
@@ -1226,12 +1368,29 @@ export function BookingFlow({
               <Button type="submit" disabled={!canContinue}>
                 {cta} <ArrowRight size={16} />
               </Button>
+              {canCart && step === "skiers" && (
+                <Button
+                  type="button"
+                  variant="outline"
+                  disabled={busy}
+                  onClick={addToCart}
+                >
+                  <ShoppingBag size={16} />{" "}
+                  {tr("Add to cart and keep browsing")}
+                </Button>
+              )}
             </div>
           </aside>
         </div>
       </form>
     </dialog>
   );
+}
+
+function announce() {
+  const channel = new BroadcastChannel("skioffice-school");
+  channel.postMessage("booking");
+  channel.close();
 }
 
 function Section({

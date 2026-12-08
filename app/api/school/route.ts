@@ -11,7 +11,11 @@ import {
   customerVoucher,
   readOnlySchedule,
 } from "@/lib/rules";
-import { mutationSchema, publicBookingSchema } from "@/lib/validation";
+import {
+  mutationSchema,
+  publicBookingSchema,
+  publicCartSchema,
+} from "@/lib/validation";
 import {
   deskStamp,
   romeDate,
@@ -307,6 +311,43 @@ export async function POST(req: Request) {
     )
       return json({ error: "Invalid request identifier." }, 400);
     const payload: unknown = await req.json();
+    if (online && payload && typeof payload === "object" && "cart" in payload) {
+      const parsed = publicCartSchema.safeParse(payload);
+      if (!parsed.success)
+        return json({ error: parsed.error.issues[0].message }, 400);
+      const mode = checkoutMode();
+      if (mode === "closed")
+        return json(
+          {
+            error: "Online payment is unavailable. Contact the school to book.",
+          },
+          503,
+        );
+      if (mode === "stripe")
+        return json(
+          { error: "Pay for one lesson at a time with card checkout." },
+          400,
+        );
+      const base = key ?? randomUUID();
+      // One transaction: a lesson that can no longer be booked stops them all.
+      const result = await repository.transact((s) => {
+        const vouchers = parsed.data.cart.map((item, n) => {
+          const res = applyMutation(
+            s,
+            {
+              type: "booking",
+              input: { ...item, source: "Online storefront" as const },
+            },
+            base + "-" + n,
+          );
+          const r = s.reservations.find((x) => x.id === res.id);
+          requireRule(r, "Reservation not found.");
+          return customerVoucher(s, r);
+        });
+        return { message: "Booking saved", vouchers };
+      });
+      return json(result);
+    }
     if (online) {
       const parsed = publicBookingSchema.safeParse(payload);
       if (!parsed.success)

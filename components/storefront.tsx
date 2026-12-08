@@ -1,10 +1,5 @@
 "use client";
-import {
-  useCallback,
-  useEffect,
-  useState,
-  type CSSProperties,
-} from "react";
+import { useCallback, useEffect, useState, type CSSProperties } from "react";
 import { NextIntlClientProvider, useLocale, useTranslations } from "next-intl";
 import Image from "next/image";
 import Link from "next/link";
@@ -17,8 +12,12 @@ import {
   Clock3,
   MapPin,
   MountainSnow,
+  Languages,
+  ShoppingBag,
   Snowflake,
+  Sparkles,
   Ticket,
+  UserRound,
   Users,
 } from "lucide-react";
 import {
@@ -49,7 +48,74 @@ import {
   cn,
 } from "./ui";
 import { VoucherView } from "./booking";
-import { BookingFlow } from "./store-booking";
+import { BookingFlow, type CartItem } from "./store-booking";
+
+/** A course banner colour: the discipline's family, varied per card. */
+const bannerHue = (discipline: string, n: number) =>
+  (discipline === "Snowboard"
+    ? 265
+    : discipline === "Ski mountaineering"
+      ? 160
+      : 205) +
+  ((n * 23) % 50) -
+  25;
+/** Free Unsplash photos, hotlinked as the Unsplash licence asks. */
+const unsplash = (id: string) =>
+  "https://images.unsplash.com/photo-" +
+  id +
+  "?w=900&q=70&auto=format&fit=crop";
+const stock = {
+  kids: [
+    "1788484606887-86a1179508ea",
+    "1631779202803-7f1415c87a9d",
+    "1711066444066-c7edf6ee7092",
+  ],
+  adults: ["1703080138499-f1f0dbc7da42"],
+  snowboard: ["1646178058881-3b86f7f597de", "1711751129036-2224bb99621e"],
+  touring: ["1762227048327-dee426934448"],
+};
+/** A different photo for every card that has none of its own. */
+function cardPhotos(
+  products: { id: string; discipline: string; imageUrl?: string }[],
+  courses: {
+    id: string;
+    discipline: string;
+    maxAge: number;
+    imageUrl?: string;
+  }[],
+) {
+  const used = new Set<string>();
+  const take = (...pools: string[][]) => {
+    const id = pools.flat().find((x) => !used.has(x));
+    if (!id) return undefined;
+    used.add(id);
+    return unsplash(id);
+  };
+  const photos = new Map<string, string | undefined>();
+  for (const p of products)
+    photos.set(
+      p.id,
+      p.imageUrl ??
+        (p.discipline === "Snowboard"
+          ? take(stock.snowboard)
+          : p.discipline === "Ski mountaineering"
+            ? take(stock.touring)
+            : "/ski-instructors.webp"),
+    );
+  for (const c of courses)
+    photos.set(
+      c.id,
+      c.imageUrl ??
+        (c.discipline === "Snowboard"
+          ? take(stock.snowboard, stock.kids)
+          : c.discipline === "Ski mountaineering"
+            ? take(stock.touring, stock.adults)
+            : c.maxAge <= 16
+              ? take(stock.kids, stock.adults)
+              : take(stock.adults, stock.kids)),
+    );
+  return photos;
+}
 
 export function Storefront({ partner = "" }: { partner?: string }) {
   const [school, setSchool] = useState<PublicSchool>();
@@ -103,7 +169,28 @@ function Store({
   const l = useLocale() as Language;
   const [filter, setFilter] = useState("All");
   const [selection, setSelection] = useState("");
-  const [confirmation, setConfirmation] = useState<Voucher | null>(null);
+  const [confirmation, setConfirmation] = useState<Voucher[] | null>(null);
+  // The cart survives a reload, per booking partner.
+  const cartKey = "skioffice-cart:" + (partner || "direct");
+  const [cart, setCartState] = useState<CartItem[]>([]);
+  useEffect(() => {
+    const id = setTimeout(() => {
+      try {
+        const saved = JSON.parse(localStorage.getItem(cartKey) ?? "[]");
+        if (Array.isArray(saved)) setCartState(saved);
+      } catch {
+        localStorage.removeItem(cartKey);
+      }
+    }, 0);
+    return () => clearTimeout(id);
+  }, [cartKey]);
+  const setCart = (items: CartItem[]) => {
+    setCartState(items);
+    if (items.length) localStorage.setItem(cartKey, JSON.stringify(items));
+    else localStorage.removeItem(cartKey);
+  };
+  const cartOpen = school?.checkoutMode !== "stripe" && cart.length > 0;
+  const cartTotal = cart.reduce((sum, item) => sum + item.price, 0);
   const [visibleInstructors, setVisible] = useState(6);
   const settings = school?.settings;
   const select = (id: string) => {
@@ -147,6 +234,8 @@ function Store({
             (!skill || skill === c.level) &&
             (!lessonLanguage || lessonLanguage === c.language),
         ) ?? []);
+  // From the whole catalogue, so a card keeps its photo when filters change.
+  const photos = cardPhotos(school?.products ?? [], school?.courses ?? []);
   return (
     <div
       className="store"
@@ -184,6 +273,17 @@ function Store({
           </nav>
           <div className="store-header-actions">
             <LanguagePicker />
+            {cartOpen && (
+              <button
+                type="button"
+                className="store-cart"
+                aria-label={tr("Cart ({count})", { count: cart.length })}
+                onClick={() => select("cart")}
+              >
+                <ShoppingBag size={19} />
+                <span>{cart.length}</span>
+              </button>
+            )}
             <Button asChild>
               <a href="#lessons">
                 {t("book")} <ArrowRight size={15} />
@@ -208,6 +308,29 @@ function Store({
           </span>
           <h1>{title}</h1>
           <p>{description}</p>
+          {school && (
+            <ul className="store-facts">
+              <li>
+                <Users size={15} />
+                {tr("{count} instructors", {
+                  count: school.instructors.length,
+                })}
+              </li>
+              <li>
+                <Languages size={15} />
+                {tr("Lessons in {count} languages", {
+                  count: new Set(school.instructors.flatMap((i) => i.languages))
+                    .size,
+                })}
+              </li>
+              <li>
+                <MapPin size={15} />
+                {tr("{count} meeting points", {
+                  count: school.settings.locations.length,
+                })}
+              </li>
+            </ul>
+          )}
           <Button asChild>
             <a href="#lessons">
               {t("browse")} <ArrowDown size={17} />
@@ -284,16 +407,35 @@ function Store({
                 <div className="notice warning">{t("closed")}</div>
               )}
               <div className="store-lesson-filters" aria-label={t("find")}>
-                <Field label={t("lessonType")}>
-                  <select
-                    value={lessonType}
-                    onChange={(e) => setLessonType(e.target.value)}
-                  >
-                    <option value="all">{t("all")}</option>
-                    <option value="private">{t("private")}</option>
-                    <option value="group">{t("group")}</option>
-                  </select>
-                </Field>
+                <div
+                  className="store-type"
+                  role="radiogroup"
+                  aria-label={t("lessonType")}
+                >
+                  {(
+                    [
+                      ["all", t("all"), <Sparkles size={16} key="a" />],
+                      [
+                        "private",
+                        t("private"),
+                        <UserRound size={16} key="p" />,
+                      ],
+                      ["group", t("group"), <Users size={16} key="g" />],
+                    ] as const
+                  ).map(([value, label, icon]) => (
+                    <button
+                      type="button"
+                      role="radio"
+                      aria-checked={lessonType === value}
+                      key={value}
+                      className={cn(lessonType === value && "on")}
+                      onClick={() => setLessonType(value)}
+                    >
+                      {icon}
+                      {label}
+                    </button>
+                  ))}
+                </div>
                 <Field label={t("age")}>
                   <input
                     type="number"
@@ -355,16 +497,16 @@ function Store({
                         select(p.id);
                     }}
                   >
-                    {p.imageUrl && (
-                      <div
-                        aria-hidden
-                        className="catalog-photo"
-                        style={{
-                          backgroundImage:
-                            "url(" + JSON.stringify(p.imageUrl) + ")",
-                        }}
-                      />
-                    )}
+                    <div
+                      aria-hidden
+                      className="catalog-photo"
+                      style={{
+                        backgroundImage:
+                          "url(" +
+                          JSON.stringify(photos.get(p.id) ?? "/seceda.webp") +
+                          ")",
+                      }}
+                    />
 
                     <span className="tile-icon blue">
                       {p.discipline !== "Snowboard" ? (
@@ -405,7 +547,7 @@ function Store({
                     </footer>
                   </article>
                 ))}
-                {courses.map((c) => (
+                {courses.map((c, n) => (
                   <article
                     className={cn(
                       "catalog-card",
@@ -421,15 +563,37 @@ function Store({
                         select(c.id);
                     }}
                   >
-                    {c.imageUrl && (
+                    {photos.get(c.id) ? (
                       <div
                         aria-hidden
                         className="catalog-photo"
                         style={{
                           backgroundImage:
-                            "url(" + JSON.stringify(c.imageUrl) + ")",
+                            "url(" + JSON.stringify(photos.get(c.id)) + ")",
                         }}
                       />
+                    ) : (
+                      <div
+                        aria-hidden
+                        className="catalog-photo catalog-banner"
+                        style={
+                          {
+                            "--hue": bannerHue(c.discipline, n),
+                          } as CSSProperties
+                        }
+                      >
+                        <span>
+                          <strong>
+                            {formatDay(
+                              c.sessions[0].date,
+                              { day: "numeric" },
+                              l,
+                            )}
+                          </strong>
+                          {formatDay(c.sessions[0].date, { month: "short" }, l)}
+                        </span>
+                        <em>{t(c.level)}</em>
+                      </div>
                     )}
 
                     <span className="tile-icon green">
@@ -445,7 +609,9 @@ function Store({
                     <p>
                       <Users size={16} />{" "}
                       {t("ages", { min: c.minAge, max: c.maxAge })} ·{" "}
-                      <span className={cn(c.seats > 0 && c.seats <= 3 && "few")}>
+                      <span
+                        className={cn(c.seats > 0 && c.seats <= 3 && "few")}
+                      >
                         {c.seats ? t("seats", { count: c.seats }) : t("full")}
                       </span>
                     </p>
@@ -489,6 +655,41 @@ function Store({
               <span>
                 <MapPin size={16} /> {t("location")}
               </span>
+            </section>
+            <section id="meeting" className="store-section">
+              <header className="store-section-heading">
+                <div>
+                  <div className="store-kicker">{t("meeting")}</div>
+                  <h2>{tr("Where we meet")}</h2>
+                  <p>
+                    {tr(
+                      "Your voucher names the meeting point. Arrive ten minutes early with your gear on.",
+                    )}
+                  </p>
+                </div>
+              </header>
+              <div className="store-places">
+                {school.settings.locations.map((place) => (
+                  <a
+                    key={place.id}
+                    href={
+                      "https://www.google.com/maps/search/?api=1&query=" +
+                      encodeURIComponent(place.name + " " + place.meetingPoint)
+                    }
+                    target="_blank"
+                    rel="noreferrer"
+                  >
+                    <span className="store-place-pin">
+                      <MapPin size={19} />
+                    </span>
+                    <span>
+                      <strong>{place.name}</strong>
+                      <small>{place.meetingPoint}</small>
+                    </span>
+                    <ArrowRight size={16} />
+                  </a>
+                ))}
+              </div>
             </section>
             <section id="instructors" className="store-section">
               <header className="store-section-heading">
@@ -571,7 +772,9 @@ function Store({
       {school && selection && (
         <BookingFlow
           key={selection}
-          id={selection}
+          id={selection === "cart" ? "" : selection}
+          cart={cartOpen ? cart : []}
+          onCart={setCart}
           school={school}
           partner={partner}
           defaults={{
@@ -580,9 +783,9 @@ function Store({
             language: lessonLanguage || undefined,
           }}
           close={close}
-          onConfirm={(v) => {
+          onPaid={(vouchers) => {
             setSelection("");
-            setConfirmation(v);
+            setConfirmation(vouchers);
             void refresh();
           }}
         />
@@ -590,17 +793,45 @@ function Store({
       {confirmation && (
         <Dialog
           title={t("confirmation")}
+          subtitle={
+            confirmation.length > 1
+              ? tr("{count} lessons booked", { count: confirmation.length })
+              : undefined
+          }
           onClose={() => setConfirmation(null)}
           wide
         >
           <div className="dialog-form">
-            <VoucherView
-              value={confirmation}
-              name={settings?.name ?? "Scuola Sci Seceda"}
-              onBack={() => setConfirmation(null)}
-            />
+            {confirmation.map((voucher) => (
+              <VoucherView
+                key={voucher.id}
+                value={voucher}
+                name={settings?.name ?? "Scuola Sci Seceda"}
+                onBack={() => setConfirmation(null)}
+              />
+            ))}
           </div>
         </Dialog>
+      )}
+      {cartOpen && !selection && !confirmation && (
+        <div
+          className="store-cartbar"
+          role="region"
+          aria-label={tr("Your cart")}
+        >
+          <ShoppingBag size={19} />
+          <span>
+            <strong>
+              {cart.length === 1
+                ? tr("1 lesson in your cart")
+                : tr("{count} lessons in your cart", { count: cart.length })}
+            </strong>
+            <small>{euro(cartTotal, l)}</small>
+          </span>
+          <Button onClick={() => select("cart")}>
+            {tr("Check out")} <ArrowRight size={15} />
+          </Button>
+        </div>
       )}
       {school?.demo && (
         <div className="store-demo">

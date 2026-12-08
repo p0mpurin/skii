@@ -74,6 +74,15 @@ export const checkout = (input: Omit<BookingInput, "source">, key: string) =>
     headers: { "Content-Type": "application/json", "Idempotency-Key": key },
     body: JSON.stringify(input),
   });
+export const checkoutCart = (
+  cart: Omit<BookingInput, "source">[],
+  key: string,
+) =>
+  schoolRequest<{ vouchers: Voucher[] }>("?view=public", {
+    method: "POST",
+    headers: { "Content-Type": "application/json", "Idempotency-Key": key },
+    body: JSON.stringify({ cart }),
+  });
 export const errorMessage = (error: unknown) =>
   error instanceof Error
     ? error.message

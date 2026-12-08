@@ -293,6 +293,53 @@ test("concurrent storefront requests cannot both purchase a group's last seat", 
   ).toHaveLength(1);
 });
 
+test("a storefront cart books every lesson together, or none of them", async ({
+  request,
+}) => {
+  const { snapshot: s }: { snapshot: Snapshot } = await (
+    await request.get("/api/school")
+  ).json();
+  const product = s.products.find((p) => p.discipline === "Ski")!;
+  const lesson = (start: number): Omit<BookingInput, "source"> => ({
+    productId: product.id,
+    date: "2027-02-02",
+    start,
+    duration: 60,
+    locationId: s.settings.locations[0].id,
+    customer: {
+      name: "Cart Payer",
+      email: "cart-payer@example.com",
+      phone: "+390471500777",
+      language: "en",
+    },
+    participants: [
+      { name: "Cart Skier", age: 30, level: "Beginner", language: "en" },
+    ],
+    checkout: "Full",
+  });
+  const post = (cart: Omit<BookingInput, "source">[]) =>
+    request.post("/api/school?view=public", {
+      data: { cart },
+      headers: { "Idempotency-Key": randomUUID() },
+    });
+  const count = async () => {
+    const state: Snapshot = (await (await request.get("/api/school")).json())
+      .snapshot;
+    const payer = state.customers.find(
+      (c) => c.email === "cart-payer@example.com",
+    );
+    return state.reservations.filter((r) => r.customerId === payer?.id)
+      .length;
+  };
+  // A start outside opening hours fails, and takes the valid lesson with it.
+  expect((await post([lesson(600), lesson(60)])).ok()).toBeFalsy();
+  expect(await count()).toBe(0);
+  const paid = await post([lesson(600), lesson(840)]);
+  expect(paid.ok(), await paid.text()).toBeTruthy();
+  expect((await paid.json()).vouchers).toHaveLength(2);
+  expect(await count()).toBe(2);
+});
+
 test("weekly planner remains navigable with 50 instructors", async ({
   page,
   request,
