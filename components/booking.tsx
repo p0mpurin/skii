@@ -169,13 +169,18 @@ export function TaxCodeField({
   value,
   onChange,
   required,
+  nonResident,
+  onNonResident,
 }: {
   value?: string;
   onChange?: (value: string) => void;
   required?: boolean;
+  /** With onNonResident, offers "lives outside Italy" in place of a code. */
+  nonResident?: boolean;
+  onNonResident?: (value: boolean) => void;
 }) {
   const { tr } = useUi();
-  return (
+  const field = (
     <Field label={tr("Codice fiscale")}>
       <input
         name="taxCode"
@@ -183,16 +188,33 @@ export function TaxCodeField({
         autoCapitalize="characters"
         spellCheck={false}
         pattern="[A-Za-z0-9]{16}|[0-9]{11}"
-        placeholder={required ? undefined : tr("Optional")}
-        required={required}
+        placeholder={
+          nonResident ? tr("Not needed") : required ? undefined : tr("Optional")
+        }
+        required={required && !nonResident}
+        disabled={nonResident}
         {...(onChange
           ? {
-              value: value ?? "",
+              value: nonResident ? "" : (value ?? ""),
               onChange: (event) => onChange(event.target.value.toUpperCase()),
             }
           : { defaultValue: value })}
       />
     </Field>
+  );
+  if (!onNonResident) return field;
+  return (
+    <div className="tax-code-field">
+      {field}
+      <label className="check">
+        <input
+          type="checkbox"
+          checked={!!nonResident}
+          onChange={(event) => onNonResident(event.target.checked)}
+        />
+        {tr("Not resident in Italy")}
+      </label>
+    </div>
   );
 }
 
@@ -693,6 +715,14 @@ export function BookingForm({
               value={contact.taxCode}
               required={school.settings.requireTaxCode !== false}
               onChange={(taxCode) => setContact({ ...contact, taxCode })}
+              nonResident={contact.nonResident}
+              onNonResident={(nonResident) =>
+                setContact({
+                  ...contact,
+                  nonResident,
+                  taxCode: nonResident ? undefined : contact.taxCode,
+                })
+              }
             />
             <Field label={tr("Email")}>
               <input

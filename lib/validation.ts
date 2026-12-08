@@ -104,6 +104,7 @@ const customer = contact.extend({
   family: z.array(personSchema).max(30),
   notes,
   taxCode,
+  nonResident: z.boolean().optional(),
   address: postalAddress.optional(),
 });
 const input = z.object({
@@ -117,6 +118,7 @@ const input = z.object({
   customer: contact.extend({
     id: id.optional(),
     taxCode,
+    nonResident: z.boolean().optional(),
     address: z
       .object({
         street: z.string().trim().max(80),
@@ -581,7 +583,10 @@ export const publicBookingSchema = input
     customer: true,
   })
   .extend({
-    customer: contact.extend({ taxCode }),
+    customer: contact.extend({
+      taxCode,
+      nonResident: z.boolean().optional(),
+    }),
     checkout: z.literal("Full"),
   });
 /** Several lessons paid together online: all are booked, or none. */

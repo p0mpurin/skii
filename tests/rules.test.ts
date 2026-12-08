@@ -718,6 +718,26 @@ test("the paying customer's codice fiscale is required unless the school turns i
     () => applyMutation(s, mutationSchema.parse({ type: "booking", input })),
     /codice fiscale/,
   );
+  // A guest living abroad has none to give.
+  const abroad = applyMutation(
+    s,
+    mutationSchema.parse({
+      type: "booking",
+      input: {
+        ...input,
+        customer: {
+          ...input.customer,
+          email: "abroad@example.com",
+          nonResident: true,
+        },
+      },
+    }),
+  );
+  const guest = s.customers.find(
+    (c) => c.id === s.reservations.find((r) => r.id === abroad.id)!.customerId,
+  )!;
+  assert.equal(guest.nonResident, true);
+  assert.equal(guest.taxCode, undefined);
   s.settings.requireTaxCode = false;
   assert.ok(
     applyMutation(s, mutationSchema.parse({ type: "booking", input })).id,

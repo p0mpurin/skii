@@ -185,6 +185,8 @@ export type PostalAddress = {
 export type Customer = Name & {
   id: string;
   taxCode?: string;
+  /** Lives outside Italy, so has no codice fiscale. */
+  nonResident?: boolean;
   address?: PostalAddress;
   /** Where the guest is staying, for reaching them during the week. */
   hotel?: string;
@@ -443,6 +445,7 @@ export type BookingInput = {
   customer: Name & {
     id?: string;
     taxCode?: string;
+    nonResident?: boolean;
     address?: PostalAddress;
     hotel?: string;
     nationality?: string;

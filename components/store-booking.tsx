@@ -1140,6 +1140,14 @@ export function BookingFlow({
                       onChange={(taxCode) =>
                         setContact({ ...contact, taxCode })
                       }
+                      nonResident={contact.nonResident}
+                      onNonResident={(nonResident) =>
+                        setContact({
+                          ...contact,
+                          nonResident,
+                          taxCode: nonResident ? undefined : contact.taxCode,
+                        })
+                      }
                     />
                     <Field label={t("preferredLanguage")}>
                       <select

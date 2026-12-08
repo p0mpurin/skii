@@ -1377,5 +1377,8 @@
   "{count} lessons booked": "{count} Stunden gebucht",
   "1 lesson in your cart": "1 Stunde im Warenkorb",
   "{count} lessons in your cart": "{count} Stunden im Warenkorb",
-  "Check out": "Zur Kasse"
+  "Check out": "Zur Kasse",
+  "Not needed": "Nicht nötig",
+  "Enter the paying customer’s codice fiscale, or tick that they live outside Italy.": "Gib die Steuernummer des zahlenden Kunden ein oder kreuze an, dass er nicht in Italien wohnt.",
+  "Not resident in Italy": "Nicht in Italien wohnhaft"
 }

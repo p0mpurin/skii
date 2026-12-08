@@ -231,13 +231,19 @@ export function reserveBooking(
   token: string,
 ) {
   const r = fromBooking(s, input, "SO-" + s.nextNumber, token, now());
-  const { id, taxCode, firstName, lastName, name, email, phone, language } =
+  const { id, firstName, lastName, name, email, phone, language } =
     input.customer;
+  // Guests living abroad have no codice fiscale to give.
+  const nonResident = !!input.customer.nonResident;
+  const taxCode = nonResident ? undefined : input.customer.taxCode;
+  const saved = id ? s.customers.find((c) => c.id === id) : undefined;
   requireRule(
     s.settings.requireTaxCode === false ||
       taxCode ||
-      (id && s.customers.find((c) => c.id === id)?.taxCode),
-    "Enter the paying customer’s codice fiscale.",
+      nonResident ||
+      saved?.taxCode ||
+      saved?.nonResident,
+    "Enter the paying customer’s codice fiscale, or tick that they live outside Italy.",
   );
   const named =
     firstName && lastName ? fullName(firstName, lastName) : { name };
@@ -279,6 +285,8 @@ export function reserveBooking(
   }));
   if (input.customer.id) requireRule(customer, "Customer not found.");
   const existing = !!customer;
+  if (customer && nonResident && !customer.taxCode) customer.nonResident = true;
+  if (customer && taxCode) delete customer.nonResident;
   if (!customer) {
     customer = {
       id: randomUUID(),
@@ -287,6 +295,7 @@ export function reserveBooking(
       phone,
       language,
       taxCode,
+      ...(nonResident ? { nonResident } : {}),
       notes: "",
       family: [],
     } satisfies Customer;
@@ -1043,6 +1052,8 @@ export function applyMutation(
       c.hotel ??= saved?.hotel;
       c.nationality ??= saved?.nationality;
       c.consent ??= saved?.consent;
+      if (c.taxCode) delete c.nonResident;
+      else c.nonResident ??= saved?.nonResident;
       if (c.address && !Object.values(c.address).some(Boolean))
         delete c.address;
       upsert(s.customers, c);
