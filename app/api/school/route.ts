@@ -15,6 +15,7 @@ import { mutationSchema, publicBookingSchema } from "@/lib/validation";
 import {
   deskStamp,
   romeDate,
+  shiftDate,
   type Mutation,
   type PublicSchool,
   type Snapshot,
@@ -188,7 +189,12 @@ export async function GET(req: Request) {
     const url = new URL(req.url);
     const get = (k: string) => url.searchParams.get(k) ?? "";
     const view = get("view");
-    if (view === "public" || view === "slots" || view === "voucher") {
+    if (
+      view === "public" ||
+      view === "slots" ||
+      view === "days" ||
+      view === "voucher"
+    ) {
       const s = await repository.read();
       const partnerId = get("partner");
       const partner =
@@ -196,9 +202,39 @@ export async function GET(req: Request) {
         !!s.office.partners?.some(
           (item) => item.active && item.id === partnerId,
         );
-      if (partnerId && !partner && (view === "public" || view === "slots"))
+      if (partnerId && !partner && view !== "voucher")
         return json({ error: "This booking partner is unavailable." }, 404);
       if (view === "public") return json(publicSchool(s, partner));
+      if (view === "days") {
+        // One calendar page: for each day, how many start times are free
+        // and the lowest price, so guests see where to click before they do.
+        const from = get("from");
+        const count = Math.min(42, Math.max(1, Number(get("days")) || 31));
+        if (checkoutMode() === "closed" || !/^\d{4}-\d{2}-\d{2}$/.test(from))
+          return json([]);
+        const schedule = readOnlySchedule(s);
+        return json(
+          Array.from({ length: count }, (_, n) => {
+            const date = shiftDate(from, n);
+            const slots = availability(schedule, {
+              productId: get("productId"),
+              date,
+              duration: Number(get("duration")),
+              locationId: get("locationId"),
+              preferredInstructorId: get("preferredInstructorId"),
+              quantity: Number(get("quantity") || 1),
+              rateSource: partner ? "Hotel / agency" : undefined,
+            });
+            return {
+              date,
+              count: slots.length,
+              from: slots.length
+                ? Math.min(...slots.map((slot) => slot.price))
+                : null,
+            };
+          }),
+        );
+      }
       if (view === "slots")
         return json(
           checkoutMode() === "closed"

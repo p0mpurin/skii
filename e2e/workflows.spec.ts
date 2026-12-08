@@ -25,11 +25,15 @@ test("customer pays in full, admin assigns an instructor and checks the receipt"
   });
   await lesson.getByRole("button", { name: "View availability" }).click();
   const checkout = page.getByRole("dialog");
-  await expect(checkout.getByLabel("Duration")).toHaveValue("120");
-  await checkout
-    .getByLabel("Lesson date", { exact: true })
-    .first()
-    .fill("2027-01-26");
+  // Step 1: the lesson, priced as it is shaped.
+  await expect(checkout.getByRole("radio", { name: /^2 h €/ })).toBeChecked();
+  await expect(checkout.locator(".bk-total")).toContainText("€131.50");
+  await checkout.getByRole("button", { name: "Continue" }).click();
+  // Step 2: a calendar of days with room, then the day's start times.
+  await expect(
+    checkout.getByRole("button", { name: "Tuesday 26 January" }),
+  ).toContainText("€130");
+  await checkout.getByRole("button", { name: "Tuesday 26 January" }).click();
   await checkout.getByRole("button", { name: "09:00", exact: true }).click();
   await checkout.getByRole("button", { name: "Continue" }).click();
   await checkout.getByLabel("First name").fill("Dana");

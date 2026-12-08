@@ -2,10 +2,8 @@
 import {
   useCallback,
   useEffect,
-  useRef,
   useState,
   type CSSProperties,
-  type FormEvent,
 } from "react";
 import { NextIntlClientProvider, useLocale, useTranslations } from "next-intl";
 import Image from "next/image";
@@ -15,39 +13,28 @@ import {
   ArrowLeft,
   ArrowRight,
   CalendarDays,
-  Check,
   ChevronRight,
   Clock3,
-  LockKeyhole,
   MapPin,
   MountainSnow,
   Snowflake,
+  Ticket,
   Users,
 } from "lucide-react";
 import {
   clock,
-  sexes,
   euro,
   formatDay,
   languageNames,
   languages,
   levels,
-  shiftDate,
-  type BookingInput,
   type Language,
   type Person,
   type PublicSchool,
   type Voucher,
-  season,
 } from "@/lib/model";
-import { channelRate, price } from "@/lib/rules";
-import { DEFAULT_ONLINE_FEE } from "@/lib/office-model";
-import {
-  checkout,
-  errorMessage,
-  fetchPublic,
-  schoolRequest,
-} from "@/lib/client";
+import { channelRate } from "@/lib/rules";
+import { errorMessage, fetchPublic } from "@/lib/client";
 import { messages } from "@/lib/messages";
 import { LanguagePicker, useUi } from "./app-language";
 import {
@@ -61,7 +48,8 @@ import {
   Progress,
   cn,
 } from "./ui";
-import { emptyPerson, NameFields, TaxCodeField, VoucherView } from "./booking";
+import { VoucherView } from "./booking";
+import { BookingFlow } from "./store-booking";
 
 export function Storefront({ partner = "" }: { partner?: string }) {
   const [school, setSchool] = useState<PublicSchool>();
@@ -227,6 +215,35 @@ function Store({
           </Button>
         </div>
       </section>
+      <section className="store-how" aria-label={tr("How booking works")}>
+        <ol className="store-frame">
+          {[
+            [
+              <MountainSnow size={20} key="a" />,
+              tr("Choose a lesson"),
+              tr("Private coaching or a small group course."),
+            ],
+            [
+              <CalendarDays size={20} key="b" />,
+              tr("Pick a day and time"),
+              tr("Free times and prices, live."),
+            ],
+            [
+              <Ticket size={20} key="c" />,
+              tr("Pay and get your voucher"),
+              tr("Confirmed at once, on your phone."),
+            ],
+          ].map(([icon, head, text], n) => (
+            <li key={n}>
+              <span className="store-how-icon">{icon}</span>
+              <span>
+                <strong>{head}</strong>
+                <small>{text}</small>
+              </span>
+            </li>
+          ))}
+        </ol>
+      </section>
       <main className="store-frame store-main">
         {!school &&
           (error ? (
@@ -324,7 +341,20 @@ function Store({
               )}
               <div className="catalog-grid">
                 {products.map((p) => (
-                  <article className="catalog-card" key={p.id}>
+                  <article
+                    className={cn(
+                      "catalog-card",
+                      settings?.publicEnabled && "clickable",
+                    )}
+                    key={p.id}
+                    onClick={(e) => {
+                      if (
+                        settings?.publicEnabled &&
+                        !(e.target as HTMLElement).closest("button")
+                      )
+                        select(p.id);
+                    }}
+                  >
                     {p.imageUrl && (
                       <div
                         aria-hidden
@@ -361,12 +391,12 @@ function Store({
                     </p>
                     <footer>
                       <span>
+                        <small>{tr("From")}</small>
                         <strong>{euro(p.onlineRate ?? p.base, l)}</strong>
                         <small>{t("perHour")}</small>
                       </span>
                       <Button
                         size="small"
-                        variant="outline"
                         disabled={!settings?.publicEnabled}
                         onClick={() => select(p.id)}
                       >
@@ -376,7 +406,21 @@ function Store({
                   </article>
                 ))}
                 {courses.map((c) => (
-                  <article className="catalog-card" key={c.id}>
+                  <article
+                    className={cn(
+                      "catalog-card",
+                      !!c.seats && settings?.publicEnabled && "clickable",
+                    )}
+                    key={c.id}
+                    onClick={(e) => {
+                      if (
+                        c.seats &&
+                        settings?.publicEnabled &&
+                        !(e.target as HTMLElement).closest("button")
+                      )
+                        select(c.id);
+                    }}
+                  >
                     {c.imageUrl && (
                       <div
                         aria-hidden
@@ -401,7 +445,9 @@ function Store({
                     <p>
                       <Users size={16} />{" "}
                       {t("ages", { min: c.minAge, max: c.maxAge })} ·{" "}
-                      {c.seats ? t("seats", { count: c.seats }) : t("full")}
+                      <span className={cn(c.seats > 0 && c.seats <= 3 && "few")}>
+                        {c.seats ? t("seats", { count: c.seats }) : t("full")}
+                      </span>
                     </p>
                     <footer>
                       <span>
@@ -420,7 +466,7 @@ function Store({
                       </span>
                       <Button
                         size="small"
-                        variant="outline"
+                        variant={c.seats ? undefined : "outline"}
                         disabled={!c.seats || !settings?.publicEnabled}
                         onClick={() => select(c.id)}
                       >
@@ -523,7 +569,7 @@ function Store({
         </div>
       </footer>
       {school && selection && (
-        <Checkout
+        <BookingFlow
           key={selection}
           id={selection}
           school={school}
@@ -533,11 +579,6 @@ function Store({
             level: skill || undefined,
             language: lessonLanguage || undefined,
           }}
-          title={tr(
-            school.products.find((p) => p.id === selection)?.name ??
-              school.courses.find((c) => c.id === selection)?.name ??
-              "",
-          )}
           close={close}
           onConfirm={(v) => {
             setSelection("");
@@ -571,634 +612,5 @@ function Store({
         </div>
       )}
     </div>
-  );
-}
-type Quote = { start: number; price: number; preferredAvailable: boolean };
-function Checkout({
-  id,
-  school,
-  partner,
-  title,
-  close,
-  onConfirm,
-  defaults,
-}: {
-  id: string;
-  school: PublicSchool;
-  partner: string;
-  title: string;
-  close: () => void;
-  onConfirm: (v: Voucher) => void;
-  defaults: { age?: number; level?: Person["level"]; language?: Language };
-}) {
-  const { tr } = useUi();
-  const t = useTranslations();
-  const l = useLocale() as Language;
-  const p = school.products.find((p) => p.id === id);
-  const course = school.courses.find((c) => c.id === id);
-  const [step, setStep] = useState(1);
-  const minAge = course?.minAge ?? p?.minAge ?? 3;
-  const maxAge = course?.maxAge ?? p?.maxAge ?? 110;
-  const initialAge =
-    defaults.age ?? course?.minAge ?? Math.min(maxAge, Math.max(minAge, 30));
-  const [date, setDate] = useState(
-    course?.sessions[0].date ?? school.settings.demoDate,
-  );
-  const [duration, setDuration] = useState(
-    course?.sessions[0].duration ??
-      (p?.durations.includes(120) ? 120 : (p?.durations[0] ?? 120)),
-  );
-  const [locationId, setLocation] = useState(
-    course?.locationId ?? school.settings.locations[0].id,
-  );
-  const [qty, setQty] = useState(1);
-  const [preferred, setPreferred] = useState("");
-  const [quote, setQuote] = useState<Quote | null>(null);
-  const [quotes, setQuotes] = useState<Quote[] | null>(null);
-  const [error, setError] = useState("");
-  const [infoError, setInfoError] = useState("");
-  const [people, setPeople] = useState<Person[]>([
-    emptyPerson(
-      defaults.language ?? l,
-      initialAge,
-      course?.level ?? defaults.level,
-    ),
-  ]);
-  const [smsOptIn, setSmsOptIn] = useState(false);
-  const [contact, setContact] = useState<BookingInput["customer"]>({
-    name: "",
-    email: "",
-    phone: "",
-    language: l,
-  });
-  const [fail, setFail] = useState(false);
-  const [busy, setBusy] = useState(false);
-  const retryKey = useRef("");
-  const availableInstructors = school.instructors.filter(
-    (i) =>
-      p &&
-      i.disciplines.includes(p.discipline) &&
-      i.locations.includes(locationId),
-  );
-  const selectedLocation = school.settings.locations.find(
-    (x) => x.id === locationId,
-  );
-  const total = course
-    ? channelRate(
-        course,
-        course.price,
-        "Online storefront",
-        course.sessions[0].date,
-      ) * qty
-    : (quote?.price ??
-      (p
-        ? price(p, duration, qty, date, school.settings, "Online storefront")
-        : 0));
-  const fee = school.settings.onlineFeeCents ?? DEFAULT_ONLINE_FEE;
-  const dueNow = total + fee;
-  useEffect(() => {
-    if (!p || !date || step !== 1) return;
-    const controller = new AbortController();
-    const query = new URLSearchParams({
-      view: "slots",
-      productId: p.id,
-      date,
-      duration: String(duration),
-      locationId,
-      quantity: String(qty),
-      preferredInstructorId: preferred,
-      partner,
-    });
-    async function update() {
-      if (document.hidden) return;
-      try {
-        const value = await schoolRequest<Quote[]>("?" + query, {
-          signal: controller.signal,
-        });
-        if (controller.signal.aborted) return;
-        setQuotes(value);
-        setInfoError("");
-        setQuote((prev) =>
-          prev ? (value.find((q) => q.start === prev.start) ?? null) : null,
-        );
-      } catch (e) {
-        if (!controller.signal.aborted) {
-          setInfoError(errorMessage(e));
-          setQuotes([]);
-        }
-      }
-    }
-    void update();
-    const timer = setInterval(update, 8000);
-    const channel = new BroadcastChannel("skioffice-school");
-    channel.addEventListener("message", update);
-    window.addEventListener("focus", update);
-    return () => {
-      controller.abort();
-      clearInterval(timer);
-      channel.close();
-      window.removeEventListener("focus", update);
-    };
-  }, [p, date, duration, locationId, qty, preferred, step, partner]);
-  function edit() {
-    setQuotes(null);
-    setQuote(null);
-    setError("");
-    setInfoError("");
-    retryKey.current = "";
-  }
-  async function next(e: FormEvent<HTMLFormElement>) {
-    e.preventDefault();
-    setError("");
-    if (step === 1) {
-      if (!course && !quote) {
-        setError(t("selectTime"));
-        return;
-      }
-      setPeople(
-        Array.from(
-          { length: qty },
-          (_, i) =>
-            people[i] ??
-            emptyPerson(
-              defaults.language ?? l,
-              initialAge,
-              course?.level ?? defaults.level,
-            ),
-        ),
-      );
-      setStep(2);
-      return;
-    }
-    if (step === 2) {
-      setStep(3);
-      return;
-    }
-    setBusy(true);
-    if (!retryKey.current) retryKey.current = crypto.randomUUID();
-    try {
-      const result = await checkout(
-        {
-          productId: p?.id,
-          courseId: course?.id,
-          date,
-          start: course?.sessions[0].start ?? quote!.start,
-          duration,
-          locationId,
-          participants: people,
-          customer: contact,
-          smsOptIn,
-          partnerId: partner || undefined,
-          preferredInstructorId: preferred || null,
-          checkout: "Full",
-          simulateFailure: fail,
-        },
-        retryKey.current,
-      );
-      if (result.redirectUrl) {
-        location.assign(result.redirectUrl);
-        return;
-      }
-      if (!result.voucher)
-        throw new Error("Booking confirmation is unavailable.");
-      const ch = new BroadcastChannel("skioffice-school");
-      ch.postMessage("booking");
-      ch.close();
-      onConfirm(result.voucher);
-    } catch (e) {
-      setError(errorMessage(e));
-    } finally {
-      setBusy(false);
-    }
-  }
-  return (
-    <Dialog title={title} subtitle={t("steps", { step })} onClose={close} wide>
-      <div className="booking-steps">
-        {[t("step1"), t("step2"), t("step3")].map((s, n) => (
-          <span key={s} className={cn(step >= n + 1 && "selected")}>
-            <i>{step > n + 1 ? <Check size={13} /> : n + 1}</i>
-            {s}
-          </span>
-        ))}
-      </div>
-      <form className="dialog-form checkout-form" onSubmit={next}>
-        {step === 1 && (
-          <>
-            {course ? (
-              <div className="notice">
-                <CalendarDays size={18} />
-                <div>
-                  <strong>
-                    {course.sessions
-                      .map(
-                        (s) =>
-                          formatDay(s.date, undefined, l) +
-                          " " +
-                          clock(s.start),
-                      )
-                      .join(" · ")}
-                  </strong>
-                  <small>
-                    {t("ages", { min: course.minAge, max: course.maxAge })} ·{" "}
-                    {t(course.level)} ·{" "}
-                    {t("remaining", { count: course.seats })}
-                  </small>
-                </div>
-              </div>
-            ) : (
-              <>
-                <div className="form-grid">
-                  <Field label={t("date")}>
-                    <input
-                      type="date"
-                      required
-                      min={
-                        season(school.settings, school.settings.demoDate)
-                          .start > school.settings.demoDate
-                          ? season(school.settings, school.settings.demoDate)
-                              .start
-                          : school.settings.demoDate
-                      }
-                      max={
-                        season(school.settings, school.settings.demoDate).end
-                      }
-                      value={date}
-                      onChange={(e) => {
-                        edit();
-                        setDate(e.target.value);
-                      }}
-                    />
-                  </Field>
-                  <Field label={t("duration")}>
-                    <select
-                      value={duration}
-                      onChange={(e) => {
-                        edit();
-                        setDuration(Number(e.target.value));
-                      }}
-                    >
-                      {p?.durations.map((d) => (
-                        <option key={d} value={d}>
-                          {t("minute", { count: d })}
-                        </option>
-                      ))}
-                    </select>
-                  </Field>
-                </div>
-                <div className="date-strip" aria-label={t("date")}>
-                  {Array.from({ length: 7 }, (_, n) =>
-                    shiftDate(school.settings.demoDate, n),
-                  ).map((d) => (
-                    <button
-                      type="button"
-                      key={d}
-                      className={d === date ? "selected" : ""}
-                      onClick={() => {
-                        if (d !== date) {
-                          edit();
-                          setDate(d);
-                        }
-                      }}
-                    >
-                      <span>{formatDay(d, { weekday: "short" }, l)}</span>
-                      <strong>{formatDay(d, { day: "numeric" }, l)}</strong>
-                    </button>
-                  ))}
-                </div>
-                <div className="form-grid">
-                  <Field label={t("meeting")}>
-                    <select
-                      value={locationId}
-                      onChange={(e) => {
-                        edit();
-                        setLocation(e.target.value);
-                        setPreferred("");
-                      }}
-                    >
-                      {school.settings.locations.map((x) => (
-                        <option key={x.id} value={x.id}>
-                          {x.name}
-                        </option>
-                      ))}
-                    </select>
-                  </Field>
-                  <Field label={t("prefer")}>
-                    <select
-                      value={preferred}
-                      onChange={(e) => {
-                        edit();
-                        setPreferred(e.target.value);
-                      }}
-                    >
-                      <option value="">{t("any")}</option>
-                      {availableInstructors.map((i) => (
-                        <option value={i.id} key={i.id}>
-                          {i.name}
-                        </option>
-                      ))}
-                    </select>
-                  </Field>
-                </div>
-              </>
-            )}
-            <Field label={t("quantity")}>
-              <select
-                value={qty}
-                onChange={(e) => {
-                  edit();
-                  setQty(Number(e.target.value));
-                }}
-              >
-                {Array.from(
-                  {
-                    length: Math.min(
-                      20,
-                      course?.seats ?? p?.maxParticipants ?? 1,
-                    ),
-                  },
-                  (_, n) => (
-                    <option value={n + 1} key={n}>
-                      {n + 1}
-                    </option>
-                  ),
-                )}
-              </select>
-            </Field>
-            {p && (
-              <div>
-                <h3>{t("availability")}</h3>
-                {!quotes ? (
-                  <p className="muted">{t("checking")}</p>
-                ) : quotes.length === 0 ? (
-                  <Empty title={infoError || t("noSlots")} />
-                ) : (
-                  <div className="time-grid">
-                    {quotes.map((q) => (
-                      <button
-                        type="button"
-                        key={q.start}
-                        className={q.start === quote?.start ? "selected" : ""}
-                        aria-pressed={q.start === quote?.start}
-                        onClick={() => {
-                          setQuote(q);
-                          retryKey.current = "";
-                        }}
-                      >
-                        {clock(q.start)}
-                        {q.preferredAvailable && (
-                          <Check size={13} aria-label={t("preferred")} />
-                        )}
-                      </button>
-                    ))}
-                  </div>
-                )}
-              </div>
-            )}
-          </>
-        )}
-        {step === 2 &&
-          people.map((person, n) => (
-            <fieldset key={n} className="person-fields">
-              <legend>{t("participant", { number: n + 1 })}</legend>
-              <div className="form-grid">
-                <NameFields
-                  person={person}
-                  firstLabel={t("firstName")}
-                  lastLabel={t("lastName")}
-                  onChange={(name) =>
-                    setPeople(
-                      people.map((p, i) => (i === n ? { ...p, ...name } : p)),
-                    )
-                  }
-                />
-                <Field label={t("sex")}>
-                  <select
-                    value={person.sex ?? "Not specified"}
-                    onChange={(event) =>
-                      setPeople(
-                        people.map((p, i) =>
-                          i === n
-                            ? { ...p, sex: event.target.value as Person["sex"] }
-                            : p,
-                        ),
-                      )
-                    }
-                  >
-                    {sexes.map((value) => (
-                      <option key={value} value={value}>
-                        {t(
-                          value === "Female"
-                            ? "female"
-                            : value === "Male"
-                              ? "male"
-                              : "unspecified",
-                        )}
-                      </option>
-                    ))}
-                  </select>
-                </Field>
-                <Field label={t("age")}>
-                  <input
-                    required
-                    type="number"
-                    min={minAge}
-                    max={maxAge}
-                    value={person.age || ""}
-                    onChange={(e) =>
-                      setPeople(
-                        people.map((p, i) =>
-                          i === n ? { ...p, age: Number(e.target.value) } : p,
-                        ),
-                      )
-                    }
-                  />
-                </Field>
-                <Field label={t("level")}>
-                  <select
-                    value={person.level}
-                    onChange={(e) =>
-                      setPeople(
-                        people.map((p, i) =>
-                          i === n
-                            ? { ...p, level: e.target.value as Person["level"] }
-                            : p,
-                        ),
-                      )
-                    }
-                  >
-                    {(course ? [course.level] : levels).map((v) => (
-                      <option key={v} value={v}>
-                        {t(v)}
-                      </option>
-                    ))}
-                  </select>
-                </Field>
-                <Field label={t("preferredLanguage")}>
-                  <select
-                    value={person.language}
-                    onChange={(e) =>
-                      setPeople(
-                        people.map((p, i) =>
-                          i === n
-                            ? { ...p, language: e.target.value as Language }
-                            : p,
-                        ),
-                      )
-                    }
-                  >
-                    {languages.map((x) => (
-                      <option key={x} value={x}>
-                        {tr(languageNames[x])}
-                      </option>
-                    ))}
-                  </select>
-                </Field>
-              </div>
-            </fieldset>
-          ))}
-        {step === 3 && (
-          <>
-            <h3>{t("buyer")}</h3>
-            <div className="form-grid">
-              <NameFields
-                person={contact}
-                firstLabel={t("firstName")}
-                lastLabel={t("lastName")}
-                onChange={(name) => setContact({ ...contact, ...name })}
-              />
-              <label className="check">
-                <input
-                  type="checkbox"
-                  checked={smsOptIn}
-                  onChange={(event) => setSmsOptIn(event.target.checked)}
-                />
-                {tr("Send me SMS updates about this booking")}
-              </label>
-              <TaxCodeField
-                value={contact.taxCode}
-                required={school.settings.requireTaxCode}
-                onChange={(taxCode) => setContact({ ...contact, taxCode })}
-              />
-              <Field label={t("email")}>
-                <input
-                  required
-                  type="email"
-                  autoComplete="email"
-                  value={contact.email}
-                  onChange={(e) =>
-                    setContact({ ...contact, email: e.target.value })
-                  }
-                />
-              </Field>
-              <Field label={t("phone")}>
-                <input
-                  type="tel"
-                  autoComplete="tel"
-                  value={contact.phone}
-                  onChange={(e) =>
-                    setContact({ ...contact, phone: e.target.value })
-                  }
-                />
-              </Field>
-              <Field label={t("preferredLanguage")}>
-                <select
-                  value={contact.language}
-                  onChange={(e) =>
-                    setContact({
-                      ...contact,
-                      language: e.target.value as Language,
-                    })
-                  }
-                >
-                  {languages.map((x) => (
-                    <option key={x} value={x}>
-                      {tr(languageNames[x])}
-                    </option>
-                  ))}
-                </select>
-              </Field>
-            </div>
-            <div className="checkout-summary">
-              <h3>{t("summary")}</h3>
-              <p>
-                {formatDay(date, undefined, l)} ·{" "}
-                {clock(course?.sessions[0].start ?? quote!.start)} ·{" "}
-                {t("minute", { count: duration })}
-              </p>
-              <p>
-                <MapPin size={16} /> {selectedLocation?.meetingPoint}
-              </p>
-              <div>
-                <span>{t("lessonPrice")}</span>
-                <strong>{euro(total, l)}</strong>
-              </div>
-              {fee > 0 && (
-                <div>
-                  <span>{t("serviceFee")}</span>
-                  <strong>{euro(fee, l)}</strong>
-                </div>
-              )}
-              <div>
-                <strong>{t("payToday")}</strong>
-                <strong>{euro(dueNow, l)}</strong>
-              </div>
-            </div>
-            {school.checkoutMode === "stripe" && (
-              <div className="notice">
-                <LockKeyhole size={16} />
-                {t("stripePayment")}
-              </div>
-            )}
-            {school.checkoutMode !== "stripe" && school.demo && (
-              <div className="simulation">
-                <span>
-                  <LockKeyhole size={15} />
-                  {t("demoPayment")}
-                </span>
-                <select
-                  aria-label={t("simulate")}
-                  value={fail ? "fail" : "success"}
-                  onChange={(e) => setFail(e.target.value === "fail")}
-                >
-                  <option value="success">{t("success")}</option>
-                  <option value="fail">{t("failure")}</option>
-                </select>
-              </div>
-            )}
-          </>
-        )}
-        <ErrorText error={error} />
-        <footer className="dialog-actions">
-          {step > 1 ? (
-            <Button
-              variant="outline"
-              disabled={busy}
-              onClick={() => {
-                setError("");
-                setStep(step - 1);
-              }}
-            >
-              <ArrowLeft size={15} /> {t("back")}
-            </Button>
-          ) : (
-            <div>
-              <small>{t("total")}</small>
-              <strong>{euro(total, l)}</strong>
-            </div>
-          )}
-          <Button
-            type="submit"
-            disabled={busy || (!course && step === 1 && !quote)}
-          >
-            {step === 3
-              ? busy
-                ? t("paying")
-                : t("pay", { amount: euro(dueNow, l) })
-              : t("next")}{" "}
-            <ArrowRight size={16} />
-          </Button>
-        </footer>
-      </form>
-    </Dialog>
   );
 }
