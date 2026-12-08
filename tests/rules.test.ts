@@ -50,6 +50,7 @@ function privateInput(s: Snapshot): BookingInput {
       { name: "Demo Skier", age: 32, level: "Beginner", language: "en" },
     ],
     customer: {
+      taxCode: "TSTCUS80A01H5C0Z",
       name: "Demo Booker",
       email: "demo-booker@example.com",
       phone: "+390471555123",
@@ -264,13 +265,28 @@ test("instructor cards distinguish entire shifts, partial absences and days off"
   instructor.blocks = [block("partial", 730, 840)];
   assert.deepEqual(instructorDayStatus(instructor, day), {
     status: "partial",
-    absent: [{ start: 730, end: 750 }, { start: 810, end: 840 }],
+    absent: [
+      { start: 730, end: 750 },
+      { start: 810, end: 840 },
+    ],
   });
-  instructor.blocks = [block("morning", 540, 750), block("afternoon", 810, 990)];
+  instructor.blocks = [
+    block("morning", 540, 750),
+    block("afternoon", 810, 990),
+  ];
   assert.equal(instructorDayStatus(instructor, day).status, "absent");
-  assert.equal(instructorDayStatus(instructor, shiftDate(day, 1)).status, "scheduled");
-  assert.equal(instructorDayStatus({ ...instructor, shifts: [] }, day).status, "off-duty");
-  assert.equal(instructorDayStatus({ ...instructor, active: false }, day).status, "inactive");
+  assert.equal(
+    instructorDayStatus(instructor, shiftDate(day, 1)).status,
+    "scheduled",
+  );
+  assert.equal(
+    instructorDayStatus({ ...instructor, shifts: [] }, day).status,
+    "off-duty",
+  );
+  assert.equal(
+    instructorDayStatus({ ...instructor, active: false }, day).status,
+    "inactive",
+  );
 });
 test("new group course stops at capacity, releases a seat on cancellation and rejects age mismatches", () => {
   const s = seed();
@@ -382,11 +398,14 @@ test("demo bookings pay in full upfront and only legacy demo fixtures are repair
   const missing = s.reservations.find((r) => r.id === "PS-1002")!;
   const partial = s.reservations.find((r) => r.id === "PS-1058")!;
   s.payments = s.payments.filter((p) => p.reservationId !== missing.id);
-  Object.assign(s.payments.find((p) => p.reservationId === partial.id)!, {
-    kind: "Deposit",
-    cents: Math.round(partial.total * 0.3),
-    allocation: undefined,
-  });
+  Object.assign(
+    s.payments.find((p) => p.reservationId === partial.id)!,
+    {
+      kind: "Deposit",
+      cents: Math.round(partial.total * 0.3),
+      allocation: undefined,
+    },
+  );
   const live = structuredClone(s);
   live.demo = false;
   assert.deepEqual(upgradeDemoPayments(live).payments, s.payments);
@@ -667,4 +686,40 @@ test("a self-reported block is idempotent and office assignment rejects stale or
   assert.equal(booking.instructorId, replacement.instructor.id);
   assert.deepEqual(affectedLessons(school, report), []);
   assert.throws(() => applyMutation(school, action), /no longer needs/);
+});
+
+test("the paying customer's codice fiscale is required unless the school turns it off", () => {
+  const s = seed();
+  const product = s.products.find((p) => p.discipline === "Ski")!;
+  const input = {
+    productId: product.id,
+    date: shiftDate(s.settings.demoDate, 30),
+    start: 600,
+    duration: 60,
+    locationId: s.settings.locations[0].id,
+    source: "Walk-in" as const,
+    deskPaymentMethod: "Cash" as const,
+    participants: [
+      {
+        name: "Fiscal Test",
+        age: 30,
+        level: "Beginner" as const,
+        language: "en" as const,
+      },
+    ],
+    customer: {
+      name: "No Code",
+      email: "no-code@example.com",
+      phone: "+390471000111",
+      language: "en" as const,
+    },
+  };
+  assert.throws(
+    () => applyMutation(s, mutationSchema.parse({ type: "booking", input })),
+    /codice fiscale/,
+  );
+  s.settings.requireTaxCode = false;
+  assert.ok(
+    applyMutation(s, mutationSchema.parse({ type: "booking", input })).id,
+  );
 });

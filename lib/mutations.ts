@@ -234,7 +234,7 @@ export function reserveBooking(
   const { id, taxCode, firstName, lastName, name, email, phone, language } =
     input.customer;
   requireRule(
-    !s.settings.requireTaxCode ||
+    s.settings.requireTaxCode === false ||
       taxCode ||
       (id && s.customers.find((c) => c.id === id)?.taxCode),
     "Enter the paying customer’s codice fiscale.",

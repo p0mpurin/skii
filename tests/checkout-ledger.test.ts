@@ -22,6 +22,7 @@ function setup() {
       { name: "New Skier", age: 25, level: "Beginner", language: "en" },
     ],
     customer: {
+      taxCode: "TSTCUS80A01H5B0Z",
       name: "Booking Guest",
       email: "charge@example.com",
       phone: "",

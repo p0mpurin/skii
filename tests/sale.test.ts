@@ -28,6 +28,7 @@ function line(s: Snapshot, date: string, extra: Partial<BookingInput> = {}) {
       { name: "Mia Sale", age: 9, level: "Beginner", language: "en" },
     ],
     customer: {
+      taxCode: "TSTCUS80A01H5D0Z",
       name: "Sale Parent",
       email: "sale-parent@example.com",
       phone: "+390471000111",

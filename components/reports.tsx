@@ -614,7 +614,7 @@ export function Settings({
               <input
                 type="checkbox"
                 name="requireTaxCode"
-                defaultChecked={s.requireTaxCode}
+                defaultChecked={s.requireTaxCode !== false}
               />
               {tr("Require codice fiscale at booking")}
             </label>

@@ -397,6 +397,7 @@ export type Settings = {
   storefrontCopy: string;
   publicEnabled: boolean;
   autoAssign?: boolean;
+  /** On unless a school turns it off. */
   requireTaxCode?: boolean;
   skillCodes?: string[];
   /** Customer details the desk must fill in before selling. */

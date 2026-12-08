@@ -65,6 +65,7 @@ test("lessons cannot be booked or moved outside the season", () => {
       { name: "Late Skier", age: 30, level: "Beginner", language: "en" },
     ],
     customer: {
+      taxCode: "TSTCUS80A01H5G0Z",
       name: "Late Booker",
       email: "late@example.com",
       phone: "+390471555000",

@@ -580,7 +580,10 @@ export const publicBookingSchema = input
     requiredLanguage: true,
     customer: true,
   })
-  .extend({ customer: contact, checkout: z.literal("Full") });
+  .extend({
+    customer: contact.extend({ taxCode }),
+    checkout: z.literal("Full"),
+  });
 /** Several lessons paid together online: all are booked, or none. */
 export const publicCartSchema = z.object({
   cart: z.array(publicBookingSchema).min(1).max(8),

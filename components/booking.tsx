@@ -691,7 +691,7 @@ export function BookingForm({
             />
             <TaxCodeField
               value={contact.taxCode}
-              required={school.settings.requireTaxCode}
+              required={school.settings.requireTaxCode !== false}
               onChange={(taxCode) => setContact({ ...contact, taxCode })}
             />
             <Field label={tr("Email")}>

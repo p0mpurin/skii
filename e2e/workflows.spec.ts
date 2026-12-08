@@ -44,6 +44,7 @@ test("customer pays in full, admin assigns an instructor and checks the receipt"
   await checkout.getByLabel("Surname").fill("Booking");
   await checkout.getByLabel("Email address").fill("dana-browser@example.com");
   await checkout.getByLabel("Phone number").fill("+39 340 555 0198");
+  await checkout.getByLabel("Codice fiscale").fill("DNAGST80A01H501X");
   await checkout.getByLabel("Simulated payment outcome").selectOption("fail");
   await checkout.getByRole("button", { name: "Pay €131.50" }).click();
   await expect(checkout.getByRole("alert")).toContainText("declined");
@@ -270,6 +271,7 @@ test("concurrent storefront requests cannot both purchase a group's last seat", 
       name: "Group Parent",
       email: "group-parent@example.com",
       phone: "+390471500555",
+      taxCode: "GRPPRN80A01H501X",
       language: "en",
     },
     participants: [
@@ -310,6 +312,7 @@ test("a storefront cart books every lesson together, or none of them", async ({
       name: "Cart Payer",
       email: "cart-payer@example.com",
       phone: "+390471500777",
+      taxCode: "CRTPYR80A01H501X",
       language: "en",
     },
     participants: [
@@ -450,6 +453,7 @@ test("Ski Pilot keeps chats and meet-up pins scoped to the current assignment", 
         name: "Pilot Guest",
         email: "pilot-guest@example.com",
         phone: "",
+        taxCode: "PLTGST80A01H501X",
         language: "en",
       },
       checkout: "Full",
@@ -1004,6 +1008,7 @@ test("instructor absence alerts the office, which assigns a ranked replacement",
         name: "Replacement Test Guest",
         email: "replacement-test@example.com",
         phone: "+393405550125",
+        taxCode: "ABSGST80A01H501X",
         language: "en",
       },
       checkout: "Full",
