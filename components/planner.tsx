@@ -672,13 +672,6 @@ export function Planner({
         {mode === "Week" && d === today && (
           <i className="plan-today" aria-hidden />
         )}
-        {d === today && now !== null && now > min && now < max && (
-          <i
-            className="plan-now"
-            aria-hidden
-            style={{ left: (100 * (now - min)) / (max - min) + "%" }}
-          />
-        )}
         <div
           className="plan-cells"
           style={{ gridTemplateColumns: `repeat(${slots.length},1fr)` }}
@@ -1200,7 +1193,7 @@ export function Planner({
                   id={viewportId}
                   className="planner-scroll"
                   role="region"
-                  aria-label={tr("Instructor timetable")}
+                  aria-label={tr("Instructor calendar")}
                   tabIndex={0}
                   onKeyDown={(event) => {
                     if (event.target !== event.currentTarget) return;
@@ -1257,6 +1250,23 @@ export function Planner({
                             )}
                           </strong>
                         )}
+                        {d === today &&
+                          now !== null &&
+                          now > min &&
+                          now < max && (
+                            <b
+                              className="plan-now"
+                              aria-hidden
+                              style={
+                                {
+                                  "--now":
+                                    (100 * (now - min)) / (max - min) + "%",
+                                } as CSSProperties
+                              }
+                            >
+                              {clock(now)}
+                            </b>
+                          )}
                         <div
                           className="plan-times"
                           style={{

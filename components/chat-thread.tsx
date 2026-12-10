@@ -163,7 +163,7 @@ export function ChatThread({
           <textarea
             id="message-composer"
             placeholder={tr("Write a message…")}
-            rows={2}
+            rows={1}
             maxLength={1600}
             value={text}
             onChange={(e) => {
@@ -176,7 +176,7 @@ export function ChatThread({
             disabled={busy || !text.trim()}
             aria-label={tr("Send message")}
           >
-            <Send size={16} />
+            <Send size={18} aria-hidden />
           </Button>
           <ErrorText error={error} />
         </form>

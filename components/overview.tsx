@@ -486,7 +486,9 @@ export function ReservationTable({
                   </small>
                 </td>
                 <td>
-                  {i?.name ?? <span className="muted">{tr("Unassigned")}</span>}
+                  {i?.name ?? (
+                    <span className="needs-instructor">{tr("Unassigned")}</span>
+                  )}
                 </td>
                 <td>
                   <Badge value={r.status} />

@@ -297,7 +297,7 @@ export default async function PlanningDisplay({
           {tr("Compact rows")}
         </label>
         <button className="button primary" type="submit">
-          {tr("Show timetable")}
+          {tr("Show calendar")}
         </button>
         <Link className="button outline display-back" href="/?view=planner">
           {tr("Back to planning")}

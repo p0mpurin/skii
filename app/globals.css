@@ -12,7 +12,7 @@
   --accent: #1765e9;
   --accent-dark: #0953ce;
   --ink: #111c2e;
-  --muted: #5c6a80;
+  --muted: #4a586d;
   --border: #e2e8f0;
   --canvas: #f6f8fc;
   --blue-soft: #edf4ff;
@@ -89,7 +89,7 @@ textarea {
 }
 input::placeholder,
 textarea::placeholder {
-  color: #79879a;
+  color: #4f5a68;
 }
 button,
 input,
@@ -139,7 +139,7 @@ textarea {
   background: #f0f5fc;
 }
 .button.ghost {
-  color: #526177;
+  color: #4c5a6e;
   background: transparent;
 }
 .button.danger {
@@ -211,7 +211,7 @@ textarea {
 }
 .tile-icon.plain {
   background: #f3f6fa;
-  color: #687891;
+  color: #4d596c;
 }
 .avatar {
   width: 34px;
@@ -229,7 +229,7 @@ textarea {
 .avatar-small {
   width: 29px;
   height: 29px;
-  font-size: 10px;
+  font-size: 11px;
 }
 .avatar-large {
   width: 46px;
@@ -266,13 +266,13 @@ textarea {
 }
 .avatar-7 {
   background: #edeaff;
-  color: #5c56a4;
+  color: #555098;
 }
 .badge {
   display: inline-flex;
   align-items: center;
   gap: 5px;
-  color: #556478;
+  color: #4d5a6c;
   background: #f0f3f7;
   border-radius: 5px;
   padding: 3px 6px;
@@ -353,7 +353,7 @@ textarea {
   letter-spacing: 0;
   border: 1px solid #e0e8f2;
   background: #f4f7fb;
-  color: #586b84;
+  color: #4a5a6f;
   padding: 1px 6px;
   border-radius: 5px;
   vertical-align: 2px;
@@ -407,7 +407,7 @@ kbd {
   font-family: inherit;
   background: #f5f7fa;
   border: 1px solid #e3e9f1;
-  color: #60728b;
+  color: #4b596d;
   border-radius: 4px;
   padding: 1px 4px;
   display: inline-flex;

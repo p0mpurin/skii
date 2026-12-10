@@ -92,21 +92,21 @@
 }
 .workspace small,
 .sidebar-profile small {
-  font-size: 10.5px;
-  color: #68778e;
+  font-size: 11px;
+  color: #4e596b;
   margin-top: 2px;
 }
 .workspace > svg,
 .sidebar-profile > svg {
-  color: #748399;
+  color: #4e5a6b;
   flex: none;
 }
 .sidebar-nav {
   overflow: auto;
 }
 .sidebar-nav p {
-  font-size: 10px;
-  color: #748398;
+  font-size: 11px;
+  color: #4e5a6a;
   font-weight: 690;
   letter-spacing: 0.075em;
   padding-left: 10px;
@@ -146,7 +146,7 @@
   margin-left: auto;
   background: #fff3dc;
   color: #83520f;
-  font-size: 10px;
+  font-size: 11px;
   font-weight: 680;
   padding: 1px 5px;
   border-radius: 4px;
@@ -239,7 +239,7 @@
   gap: 10px;
 }
 .breadcrumb {
-  color: #64738a;
+  color: #4e596b;
   font-size: 13px;
   white-space: nowrap;
 }
@@ -260,7 +260,7 @@
   align-items: center;
   gap: 8px;
   padding: 0 9px;
-  color: #697a92;
+  color: #4d5a6b;
   border: 1px solid #e3eaf3;
   background: #f8fafd;
   border-radius: 7px;
@@ -338,7 +338,7 @@
   align-items: center;
   gap: 5px;
   color: #d4e9ff;
-  font-size: 10px;
+  font-size: 11px;
   font-weight: 750;
   letter-spacing: 0.105em;
   margin-bottom: 7px;
@@ -400,14 +400,14 @@
   justify-content: space-between;
 }
 .metric-heading > .button {
-  color: #718098;
+  color: #4e5a6c;
   width: 29px;
   height: 29px;
 }
 .metric-card p {
   margin-top: 11px;
   font-size: 12.5px;
-  color: #506076;
+  color: #4b5a6e;
   font-weight: 590;
 }
 .metric-card > strong {
@@ -423,7 +423,7 @@
   display: flex;
   align-items: center;
   gap: 3px;
-  color: #66758b;
+  color: #4e5a6b;
   font-size: 11.5px;
   margin-top: 5px;
   line-height: 1.35;
@@ -455,7 +455,7 @@
   position: absolute;
   right: 7px;
   pointer-events: none;
-  color: #65758b;
+  color: #4d5a6b;
 }
 .chart-legend {
   display: flex;
@@ -463,7 +463,7 @@
   gap: 13px;
   margin: 0 21px 7px;
   font-size: 11.5px;
-  color: #53637d;
+  color: #4b5971;
 }
 .chart-legend span,
 .planner-legend span {
@@ -508,7 +508,7 @@
   color: var(--accent);
 }
 .ops-rows button > svg {
-  color: #75849a;
+  color: #4e596a;
 }
 .ops-rows strong,
 .ops-rows small,
@@ -564,7 +564,7 @@ table {
 }
 th {
   background: #f7f9fd;
-  color: #56667b;
+  color: #4c5a6c;
   font-size: 11.5px;
   font-weight: 650;
 }
@@ -592,7 +592,7 @@ td small,
   display: block;
   margin-top: 2px;
   font-size: 10.8px;
-  color: #65758b;
+  color: #4d5a6b;
 }
 .table-person {
   display: flex;
@@ -656,7 +656,7 @@ td strong {
   border-radius: 7px;
   padding: 0 9px;
   min-height: 35px;
-  color: #6c7d96;
+  color: #4d596b;
 }
 .searchbox:focus-within {
   border-color: #6798f2;

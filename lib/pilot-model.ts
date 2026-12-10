@@ -224,7 +224,7 @@ export function updatePilotLesson(
           (privateLesson.packageDays ?? 1) === 1 &&
           !delivered &&
           privateLesson.duration === input.duration,
-        "This lesson has changed. Refresh the timetable.",
+        "This lesson has changed. Refresh the calendar.",
       );
       requireRule(
         input.date === (s.demo ? s.settings.demoDate : romeDate()) &&

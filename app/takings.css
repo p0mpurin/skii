@@ -168,7 +168,7 @@
   body.printing-takings .takings-table td,
   body.printing-takings .takings-table th {
     padding: 3px 6px;
-    font-size: 10px;
+    font-size: 11px;
   }
   body.printing-takings .text-link {
     color: inherit;
@@ -254,7 +254,7 @@
   max-width: 220px;
   overflow: hidden;
   text-overflow: ellipsis;
-  color: #4a5c72;
+  color: #485a6f;
 }
 .takings-edited {
   display: inline-flex !important;
@@ -315,7 +315,7 @@
   display: grid;
   gap: 4px;
   padding-left: 18px;
-  color: #4a5c72;
+  color: #485a6f;
   font-size: 13px;
 }
 .sr-only {
@@ -490,7 +490,7 @@
   font-weight: 700;
 }
 .statement-other td {
-  color: #6a7d90;
+  color: #4d5b68;
   font-style: italic;
 }
 .statement-table {

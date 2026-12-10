@@ -301,7 +301,7 @@
   font-weight: 730;
 }
 .pilot-brand small {
-  color: #4e657b;
+  color: #465b6f;
   font-size: 11px;
   margin-top: 3px;
   overflow-wrap: anywhere;
@@ -345,7 +345,7 @@
   min-height: 54px;
   padding: 4px 1px;
   border-radius: 15px;
-  color: #506478;
+  color: #485a6c;
   font-size: 11px;
   font-weight: 650;
 }
@@ -370,7 +370,7 @@
 .pilot-home-heading time {
   display: block;
   margin-top: 5px;
-  color: #4e657b;
+  color: #465b6f;
   font-size: 13px;
   font-weight: 560;
 }
@@ -402,7 +402,7 @@
 }
 .pilot-metrics small {
   font-size: 12px;
-  color: #4d647b;
+  color: #465b70;
 }
 .pilot-metrics strong {
   font-size: 23px;
@@ -446,7 +446,7 @@
   background: #f5f8fc;
   border: 1px solid #e5edf6;
   border-radius: 10px;
-  color: #4d657d;
+  color: #455b70;
   font-size: 11px;
 }
 .pilot-week button:hover {
@@ -484,7 +484,7 @@
 }
 .pilot-start span {
   font-size: 12px;
-  color: #52687e;
+  color: #475a6d;
 }
 .pilot-agenda-date {
   display: none;
@@ -492,7 +492,7 @@
 .pilot-lesson-icon { grid-area: icon; }
 .pilot-lesson-text { grid-area: lesson; min-width: 0; }
 .pilot-lesson-button .badge { grid-area: status; justify-self: end; }
-.pilot-lesson-arrow { grid-area: arrow; justify-self: end; color: #52687e; }
+.pilot-lesson-arrow { grid-area: arrow; justify-self: end; color: #475a6d; }
 .pilot-lesson-button[aria-expanded="true"] .pilot-lesson-arrow { rotate: 180deg; }
 .pilot-lesson-card {
   border: 1px solid #dce8f7;
@@ -546,7 +546,7 @@
   display: flex;
   align-items: center;
   gap: 6px;
-  color: #436383;
+  color: #3e5b79;
   font-size: 12px;
   margin-bottom: 5px;
 }
@@ -625,7 +625,7 @@
   gap: 14px;
 }
 .pilot-profile-identity p {
-  color: #4e657b;
+  color: #465b6f;
   font-size: 13px;
   margin-top: 2px;
 }
@@ -648,7 +648,7 @@
 }
 .pilot-profile-info dt {
   font-size: 12px;
-  color: #4e657b;
+  color: #465b6f;
 }
 .pilot-profile-info dd {
   margin: 1px 0 0;
@@ -681,7 +681,7 @@
 }
 .thread-row small {
   font-size: 11px;
-  color: #64768e;
+  color: #4c596c;
 }
 .message-panel {
   overflow: hidden;
@@ -715,8 +715,8 @@
 }
 .chat-bubble time {
   display: block;
-  font-size: 10px;
-  color: #586f8b;
+  font-size: 11px;
+  color: #475a70;
   margin-top: 2px;
 }
 .thread-empty {
@@ -769,7 +769,7 @@
   display: flex;
   align-items: center;
   gap: 6px;
-  color: #58718d;
+  color: #465a71;
 }
 .finance-month input {
   min-width: 123px !important;
@@ -836,7 +836,7 @@
   display: block;
 }
 .receipt-meta span {
-  color: #627891;
+  color: #495a6c;
   font-size: 11px;
 }
 .receipt-total {
@@ -852,7 +852,7 @@
 }
 .receipt-legal {
   padding: 10px 16px;
-  color: #5a718a;
+  color: #485a6e;
   font-size: 11.5px;
 }
 .receipt-actions {
@@ -1233,7 +1233,7 @@
 @media (max-width: 350px) {
   .pilot-wrap { width: calc(100% - 24px); }
   .pilot-lesson-button { padding-inline: 12px; }
-  .pilot-nav button { font-size: 10px; }
+  .pilot-nav button { font-size: 11px; }
 }
 @media (prefers-reduced-transparency: reduce) {
   .pilot-nav, .pilot-header { background: #fff; backdrop-filter: none; }
@@ -1271,7 +1271,7 @@
   padding: 10px 12px;
 }
 .office-absence-report summary > strong { margin-inline: 5px 9px; }
-.office-absence-report summary > span { color: #536b80; font-size: 12px; }
+.office-absence-report summary > span { color: #465a6c; font-size: 12px; }
 .office-absence-report summary > small {
   white-space: nowrap;
   margin-inline-start: 8px;
@@ -1288,6 +1288,6 @@
   background: #f4f8fc;
   align-items: start;
 }
-.office-absence-lesson > small { color: #526981; }
+.office-absence-lesson > small { color: #475b70; }
 .office-absence-content > .button,
 .office-absence-lesson > .button { justify-self: start; }

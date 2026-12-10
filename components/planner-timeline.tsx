@@ -97,7 +97,7 @@ export function PlannerTimeline({
           <div
             className="segmented"
             role="group"
-            aria-label={tr("Timetable scale")}
+            aria-label={tr("Calendar scale")}
           >
             <button
               type="button"

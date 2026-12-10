@@ -1,6 +1,12 @@
 "use client";
 
-import { useEffect, useLayoutEffect, useRef, useState } from "react";
+import {
+  useEffect,
+  useLayoutEffect,
+  useRef,
+  useState,
+  type CSSProperties,
+} from "react";
 import {
   ChevronLeft,
   ChevronRight,
@@ -181,26 +187,27 @@ export function DisplayBoard({
   return (
     <section
       className={cn("display-board panel", compact && "compact")}
-      aria-label={tr("Instructor timetable")}
+      aria-label={tr("Instructor calendar")}
     >
       <div className="display-row display-axis">
-        <div className="display-name">
-          {showNow && <span className="display-clock">{clock(now!)}</span>}
-        </div>
+        <div className="display-name"></div>
         <div className="display-track">
           {hours.map((hour) => (
             <span key={hour} style={{ left: pct(hour) + "%" }}>
               {clock(hour)}
             </span>
           ))}
+          {showNow && (
+            <b
+              className="plan-now"
+              style={{ "--now": pct(now!) + "%" } as CSSProperties}
+            >
+              {clock(now!)}
+            </b>
+          )}
         </div>
       </div>
       <div className="display-body">
-        {showNow && (
-          <div className="display-now-layer" aria-hidden>
-            <div className="display-now" style={{ left: pct(now!) + "%" }} />
-          </div>
-        )}
         {unassigned.length > 0 && (
           <div
             className="display-row display-unassigned"

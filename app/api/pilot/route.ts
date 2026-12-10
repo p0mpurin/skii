@@ -121,7 +121,7 @@ export async function PATCH(req: Request) {
         });
       return result
         ? json(result)
-        : json({ error: "This lesson is no longer on your timetable." }, 404);
+        : json({ error: "This lesson is no longer in your calendar." }, 404);
     }
     const parsed = attendanceSchema.safeParse(input);
     if (!parsed.success)

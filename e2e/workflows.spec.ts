@@ -384,7 +384,7 @@ test("day and week timelines scroll to the last slot with a visible range", asyn
 }) => {
   await page.setViewportSize({ width: 1280, height: 850 });
   await page.goto("/?view=planner");
-  const grid = page.getByRole("region", { name: "Instructor timetable" });
+  const grid = page.getByRole("region", { name: "Instructor calendar" });
   const label = page.locator(".planner-time-label");
   const scroll = () => grid.evaluate((element) => element.scrollLeft);
   const atEnd = () =>
@@ -395,7 +395,7 @@ test("day and week timelines scroll to the last slot with a visible range", asyn
   const fit = page.getByRole("button", { name: "Fit day" });
   await expect(fit).toHaveAttribute("aria-pressed", "true");
   await expect(grid).toBeVisible();
-  // The timetable scrolls with its own scrollbar; no separate slider.
+  // The calendar scrolls with its own scrollbar; no separate slider.
   await expect(page.getByRole("slider")).toHaveCount(0);
   await expect(label).toHaveText("09:00–16:30 visible");
 
@@ -518,7 +518,7 @@ test("Ski Pilot keeps chats and meet-up pins scoped to the current assignment", 
     expect(dockBox?.width).toBeGreaterThan(320);
     expect(dockBox?.width).toBeLessThan(390);
     await expect(
-      instructorPage.getByRole("heading", { name: "Today’s timetable" }),
+      instructorPage.getByRole("heading", { name: "Today’s lessons" }),
     ).toBeVisible();
     const wednesday = instructorPage.getByRole("button", {
       name: /Wednesday.*20.*January/,
@@ -529,10 +529,10 @@ test("Ski Pilot keeps chats and meet-up pins scoped to the current assignment", 
       instructorPage.locator(".pilot-lesson-icon").first(),
     ).toBeHidden();
     await instructorPage
-      .getByRole("button", { name: "Full timetable" })
+      .getByRole("button", { name: "Full calendar" })
       .click();
     await expect(
-      dock.getByRole("button", { name: "Timetable", exact: true }),
+      dock.getByRole("button", { name: "Calendar", exact: true }),
     ).toHaveAttribute("aria-current", "page");
     await wednesday.click();
     await expect(
@@ -576,7 +576,7 @@ test("Ski Pilot keeps chats and meet-up pins scoped to the current assignment", 
     expect(
       (await second.request.patch("/api/pilot", { data: attendance })).status(),
     ).toBe(404);
-    await dock.getByRole("button", { name: "Timetable", exact: true }).click();
+    await dock.getByRole("button", { name: "Calendar", exact: true }).click();
     for (let day = 0; day < 8; day++) {
       await instructorPage.getByRole("button", { name: "Next day" }).click();
     }
@@ -835,13 +835,13 @@ test("Italian and German are shared across office, Ski Pilot, sign-in and guest 
   await page.setViewportSize({ width: 390, height: 844 });
   await page.goto("/instructor");
   await expect(
-    page.getByRole("heading", { name: "Heutiger Stundenplan", exact: true }),
+    page.getByRole("heading", { name: "Heutiger Unterricht", exact: true }),
   ).toBeVisible();
   await page.getByRole("button", { name: "Profil", exact: true }).click();
   await page.getByRole("combobox", { name: "App-Sprache" }).selectOption("it");
   await page.getByRole("button", { name: "Home", exact: true }).click();
   await expect(
-    page.getByRole("heading", { name: "Orario di oggi", exact: true }),
+    page.getByRole("heading", { name: "Lezioni di oggi", exact: true }),
   ).toBeVisible();
   await page.goto("/storefront");
   await expect(

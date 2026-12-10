@@ -6,15 +6,16 @@
  * forms and the planner remain crisp. Loaded after admin.css.
  */
 .app-shell {
-  --glass-chrome: rgb(255 255 255 / 70%);
-  --glass-card: rgb(255 255 255 / 90%);
-  --glass-line: rgb(20 48 82 / 9%);
+  --glass-chrome: rgb(255 255 255 / 94%);
+  --glass-card: #fff;
+  --glass-line: rgb(20 48 82 / 17%);
+  --border: #cfd9e6;
   --glass-rim: inset 0 1px 0 rgb(255 255 255 / 90%);
   /* Negative spread keeps shadows from peeking out at rounded corners. */
   --card-shadow: 0 8px 24px -10px rgb(16 36 64 / 12%);
   position: relative;
   isolation: isolate;
-  background: #eef2f8;
+  background: #e6ecf5;
 }
 .app-shell::before {
   content: "";
@@ -24,7 +25,7 @@
   background:
     radial-gradient(60rem 36rem at 105% -12%, rgb(23 101 233 / 11%), transparent 62%),
     radial-gradient(48rem 34rem at 10% 110%, rgb(64 142 228 / 9%), transparent 64%),
-    linear-gradient(175deg, #f6f9fd 0%, #eef2f8 60%, #ebf0f7 100%);
+    linear-gradient(175deg, #eaf0f8 0%, #e5ebf5 60%, #e2e9f3 100%);
 }
 .app-shell::after {
   content: "";
@@ -32,7 +33,7 @@
   inset: 0;
   z-index: -1;
   pointer-events: none;
-  opacity: 0.55;
+  opacity: 0.4;
   background: url("/pilot-contours.svg") 85% 0 / clamp(1100px, 100vw, 2200px)
     auto no-repeat;
   -webkit-mask-image: linear-gradient(180deg, #000 0%, rgb(0 0 0 / 45%) 40%, transparent 85%);
@@ -51,7 +52,7 @@
   position: sticky;
   top: 0;
   z-index: 15;
-  background: rgb(255 255 255 / 62%);
+  background: rgb(255 255 255 / 90%);
   border-bottom: 1px solid var(--glass-line);
   -webkit-backdrop-filter: blur(20px) saturate(170%);
   backdrop-filter: blur(20px) saturate(170%);
@@ -67,14 +68,23 @@
 .app-shell .sidebar-nav a:hover,
 .app-shell .sidebar-bottom > a:hover,
 .app-shell .sidebar-bottom > button:hover {
-  background: rgb(255 255 255 / 70%);
+  background: #e9f0f9;
 }
+/* Where you are: the one solid blue item in the sidebar. */
 .app-shell .sidebar-nav a.selected {
-  background: #fff;
-  color: #1557bd;
-  box-shadow:
-    0 0 0 1px var(--glass-line),
-    0 4px 10px -6px rgb(16 36 64 / 22%);
+  background: var(--accent);
+  color: #fff;
+}
+.app-shell .sidebar-nav a,
+.app-shell .sidebar-bottom > a,
+.app-shell .sidebar-bottom > button:not(.sidebar-profile) {
+  color: #2b3b52;
+  font-weight: 580;
+}
+.app-shell .sidebar-nav a small {
+  background: #ffe2a8;
+  border-color: #f2c976;
+  color: #5f3a05;
 }
 .app-shell .workspace,
 .app-shell .sidebar-profile {
@@ -122,16 +132,116 @@
   border-radius: 10px;
 }
 .app-shell .button.outline {
-  background: rgb(255 255 255 / 80%);
-  border-color: rgb(20 48 82 / 12%);
+  background: #fff;
+  border-color: #b9c6d6;
+  color: #1c2b41;
 }
 .app-shell .button.outline:hover:not(:disabled) {
-  background: #fff;
+  background: #edf3fb;
 }
 .app-shell .button.primary {
   box-shadow:
     inset 0 1px 0 rgb(255 255 255 / 22%),
     0 6px 14px -6px rgb(23 101 233 / 45%);
+}
+
+/* Fields read as fields, tables and statuses at a glance. */
+.app-shell select,
+.app-shell input:not([type="checkbox"], [type="radio"], [type="range"]),
+.app-shell textarea,
+.app-shell .global-search {
+  border-color: #b9c6d6;
+}
+.app-shell input::placeholder,
+.app-shell textarea::placeholder {
+  color: #5b6a80;
+  opacity: 1;
+}
+.app-shell .segmented {
+  background: #dfe7f1;
+}
+.app-shell .segmented button {
+  color: #35455c;
+}
+.app-shell .segmented button.selected {
+  color: #0f49ab;
+}
+.app-shell thead th {
+  background: #eaf0f8;
+  color: #2b3b52;
+  border-bottom: 1px solid #c6d2e1;
+}
+.app-shell tbody td {
+  border-color: #dde5ef;
+}
+.app-shell .badge {
+  background: #e2e8f0;
+  color: #35455c;
+}
+.app-shell .badge.blue {
+  background: #d6e6ff;
+  color: #0f49a0;
+}
+.app-shell .badge.green {
+  background: #cdeedb;
+  color: #12533a;
+}
+.app-shell .badge.amber {
+  background: #ffe3a9;
+  color: #673f05;
+}
+.app-shell .badge.red {
+  background: #fbd3d3;
+  color: #8a1c24;
+}
+
+/* Planner: lessons stand out from the grid, hours can be followed down. */
+.app-shell .plan-head {
+  background: #eaf0f8;
+  color: #22324a;
+  border-bottom-color: #c6d2e1;
+}
+.app-shell .plan-times {
+  font-size: 11px;
+  font-weight: 650;
+}
+.app-shell .instructor-sticky,
+.app-shell .plan-track {
+  border-right-color: #c6d2e1;
+}
+.app-shell .plan-instructor,
+.app-shell .plan-track {
+  border-bottom-color: #d8e1ec;
+}
+.app-shell .plan-slot.whole-hour {
+  border-left-color: #d3dde9;
+}
+.app-shell .plan-instructor strong {
+  font-size: 12.5px;
+}
+.app-shell .lesson {
+  background: #d6e6ff;
+  border-color: #93b9f5;
+  border-left-color: #1765e9;
+  color: #0e3878;
+}
+.app-shell .lesson.pending {
+  background: #ffe6b3;
+  border-color: #e5ba5c;
+  border-left-color: #c27f06;
+  color: #5f3a05;
+}
+.app-shell .lesson.group {
+  background: #cbeedb;
+  border-color: #86cda9;
+  border-left-color: #1c8459;
+  color: #0e4a33;
+}
+.app-shell .lesson.snowboard {
+  background: #e1dafb;
+  border-color: #b8a6ec;
+  border-left-color: #6a45c4;
+  color: #3f2785;
 }
 
 /* On small screens the sidebar is a drawer over content: keep it solid. */
@@ -161,4 +271,10 @@
     -webkit-backdrop-filter: none;
     backdrop-filter: none;
   }
+}
+
+/* A booking still waiting for an instructor. */
+.app-shell .needs-instructor {
+  color: #8a4b00;
+  font-weight: 650;
 }
