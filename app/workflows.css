@@ -1651,3 +1651,149 @@ html:fullscreen .planning-display { padding: 14px 18px; }
 .tax-code-field .check {
   font-size: 13px;
 }
+
+/* Auto-assign review */
+.dialog.wide:has(.assign-plan) {
+  width: min(860px, calc(100vw - 24px));
+}
+.assign-plan {
+  display: grid;
+  gap: 18px;
+  padding: 16px 20px 20px;
+}
+.assign-summary {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  margin: 0;
+  padding: 11px 14px;
+  border-radius: 10px;
+  background: #e8f0ff;
+  color: #123f94;
+  font-size: 14px;
+}
+.assign-plan h3 {
+  margin: 0 0 8px;
+  font-size: 14px;
+  font-weight: 700;
+}
+.assign-row {
+  display: grid;
+  grid-template-columns: 18px minmax(0, 1fr) 16px minmax(0, 1fr);
+  gap: 12px;
+  align-items: start;
+  padding: 12px 14px;
+  border: 1px solid #cfd9e7;
+  border-radius: 10px;
+  background: white;
+}
+.assign-row + .assign-row {
+  margin-top: 8px;
+}
+.assign-row > input {
+  width: 17px;
+  height: 17px;
+  margin: 1px 0 0;
+}
+.assign-row strong,
+.assign-row small {
+  display: block;
+}
+.assign-row strong {
+  font-size: 13px;
+}
+.assign-row small {
+  margin-top: 3px;
+  color: var(--muted);
+  font-size: 12px;
+  line-height: 1.4;
+}
+.assign-row p {
+  margin: 6px 0 0;
+  font-size: 12px;
+  line-height: 1.4;
+}
+.assign-row .text-link {
+  margin-top: 6px;
+  font-size: 12px;
+}
+.assign-row.skipped > :not(input) {
+  opacity: 0.5;
+}
+.assign-row.unplaced {
+  grid-template-columns: 18px minmax(0, 1fr);
+  border-color: #e9c27a;
+  background: #fffaf0;
+}
+.assign-row.unplaced > svg {
+  color: #9a5b00;
+}
+.assign-note {
+  display: flex;
+  gap: 6px;
+}
+.assign-note svg {
+  flex: none;
+  margin-top: 1px;
+}
+.assign-note.warning {
+  color: #8a4b00;
+}
+.assign-note.change {
+  color: #1a4fae;
+}
+.assign-arrow {
+  margin-top: 10px;
+  color: var(--muted);
+}
+.assign-teacher {
+  display: flex;
+  gap: 10px;
+}
+.assign-teacher > div {
+  flex: 1;
+  min-width: 0;
+}
+.assign-teacher select {
+  width: 100%;
+}
+.assign-times {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 7px;
+  margin-top: 9px;
+  font-size: 12px;
+}
+.assign-footer {
+  position: sticky;
+  bottom: 0;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 10px;
+  padding: 13px 20px;
+  border-top: 1px solid #cfd9e7;
+  background: white;
+}
+.assign-footer > span {
+  margin-right: auto;
+  color: var(--muted);
+  font-size: 12px;
+}
+.queue .queue-also {
+  margin-top: 8px;
+  color: #8a4b00;
+}
+@media (max-width: 640px) {
+  .assign-row {
+    grid-template-columns: 18px minmax(0, 1fr);
+  }
+  .assign-arrow {
+    display: none;
+  }
+  .assign-teacher {
+    grid-column: 2;
+  }
+}

@@ -416,7 +416,7 @@ export async function POST(req: Request) {
         "sale",
         "status",
         "schedule",
-        "bulk",
+        "assign",
         "request-info",
         "course",
         "move",

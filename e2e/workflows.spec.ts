@@ -331,8 +331,7 @@ test("a storefront cart books every lesson together, or none of them", async ({
     const payer = state.customers.find(
       (c) => c.email === "cart-payer@example.com",
     );
-    return state.reservations.filter((r) => r.customerId === payer?.id)
-      .length;
+    return state.reservations.filter((r) => r.customerId === payer?.id).length;
   };
   // A start outside opening hours fails, and takes the valid lesson with it.
   expect((await post([lesson(600), lesson(60)])).ok()).toBeFalsy();
@@ -528,9 +527,7 @@ test("Ski Pilot keeps chats and meet-up pins scoped to the current assignment", 
     await expect(
       instructorPage.locator(".pilot-lesson-icon").first(),
     ).toBeHidden();
-    await instructorPage
-      .getByRole("button", { name: "Full calendar" })
-      .click();
+    await instructorPage.getByRole("button", { name: "Full calendar" }).click();
     await expect(
       dock.getByRole("button", { name: "Calendar", exact: true }),
     ).toHaveAttribute("aria-current", "page");
@@ -1258,4 +1255,57 @@ test("the desk sells two days in one sale with family details and one payment", 
   expect(sold.map((r) => r.date).sort()).toEqual(["2027-02-15", "2027-02-16"]);
   expect(new Set(sold.map((r) => r.saleId)).size).toBe(1);
   expect(customer.address?.city).toBe("Ortisei");
+});
+
+test("staff review, adjust and apply the auto-assign plan", async ({
+  page,
+  request,
+}) => {
+  const read = async (): Promise<Snapshot> =>
+    (await (await request.get("/api/school")).json()).snapshot;
+  const before = await read();
+  await page.goto("/?view=planner");
+  await page.getByRole("button", { name: "Auto-assign", exact: true }).click();
+  const dialog = page.getByRole("dialog", { name: "Auto-assign" });
+  await expect(dialog.getByText(/lessons can be assigned/)).toBeVisible();
+
+  // Nothing is saved yet, and a new time brings an unplaced lesson into the plan.
+  expect((await read()).reservations).toEqual(before.reservations);
+  const boxes = dialog.getByRole("checkbox");
+  const planned = await boxes.count();
+  expect(planned).toBeGreaterThan(2);
+  await dialog
+    .getByRole("button", { name: /^Move / })
+    .first()
+    .click();
+  await expect(boxes).toHaveCount(planned + 1);
+  await expect(dialog.getByText(/Agree the new time/)).toBeVisible();
+
+  // Staff can pick someone else and leave a lesson out.
+  const picker = dialog.getByRole("combobox").last();
+  const other = await picker
+    .locator("option:not(:checked)")
+    .first()
+    .getAttribute("value");
+  await picker.selectOption(other);
+  await expect(dialog.getByRole("combobox").last()).toHaveValue(other!);
+  await boxes.first().uncheck();
+  await dialog
+    .getByRole("button", { name: `Assign lessons (${planned})` })
+    .click();
+  await expect(dialog).toBeHidden();
+
+  const after = await read();
+  const old = new Map(before.reservations.map((r) => [r.id, r]));
+  const assigned = after.reservations.filter(
+    (r) => r.instructorId && !old.get(r.id)?.instructorId && !r.courseId,
+  );
+  expect(assigned.length).toBeGreaterThanOrEqual(planned - 1);
+  expect(assigned.some((r) => r.instructorId === other)).toBeTruthy();
+  expect(
+    assigned.filter((r) => {
+      const { date, start } = old.get(r.id)!;
+      return r.date !== date || r.start !== start;
+    }),
+  ).toHaveLength(1);
 });

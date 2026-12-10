@@ -85,6 +85,8 @@ import {
 import type { Draft } from "./booking";
 import { PlannerTimeline } from "./planner-timeline";
 import { useRomeMinutes } from "./display-board";
+import { assignmentQueue } from "@/lib/auto-assign";
+import { AutoAssign } from "./auto-assign";
 type Slot = { instructorId: string; start: number; date: string };
 type Entry = {
   id: string;
@@ -361,6 +363,12 @@ export function Planner({
   const [location, setLocation] = useState("");
   const [busy, setBusy] = useState(false);
   const [checkingIn, setCheckingIn] = useState(false);
+  const [assigning, setAssigning] = useState(false);
+  const waiting = useMemo(
+    () => assignmentQueue(school, today),
+    [school, today],
+  );
+  const displaced = waiting.reservations.filter((r) => r.instructorId).length;
   const scrollPane = useRef<HTMLDivElement>(null);
   const viewportId = useId();
   const filtersId = useId();
@@ -1382,13 +1390,28 @@ export function Planner({
                 <Button
                   variant="outline"
                   size="small"
-                  disabled={busy || !pending.length}
-                  onClick={() =>
-                    void run({ type: "bulk", ids: pending.map((r) => r.id) })
+                  disabled={
+                    busy ||
+                    !(waiting.reservations.length + waiting.courses.length)
                   }
+                  onClick={() => setAssigning(true)}
                 >
-                  <Sparkles size={15} /> {tr("Auto-assign queue")}
+                  <Sparkles size={15} /> {tr("Auto-assign")}
                 </Button>
+                {displaced > 0 && (
+                  <p className="queue-also">
+                    {tr("Lessons that need another instructor: {count}", {
+                      count: displaced,
+                    })}
+                  </p>
+                )}
+                {waiting.courses.length > 0 && (
+                  <p className="queue-also">
+                    {tr("Courses without an instructor: {count}", {
+                      count: waiting.courses.length,
+                    })}
+                  </p>
+                )}
               </header>
               <div className="queue-list">
                 {!pending.length ? (
@@ -1408,6 +1431,13 @@ export function Planner({
           )}
         </DndContext>
       </div>
+      {assigning && (
+        <AutoAssign
+          school={school}
+          mutate={mutate}
+          onClose={() => setAssigning(false)}
+        />
+      )}
     </>
   );
 }

@@ -503,6 +503,17 @@ export type Voucher = {
   receiptAvailable?: boolean;
   sessions: Session[];
 };
+/** One change from a reviewed auto-assign plan. */
+export type Assignment = {
+  id: string;
+  kind: "private" | "course";
+  /** Who had the lesson when the plan was made. */
+  from: string | null;
+  instructorId: string;
+  /** Set when the guest agreed to another time. */
+  date?: string;
+  start?: number;
+};
 export type Mutation =
   | { type: "booking"; input: BookingInput }
   | {
@@ -513,7 +524,7 @@ export type Mutation =
       duration: number;
       instructorId: string | null;
     }
-  | { type: "bulk"; ids: string[] }
+  | { type: "assign"; items: Assignment[] }
   | { type: "status"; id: string; status: Status }
   | { type: "notes"; id: string; notes: string }
   | { type: "participants"; id: string; people: Person[] }

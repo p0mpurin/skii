@@ -347,7 +347,22 @@ export const mutationSchema = z.discriminatedUnion("type", [
     duration,
     instructorId: id.nullable(),
   }),
-  z.object({ type: z.literal("bulk"), ids: z.array(id).max(200) }),
+  z.object({
+    type: z.literal("assign"),
+    items: z
+      .array(
+        z.object({
+          id,
+          kind: z.enum(["private", "course"]),
+          from: id.nullable(),
+          instructorId: id,
+          date: day.optional(),
+          start: minute.optional(),
+        }),
+      )
+      .min(1)
+      .max(1000),
+  }),
   z.object({ type: z.literal("status"), id, status: z.enum(statuses) }),
   z.object({ type: z.literal("notes"), id, notes }),
   z.object({

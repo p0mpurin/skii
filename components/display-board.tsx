@@ -45,7 +45,7 @@ export type DisplayRow = {
 const ROTATE_SECONDS = 15;
 const ROW = { regular: 46, compact: 28 };
 
-function romeMinutes() {
+export function romeMinutes() {
   const parts = new Intl.DateTimeFormat("en-GB", {
     timeZone: "Europe/Rome",
     hour: "2-digit",

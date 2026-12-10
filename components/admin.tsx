@@ -40,6 +40,7 @@ import {
   Waypoints,
   Users,
   X,
+  Sparkles,
 } from "lucide-react";
 import { CashDesk } from "./cash-desk";
 import {
@@ -57,6 +58,8 @@ import {
   type DashboardData,
 } from "@/lib/client";
 import { schedulingWarning } from "@/lib/rules";
+import { assignmentQueue } from "@/lib/auto-assign";
+import { AutoAssign } from "./auto-assign";
 import { Overview, ReservationTable } from "./overview";
 import { BookingForm, ReservationDrawer, type Draft } from "./booking";
 import { Planner } from "./planner";
@@ -359,7 +362,6 @@ export function Admin({
               onOpen={open}
               onNew={() => add()}
               mutate={mutate}
-              notify={notify}
             />
           )}
           {shownView === "instructors" && (
@@ -914,14 +916,12 @@ function Reservations({
   onOpen,
   onNew,
   mutate,
-  notify,
 }: {
   school: Snapshot;
   filter: string;
   onOpen: (id: string) => void;
   onNew: () => void;
   mutate: typeof submitAdmin;
-  notify: (message: string, e?: boolean) => void;
 }) {
   const { tr } = useUi();
   const [query, setQuery] = useState("");
@@ -929,7 +929,7 @@ function Reservations({
   const [source, setSource] = useState("");
   const [date, setDate] = useState("");
   const [page, setPage] = useState(0);
-  const [busy, setBusy] = useState(false);
+  const [assigning, setAssigning] = useState(false);
   const customers = useMemo(
     () => new Map(school.customers.map((c) => [c.id, c])),
     [school.customers],
@@ -976,14 +976,12 @@ function Reservations({
     [school, customers, needle, status, source, date],
   );
   const current = Math.min(page, Math.max(0, Math.ceil(rows.length / 15) - 1));
-  const pending = rows.filter(
-    (r) =>
-      !r.courseId &&
-      !r.instructorId &&
-      active(r) &&
-      r.status !== "Completed" &&
-      r.date >= school.settings.demoDate,
+  const waiting = new Set(
+    status === "attention"
+      ? assignmentQueue(school, school.settings.demoDate).reservations
+      : [],
   );
+  const pending = rows.filter((r) => waiting.has(r));
   return (
     <>
       <header className="page-heading">
@@ -999,19 +997,10 @@ function Reservations({
           {status === "attention" && (
             <Button
               variant="outline"
-              disabled={busy || !pending.length}
-              onClick={async () => {
-                setBusy(true);
-                try {
-                  await mutate({ type: "bulk", ids: pending.map((r) => r.id) });
-                } catch (e) {
-                  notify(errorMessage(e), true);
-                } finally {
-                  setBusy(false);
-                }
-              }}
+              disabled={!pending.length}
+              onClick={() => setAssigning(true)}
             >
-              {tr("Assign unassigned")}
+              <Sparkles size={15} /> {tr("Auto-assign")}
             </Button>
           )}
           <Button onClick={onNew}>
@@ -1019,6 +1008,14 @@ function Reservations({
           </Button>
         </div>
       </header>
+      {assigning && (
+        <AutoAssign
+          school={school}
+          mutate={mutate}
+          ids={pending.map((r) => r.id)}
+          onClose={() => setAssigning(false)}
+        />
+      )}
       <section className="panel table-panel">
         <header className="panel-header">
           <div>

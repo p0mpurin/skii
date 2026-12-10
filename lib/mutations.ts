@@ -9,6 +9,7 @@ import {
   privateSessions,
   type BookingInput,
   type Customer,
+  type Assignment,
   type Mutation,
   type Reservation,
   type Snapshot,
@@ -35,8 +36,8 @@ import {
   groupSeats,
   productAgeIssue,
   recommendations,
-  privateCandidates,
   preservePrivateCapacity,
+  privateWindow,
   requireRule,
   schedulingUpdate,
   validDate,
@@ -179,6 +180,76 @@ function schedule(
     r.id + " · " + change.date + " " + clock(change.start),
     r.id,
   );
+}
+/**
+ * Apply a reviewed auto-assign plan, all or nothing. Every change is made
+ * before any is checked, because one lesson may take the place of another.
+ */
+function assign(s: Snapshot, items: Assignment[]) {
+  const stale = "The calendar has changed. Open auto-assign again.";
+  requireRule(
+    new Set(items.map((item) => item.id)).size === items.length,
+    "Each lesson can be assigned once.",
+  );
+  const changes = items.map((item) => {
+    const i = s.instructors.find((x) => x.id === item.instructorId);
+    requireRule(i, "Instructor not found.");
+    if (item.kind === "course") {
+      const course = s.courses.find((c) => c.id === item.id);
+      requireRule(
+        course?.published && course.instructorId === item.from,
+        stale,
+      );
+      course.instructorId = i.id;
+      return { i, course };
+    }
+    const r = booking(s, item.id);
+    requireRule(
+      !r.courseId &&
+        active(r) &&
+        r.status !== "Completed" &&
+        r.instructorId === item.from &&
+        !isAwaitingCheckout(s, r.id),
+      stale,
+    );
+    const { date = r.date, start = r.start } = item;
+    const moved = date !== r.date || start !== r.start;
+    requireRule(
+      !privateSessions(r).some((slot) =>
+        s.office.deliveries?.some((done) => done.sessionId === slot.id),
+      ),
+      "A delivered lesson cannot be reassigned.",
+    );
+    if (moved) {
+      const product = s.products.find((p) => p.id === r.productId);
+      requireRule(product, "Lesson product not found.");
+      privateWindow(s, product, date, start, r.duration, true);
+      requireRule(date === r.date || seasonDate(s, date), seasonMessage(s));
+      r.absences = [];
+      r.checkIns = [];
+    }
+    Object.assign(r, { date, start, instructorId: i.id });
+    return { i, r };
+  });
+  for (const { i, r, course } of changes) {
+    const issue = course
+      ? course.sessions
+          .map((slot) => conflict(s, i, courseLesson(course, slot)))
+          .find(Boolean)
+      : conflict(s, i, r);
+    requireRule(!issue, issue ?? stale);
+  }
+  for (const { i, r, course } of changes) {
+    if (r) queueBooking(s, r, true);
+    log(
+      s,
+      "Instructor assignment updated",
+      r
+        ? r.id + " · " + r.date + " " + clock(r.start) + " · " + i.name
+        : course.name + " · " + i.name,
+      r?.id,
+    );
+  }
 }
 /** Details the school insists on before the desk may sell. */
 function requireCustomerDetails(s: Snapshot, input: BookingInput) {
@@ -580,38 +651,14 @@ export function applyMutation(
       schedule(s, booking(s, id), { date, start, duration, instructorId });
       return { message: "Schedule updated", id };
     }
-    case "bulk": {
-      let count = 0;
-      const unique = [...new Set(mutation.ids)]
-        .map((id) => booking(s, id))
-        .filter(
-          (r) =>
-            !r.courseId &&
-            !r.instructorId &&
-            active(r) &&
-            r.status !== "Completed",
-        );
-      const queue = unique
-        .filter((r) => !isAwaitingCheckout(s, r.id))
-        .map((r) => ({ r, options: recommendations(s, r).length }))
-        .sort(
-          (a, b) =>
-            a.options - b.options ||
-            a.r.date.localeCompare(b.r.date) ||
-            a.r.start - b.r.start,
-        );
-      for (const { r } of queue) {
-        const [instructorId] = privateCandidates(s, r);
-        if (!instructorId) continue;
-        schedule(s, r, {
-          instructorId,
-          start: r.start,
-          date: r.date,
-          duration: r.duration,
-        });
-        count++;
-      }
-      return { message: `Assigned ${count} of ${unique.length} reservations` };
+    case "assign": {
+      assign(s, mutation.items);
+      return {
+        message:
+          mutation.items.length === 1
+            ? "Instructor assigned"
+            : "Instructors assigned",
+      };
     }
     case "status": {
       const r = booking(s, mutation.id);

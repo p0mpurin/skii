@@ -222,7 +222,7 @@ export function assignments(
       .flatMap((r) =>
         privateSessions(r)
           .filter((slot) => slot.date === date)
-          .map((slot) => ({ ...slot, id: r.id })),
+          .map((slot) => ({ ...slot, id: r.id, locationId: r.locationId })),
       ),
     ...s.courses
       .filter(
@@ -232,45 +232,72 @@ export function assignments(
       .flatMap((c) =>
         c.sessions
           .filter((slot) => slot.date === date)
-          .map((slot) => ({ ...slot, id: c.id })),
+          .map((slot) => ({ ...slot, id: c.id, locationId: c.locationId })),
       ),
   ];
 }
-export function conflict(s: Snapshot, i: Instructor, l: Lesson): string | null {
+export type Obstacle = {
+  kind:
+    | "inactive"
+    | "discipline"
+    | "location"
+    | "language"
+    | "qualification"
+    | "hours"
+    | "absent"
+    | "busy";
+  message: string;
+};
+/** Why this instructor could not teach the lesson even with an empty diary. */
+export function unfit(s: Snapshot, i: Instructor, l: Lesson): Obstacle | null {
   if ((l.packageDays ?? 1) > 1) {
-    return (
-      privateSessions(l)
-        .map((slot) =>
-          conflict(s, i, { ...l, date: slot.date, packageDays: 1 }),
-        )
-        .find(Boolean) ?? null
-    );
+    for (const slot of privateSessions(l)) {
+      const issue = unfit(s, i, { ...l, date: slot.date, packageDays: 1 });
+      if (issue) return issue;
+    }
+    return null;
   }
+  const no = (kind: Obstacle["kind"], message: string) => ({ kind, message });
   const w = windowOf(l);
-  if (!i.active) return "This instructor is deactivated.";
+  if (!i.active) return no("inactive", "This instructor is deactivated.");
   if (!i.disciplines.includes(l.discipline))
-    return `${i.name} does not teach ${l.discipline.toLowerCase()}.`;
+    return no(
+      "discipline",
+      `${i.name} does not teach ${l.discipline.toLowerCase()}.`,
+    );
   if (!i.locations.includes(l.locationId))
-    return `${i.name} does not work at this location.`;
+    return no("location", `${i.name} does not work at this location.`);
   if (l.requiredLanguage && !i.languages.includes(l.requiredLanguage))
-    return `${i.name} does not speak the required language.`;
+    return no("language", `${i.name} does not speak the required language.`);
   const q =
     l.qualification ??
     s.products.find((p) => p.id === l.productId)?.qualification;
   if (q && !i.qualifications.includes(q))
-    return `${i.name} is missing the ${q} qualification.`;
+    return no("qualification", `${i.name} is missing the ${q} qualification.`);
   const shift = i.shifts.find((sh) => sh.weekday === weekday(l.date));
   if (!shift || w.start < shift.start || w.end > shift.end)
-    return `${i.name} is outside working hours at ${clock(w.start)}–${clock(w.end)}.`;
+    return no(
+      "hours",
+      `${i.name} is outside working hours at ${clock(w.start)}–${clock(w.end)}.`,
+    );
   if (shift.breaks.some((b) => overlaps(b, w)))
-    return `${i.name} has a scheduled break during this lesson.`;
+    return no("hours", `${i.name} has a scheduled break during this lesson.`);
   const absence = i.blocks.find((b) => b.date === l.date && overlaps(b, w));
-  if (absence) return `${i.name} is unavailable (${absence.reason}).`;
-  const booked = assignments(s, i.id, l.date, l.id).find((a) =>
-    overlaps(windowOf(a), w),
-  );
-  if (booked)
-    return `${i.name} already has a lesson at ${clock(booked.start)}–${clock(booked.start + booked.duration)}.`;
+  if (absence)
+    return no("absent", `${i.name} is unavailable (${absence.reason}).`);
+  return null;
+}
+export function conflict(s: Snapshot, i: Instructor, l: Lesson): string | null {
+  for (const slot of privateSessions(l)) {
+    const lesson = { ...l, date: slot.date, packageDays: 1 };
+    const issue = unfit(s, i, lesson);
+    if (issue) return issue.message;
+    const booked = assignments(s, i.id, slot.date, l.id).find((a) =>
+      overlaps(windowOf(a), windowOf(l)),
+    );
+    if (booked)
+      return `${i.name} already has a lesson at ${clock(booked.start)}–${clock(booked.start + booked.duration)}.`;
+  }
   return null;
 }
 export function courseLesson(c: Course, slot: Session): Lesson {
@@ -296,6 +323,9 @@ export function schedulingWarning(s: Snapshot, r: Reservation) {
         .find(Boolean) ?? null)
     : conflict(s, i, r);
 }
+/** Points for being first in the turn order, and against a rushed transfer. */
+const TURN_WEIGHT = 10;
+export const TRAVEL_PENALTY = 45;
 export function recommendations(
   s: Snapshot,
   r: Lesson &
@@ -317,6 +347,7 @@ export function recommendations(
       : [],
   );
   const turn = turnOrder(s);
+  const travel = s.settings.travelMinutes ?? DEFAULT_TRAVEL_MINUTES;
   return s.instructors
     .flatMap((i) => {
       if (
@@ -327,22 +358,23 @@ export function recommendations(
           : conflict(s, i, r)
       )
         return [];
-      let score = 0;
+      const position = turn.get(i.id)?.position ?? turn.size;
+      let fit = TURN_WEIGHT * (1 - position / (turn.size + 1));
       const reasons: string[] = [];
       const lessonId = r.courseId ?? r.productId;
       if (lessonId && i.preferredLessonIds?.includes(lessonId)) {
-        score += 36;
+        fit += 36;
         reasons.push("Preferred for this lesson");
       }
       if (i.id === r.preferredInstructorId) {
-        score += 45;
+        fit += 45;
         reasons.push("Requested instructor");
       }
       if (
         people.length &&
         people.every((p) => i.languages.includes(p.language))
       ) {
-        score += 28;
+        fit += 40;
         reasons.push("Speaks every participant’s preferred language");
       }
       if (
@@ -351,20 +383,28 @@ export function recommendations(
           i.ageGroups.includes(ageGroups[p.age < 13 ? 0 : p.age < 18 ? 1 : 2]),
         )
       ) {
-        score += 14;
+        fit += 14;
         reasons.push("Works with this age group");
       }
       if (people.length && people.every((p) => i.levels.includes(p.level))) {
-        score += 12;
+        fit += 12;
         reasons.push("Teaches this skill level");
       }
       if (taughtBefore.has(i.id)) {
-        score += 18;
+        fit += 18;
         reasons.push("Has taught this customer before");
       }
       const lessons = assignments(s, i.id, r.date, r.id);
       const load = lessons.reduce((sum, slot) => sum + slot.duration, 0);
-      score += Math.max(0, 12 - load / 30);
+      const strengths = [...reasons];
+      let score = fit + Math.max(0, 12 - load / 30);
+      if (
+        travelWarnings([...lessons, { ...r, locationId: r.locationId }], travel)
+          .size
+      ) {
+        score -= TRAVEL_PENALTY;
+        reasons.push("Little time to change area");
+      }
       const adjacent = lessons.find(
         (slot) =>
           slot.start + slot.duration === r.start ||
@@ -375,7 +415,17 @@ export function recommendations(
         reasons.push("Fits next to an existing lesson");
       }
       if (load === 0) reasons.push("Clear schedule that day");
-      return [{ instructor: i, score: Math.round(score), reasons, load }];
+      return [
+        {
+          instructor: i,
+          score: Math.max(0, Math.round(score)),
+          reasons,
+          load,
+          /** What suits this lesson whatever else is on that day. */
+          fit,
+          strengths,
+        },
+      ];
     })
     .sort(
       (a, b) =>
@@ -386,7 +436,7 @@ export function recommendations(
         a.instructor.id.localeCompare(b.instructor.id),
     );
 }
-function privateWindow(
+export function privateWindow(
   s: Snapshot,
   p: Product,
   date: string,
@@ -639,10 +689,19 @@ export function schedulingUpdate(
     requireRule(!issue, issue ?? "Instructor unavailable.");
   }
   const candidates = privateCandidates(s, next);
+  // More requests than instructors already: staff may still place this one.
+  const overbooked =
+    !candidates.length &&
+    !!change.instructorId &&
+    change.instructorId !== r.instructorId &&
+    change.date === r.date &&
+    change.start === r.start &&
+    change.duration === r.duration;
   requireRule(
-    change.instructorId
-      ? candidates.includes(change.instructorId)
-      : candidates.length > 0,
+    overbooked ||
+      (change.instructorId
+        ? candidates.includes(change.instructorId)
+        : candidates.length > 0),
     "No capacity remains for this time alongside existing reservations.",
   );
   return next;
