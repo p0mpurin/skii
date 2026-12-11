@@ -737,3 +737,6 @@
   min-height: 44px;
   border-radius: 999px;
 }
+.pilot-app .pilot-profile + .pilot-profile {
+  margin-top: 16px;
+}
