@@ -812,9 +812,23 @@ export function paymentDay(state: Snapshot) {
 }
 /**
  * Timestamp for desk records. The demo runs on a fixed day, so its records
- * are stamped on that day at the current time, keeping the register in order.
+ * are stamped on that day at the current time, but never before the day's
+ * latest record: the seeded register would otherwise sort after new entries
+ * whenever the demo is used early in the morning.
  */
 export function deskStamp(state: Snapshot) {
   const real = new Date().toISOString();
-  return state.demo ? state.settings.demoDate + real.slice(10) : real;
+  if (!state.demo) return real;
+  const day = state.settings.demoDate;
+  const stamp = day + real.slice(10);
+  const latest = [
+    ...state.payments.map((p) => p.at),
+    ...(state.office?.cashEntries ?? []).map((e) => e.at),
+    ...(state.office?.shiftCloses ?? []).map((c) => c.closedAt),
+  ]
+    .filter((at) => at.startsWith(day))
+    .reduce((a, b) => (!a || Date.parse(b) > Date.parse(a) ? b : a), "");
+  return latest && Date.parse(latest) >= Date.parse(stamp)
+    ? new Date(Date.parse(latest) + 1000).toISOString()
+    : stamp;
 }

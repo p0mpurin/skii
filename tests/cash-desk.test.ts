@@ -346,3 +346,45 @@ test("closing a shift compares the count with the register and needs a reason fo
   const next = shiftSummary(s, "Luca Runggaldier", day);
   assert.equal(next.rows.length, 0, "a new shift starts empty");
 });
+
+test("the demo register stays in order when used early in the morning", (t) => {
+  // 07:00 in Rome, before the seeded desk records of the demo day.
+  t.mock.timers.enable({
+    apis: ["Date"],
+    now: Date.parse("2030-06-01T06:00:00Z"),
+  });
+  const s = seed();
+  const day = s.settings.demoDate;
+  const before = shiftSummary(s, "Luca Runggaldier", day);
+  applyMutation(
+    s,
+    {
+      type: "close-shift",
+      id: "early",
+      operator: "Luca Runggaldier",
+      counted: before.expected,
+      note: "",
+    },
+    undefined,
+    luca,
+  );
+  assert.equal(shiftSummary(s, "Luca Runggaldier", day).rows.length, 0);
+  applyMutation(
+    s,
+    {
+      type: "cash-entry",
+      entry: {
+        id: "early-coffee",
+        kind: "Cash entry",
+        cents: 300,
+        method: "Cash",
+        description: "Coffee",
+      },
+    },
+    undefined,
+    luca,
+  );
+  const after = shiftSummary(s, "Luca Runggaldier", day);
+  assert.equal(after.rows.length, 1);
+  assert.equal(after.expected.Cash, 300);
+});
