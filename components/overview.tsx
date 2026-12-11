@@ -12,10 +12,10 @@ import {
   Euro,
   Users,
   TriangleAlert,
-  MapPin,
   Check,
   Plus,
   ClipboardList,
+  UserX,
 } from "lucide-react";
 import {
   Area,
@@ -39,14 +39,16 @@ import {
   type Reservation,
 } from "@/lib/model";
 import { ops, revenueSeries, capacity } from "@/lib/metrics";
+import { assignmentQueue } from "@/lib/auto-assign";
+import { instructorDayStatus } from "@/lib/instructor-absences";
 import { Avatar, Badge, Button, Empty } from "./ui";
 
 export function Overview({
   school,
   staffName,
   onPlanner,
+  onInstructors,
   onReservations,
-  onNew,
   onCustomer,
   onPending,
   onOpen,
@@ -54,8 +56,8 @@ export function Overview({
   school: Snapshot;
   staffName: string;
   onPlanner: () => void;
+  onInstructors: () => void;
   onReservations: () => void;
-  onNew: () => void;
   onCustomer: () => void;
   onPending: () => void;
   onOpen: (id: string) => void;
@@ -75,6 +77,12 @@ export function Overview({
   const change = previous
     ? Math.round(((d.revenue - previous) * 100) / previous)
     : 0;
+  const queue = assignmentQueue(school, day);
+  const needsInstructor = queue.reservations.length + queue.courses.length;
+  const absent = school.instructors.filter((i) => {
+    const { status } = instructorDayStatus(i, day);
+    return status === "absent" || status === "partial";
+  }).length;
   const recent = [...d.reservations]
     .sort((a, b) => a.start - b.start)
     .slice(0, 6);
@@ -121,41 +129,62 @@ export function Overview({
   ];
   return (
     <>
-      <div className="overview-hero">
-        <div className="overview-hero-copy">
-          <div className="hero-location">
-            <MapPin size={13} /> {tr("VAL GARDENA, DOLOMITES")}
-          </div>
-          <h1>
-            {tr("Welcome,")} {staffName.split(" ")[0]}.
-          </h1>
-          <p>
-            {tr("Here’s what’s happening at")} {school.settings.name}{" "}
-            {tr("today.")}
-          </p>
-          <div className="hero-date">
-            <CalendarDays size={14} />
-            {formatDay(
-              day,
-              {
-                weekday: "long",
-                day: "numeric",
-                month: "long",
-                year: "numeric",
-              },
-              language,
-            )}
+      <section className="today-bar" aria-label={tr("Today")}>
+        <div className="today-when">
+          <CalendarDays size={18} aria-hidden />
+          <div>
+            <strong>
+              {formatDay(
+                day,
+                { weekday: "long", day: "numeric", month: "long" },
+                language,
+              )}
+            </strong>
+            <small>
+              {tr("Welcome, {name}", { name: staffName.split(" ")[0] })}
+            </small>
           </div>
         </div>
-        <div className="hero-buttons">
-          <Button variant="outline" onClick={onPlanner}>
-            <CalendarDays size={16} /> {tr("Open planner")}
-          </Button>
-          <Button onClick={onNew}>
-            <Plus size={17} /> {tr("New booking")}
-          </Button>
+        <div className="today-alerts">
+          {needsInstructor > 0 && (
+            <button
+              type="button"
+              className="today-alert amber"
+              onClick={onPending}
+            >
+              <ClipboardList size={15} aria-hidden />
+              {tr(
+                needsInstructor === 1
+                  ? "1 lesson needs an instructor"
+                  : "{count} lessons need an instructor",
+                { count: needsInstructor },
+              )}
+              <ArrowRight size={14} aria-hidden />
+            </button>
+          )}
+          {absent > 0 && (
+            <button
+              type="button"
+              className="today-alert red"
+              onClick={onInstructors}
+            >
+              <UserX size={15} aria-hidden />
+              {tr(
+                absent === 1
+                  ? "1 instructor absent"
+                  : "{count} instructors absent",
+                { count: absent },
+              )}
+              <ArrowRight size={14} aria-hidden />
+            </button>
+          )}
+          {!needsInstructor && !absent && (
+            <span className="today-alert green">
+              <Check size={15} aria-hidden /> {tr("Everything is covered")}
+            </span>
+          )}
         </div>
-      </div>
+      </section>
       <section className="metrics-grid" aria-label={tr("Daily metrics")}>
         {cards.map((m) => (
           <article key={m.title} className="metric-card">

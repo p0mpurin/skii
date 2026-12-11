@@ -305,88 +305,13 @@
   max-width: 1750px;
   margin: 0 auto;
 }
-.overview-hero {
-  min-height: 188px;
-  display: flex;
-  align-items: flex-end;
-  justify-content: space-between;
-  gap: 20px;
-  position: relative;
-  isolation: isolate;
-  padding: 24px 25px 23px;
-  border: 1px solid #d9e9fb;
-  overflow: hidden;
-  border-radius: 13px;
-  background: #193b5b;
-  color: #fff;
-}
-.overview-hero::before {
-  position: absolute;
-  content: "";
-  inset: 0;
-  z-index: -1;
-  background:
-    linear-gradient(
-      90deg,
-      #102b46f5 0%,
-      #102b46df 28%,
-      #102b466b 54%,
-      transparent 76%
-    ),
-    linear-gradient(0deg, #10263f65, transparent 48%),
-    url("/dolomites-groomer.webp") center 44% / cover no-repeat;
-}
-.overview-hero-copy {
-  position: relative;
-}
-.hero-location {
-  display: flex;
-  align-items: center;
-  gap: 5px;
-  color: #d4e9ff;
-  font-size: 11px;
-  font-weight: 750;
-  letter-spacing: 0.105em;
-  margin-bottom: 7px;
-}
-.overview-hero h1,
+
 .page-heading h1 {
   font-size: clamp(27px, 3vw, 36px);
   font-weight: 720;
   letter-spacing: -0.053em;
   line-height: 1.13;
   color: #142641;
-}
-.overview-hero h1 {
-  color: #fff;
-}
-.overview-hero p {
-  margin-top: 7px;
-  color: #f1f6ff;
-  font-size: 13.5px;
-}
-.hero-date {
-  display: inline-flex;
-  align-items: center;
-  gap: 6px;
-  background: #102b46b0;
-  border: 1px solid #e4efff80;
-  border-radius: 6px;
-  color: #f4f8ff;
-  font-weight: 610;
-  font-size: 11px;
-  padding: 5px 8px;
-  margin-top: 14px;
-}
-.hero-buttons {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 8px;
-  align-items: center;
-}
-.hero-buttons .outline {
-  background: #ffffffee;
-  border-color: #ffffffb0;
 }
 .metrics-grid {
   display: grid;
@@ -816,9 +741,6 @@ td strong {
   .main-content {
     padding: 18px;
   }
-  .overview-hero {
-    min-height: 172px;
-  }
 }
 @media (max-width: 590px) {
   .topbar {
@@ -857,17 +779,6 @@ td strong {
   }
   .main-content {
     padding: 12px;
-  }
-  .overview-hero {
-    padding: 17px;
-    flex-direction: column;
-    align-items: flex-start;
-    gap: 12px;
-  }
-  .overview-hero::before {
-    background:
-      linear-gradient(90deg, #102b46f5, #102b46b8 55%, #102b4640),
-      url("/dolomites-groomer.webp") 58% 44% / cover no-repeat;
   }
   .metrics-grid {
     grid-template-columns: repeat(2, minmax(0, 1fr));
@@ -994,4 +905,75 @@ td strong {
   .table-count {
     margin-left: 0;
   }
+}
+
+/* Overview: today's date and only what needs someone's attention. */
+.today-bar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px 20px;
+  margin-bottom: 14px;
+  padding: 12px 16px;
+  border: 1px solid #cfd9e7;
+  border-radius: 14px;
+  background: #fff;
+}
+.today-when {
+  display: flex;
+  align-items: center;
+  gap: 11px;
+}
+.today-when > svg {
+  color: #1f5fd0;
+}
+.today-when strong,
+.today-when small {
+  display: block;
+}
+.today-when strong {
+  font-size: 15px;
+}
+.today-when small {
+  color: var(--muted);
+  font-size: 12px;
+}
+.today-alerts {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+.today-alert {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  min-height: 36px;
+  padding: 0 13px;
+  border: 1px solid transparent;
+  border-radius: 999px;
+  font: inherit;
+  font-size: 13px;
+  font-weight: 650;
+}
+button.today-alert {
+  cursor: pointer;
+}
+button.today-alert:hover {
+  filter: brightness(0.96);
+}
+.today-alert.amber {
+  border-color: #efcf8f;
+  background: #fff6e2;
+  color: #7a4600;
+}
+.today-alert.red {
+  border-color: #f0b6ba;
+  background: #fdecee;
+  color: #a1222b;
+}
+.today-alert.green {
+  border-color: #b5dfc5;
+  background: #eaf7ef;
+  color: #156b3a;
 }

@@ -336,8 +336,8 @@ export function Admin({
               school={school}
               staffName={staffName}
               onPlanner={() => go("planner")}
+              onInstructors={() => go("instructors")}
               onReservations={() => go("reservations")}
-              onNew={() => add()}
               onCustomer={() => openCustomer("new")}
               onPending={() => go("reservations", "attention")}
               onOpen={open}

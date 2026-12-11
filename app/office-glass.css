@@ -23,8 +23,16 @@
   inset: 0;
   z-index: -2;
   background:
-    radial-gradient(60rem 36rem at 105% -12%, rgb(23 101 233 / 11%), transparent 62%),
-    radial-gradient(48rem 34rem at 10% 110%, rgb(64 142 228 / 9%), transparent 64%),
+    radial-gradient(
+      60rem 36rem at 105% -12%,
+      rgb(23 101 233 / 11%),
+      transparent 62%
+    ),
+    radial-gradient(
+      48rem 34rem at 10% 110%,
+      rgb(64 142 228 / 9%),
+      transparent 64%
+    ),
     linear-gradient(175deg, #eaf0f8 0%, #e5ebf5 60%, #e2e9f3 100%);
 }
 .app-shell::after {
@@ -36,8 +44,18 @@
   opacity: 0.4;
   background: url("/pilot-contours.svg") 85% 0 / clamp(1100px, 100vw, 2200px)
     auto no-repeat;
-  -webkit-mask-image: linear-gradient(180deg, #000 0%, rgb(0 0 0 / 45%) 40%, transparent 85%);
-  mask-image: linear-gradient(180deg, #000 0%, rgb(0 0 0 / 45%) 40%, transparent 85%);
+  -webkit-mask-image: linear-gradient(
+    180deg,
+    #000 0%,
+    rgb(0 0 0 / 45%) 40%,
+    transparent 85%
+  );
+  mask-image: linear-gradient(
+    180deg,
+    #000 0%,
+    rgb(0 0 0 / 45%) 40%,
+    transparent 85%
+  );
 }
 
 /* ---------- Chrome: frosted sidebar and top bar ---------- */
@@ -106,9 +124,7 @@
   background: var(--glass-card);
   border: 1px solid var(--glass-line);
   border-radius: 16px;
-  box-shadow:
-    var(--glass-rim),
-    var(--card-shadow);
+  box-shadow: var(--glass-rim), var(--card-shadow);
   -webkit-backdrop-filter: blur(14px) saturate(150%);
   backdrop-filter: blur(14px) saturate(150%);
 }
@@ -120,11 +136,6 @@
 }
 .app-shell .page-heading h1 {
   color: #0f2036;
-}
-.app-shell .overview-hero {
-  border: 0;
-  border-radius: 18px;
-  box-shadow: 0 10px 30px rgb(16 36 64 / 14%);
 }
 
 /* ---------- Controls ---------- */
@@ -253,7 +264,9 @@
 }
 
 /* ---------- Accessibility fallbacks ---------- */
-@supports not ((backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px))) {
+@supports not (
+  (backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px))
+) {
   .app-shell {
     --glass-chrome: #fff;
     --glass-card: #fff;

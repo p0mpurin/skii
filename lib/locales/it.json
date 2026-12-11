@@ -1440,5 +1440,9 @@
   "{count} customers": "{count} clienti",
   "Show deactivated instructors in the instructor list": "Mostra i maestri disattivati nell’elenco",
   "Reservation filters": "Filtri prenotazioni",
-  "Customer filters": "Filtri clienti"
+  "Customer filters": "Filtri clienti",
+  "1 lesson needs an instructor": "1 lezione senza maestro",
+  "1 instructor absent": "1 maestro assente",
+  "{count} instructors absent": "{count} maestri assenti",
+  "Everything is covered": "Tutto è coperto"
 }
