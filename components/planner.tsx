@@ -1385,7 +1385,6 @@ export function Planner({
                 </h2>
                 <p>{tr("Reservations awaiting an instructor")}</p>
                 <Button
-                  variant="outline"
                   size="small"
                   disabled={
                     busy ||

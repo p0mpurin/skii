@@ -512,20 +512,6 @@ export function SkiPilot({ initial }: { initial: PilotData }) {
                   </div>
                 </div>
               </dl>
-              <TeachingProfileForm
-                profile={data.profile}
-                choices={data.choices}
-                onSaved={(profile) =>
-                  setData((current) => ({
-                    ...current,
-                    profile,
-                    instructor: {
-                      ...current.instructor,
-                      specializations: profile.specializations,
-                    },
-                  }))
-                }
-              />
               <div className="pilot-profile-absence">
                 <Button
                   variant="outline"
@@ -564,6 +550,22 @@ export function SkiPilot({ initial }: { initial: PilotData }) {
                 <LanguagePicker />
                 <SignOut />
               </div>
+            </section>
+            <section className="panel pilot-profile">
+              <TeachingProfileForm
+                profile={data.profile}
+                choices={data.choices}
+                onSaved={(profile) =>
+                  setData((current) => ({
+                    ...current,
+                    profile,
+                    instructor: {
+                      ...current.instructor,
+                      specializations: profile.specializations,
+                    },
+                  }))
+                }
+              />
             </section>
           </>
         )}

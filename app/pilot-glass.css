@@ -640,9 +640,6 @@
 .teach-profile {
   display: grid;
   gap: 16px;
-  margin: 4px 0 18px;
-  padding-bottom: 18px;
-  border-bottom: 1px solid rgb(255 255 255 / 70%);
 }
 .teach-profile h2 {
   font-size: 18px;
