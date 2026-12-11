@@ -38,6 +38,7 @@ import {
   Field,
   labelOption,
 } from "./ui";
+import { PageActions } from "./page-actions";
 export function Courses({
   school,
   onCourse,
@@ -51,11 +52,7 @@ export function Courses({
   const [type, setType] = useState("Group courses");
   return (
     <>
-      <header className="page-heading">
-        <div>
-          <h1>{tr("Courses")}</h1>
-          <p>{tr("Set up private lessons and manage group programs.")}</p>
-        </div>
+      <PageActions>
         <Button
           onClick={() =>
             type === "Group courses" ? onCourse("new") : onProduct("new")
@@ -66,7 +63,7 @@ export function Courses({
             ? tr("New group course")
             : tr("New private lesson")}
         </Button>
-      </header>
+      </PageActions>
       <nav className="tabs page-tabs">
         {["Group courses", "Private lessons"].map((t) => (
           <button
@@ -195,7 +192,9 @@ export function CourseEditor({
   const [busy, setBusy] = useState(false);
   const roster = school.reservations.filter(
     (r) =>
-      r.courseId === course?.id && active(r) && !isAwaitingCheckout(school, r.id),
+      r.courseId === course?.id &&
+      active(r) &&
+      !isAwaitingCheckout(school, r.id),
   );
   async function save(e: FormEvent<HTMLFormElement>) {
     e.preventDefault();

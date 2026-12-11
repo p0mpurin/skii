@@ -30,6 +30,7 @@ import { Avatar, Badge, Button, Empty, ErrorText, cn } from "./ui";
 import { SignOut } from "./login";
 import { ChatThread } from "./chat-thread";
 import { PilotAbsenceReport } from "./pilot-absence-report";
+import { TeachingProfileForm } from "./teaching-profile";
 
 const tabs = [
   { id: "home", label: "Home", icon: House },
@@ -510,16 +511,21 @@ export function SkiPilot({ initial }: { initial: PilotData }) {
                     <dd>{data.school}</dd>
                   </div>
                 </div>
-                {person.specializations && (
-                  <div>
-                    <Snowflake size={20} aria-hidden />
-                    <div>
-                      <dt>{tr("Specializations")}</dt>
-                      <dd>{person.specializations}</dd>
-                    </div>
-                  </div>
-                )}
               </dl>
+              <TeachingProfileForm
+                profile={data.profile}
+                choices={data.choices}
+                onSaved={(profile) =>
+                  setData((current) => ({
+                    ...current,
+                    profile,
+                    instructor: {
+                      ...current.instructor,
+                      specializations: profile.specializations,
+                    },
+                  }))
+                }
+              />
               <div className="pilot-profile-absence">
                 <Button
                   variant="outline"

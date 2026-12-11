@@ -32,6 +32,7 @@ const obstacleLabels = {
   absent: "{count} away",
   qualification: "{count} without the qualification",
   language: "{count} without the language",
+  lessonType: "{count} skip this lesson type",
   location: "{count} in other areas",
   discipline: "{count} teach another sport",
   inactive: "{count} inactive",

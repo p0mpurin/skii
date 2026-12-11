@@ -8,7 +8,9 @@ import {
   pilotSchedule,
   setPilotAbsence,
   updatePilotLesson,
+  updateTeachingProfile,
 } from "@/lib/pilot-model";
+import { teachingProfileSchema } from "@/lib/validation";
 import { validDate } from "@/lib/rules";
 import { romeDate } from "@/lib/model";
 import { canMessage, sendMessage, thread } from "@/lib/communications";
@@ -135,6 +137,35 @@ export async function PATCH(req: Request) {
           { error: "This participant is no longer on your lesson roster." },
           404,
         );
+  } catch (e) {
+    return failure(e);
+  }
+}
+
+/** An instructor saves their own teaching profile. */
+export async function PUT(req: Request) {
+  if (!sameOrigin(req))
+    return json({ error: "Request origin is not allowed." }, 403);
+  try {
+    const actor = await getIdentity();
+    if (actor?.role !== "instructor" || !actor.instructorId)
+      return json({ error: "Sign in to Ski Pilot first." }, 401);
+    const instructorId = actor.instructorId;
+    const parsed = teachingProfileSchema.safeParse(await req.json());
+    if (!parsed.success)
+      return json(
+        { error: "Choose at least one option in every section." },
+        400,
+      );
+    const input = parsed.data;
+    return json(
+      await repository.transact((s) =>
+        updateTeachingProfile(s, instructorId, {
+          ...input,
+          preferredLessonIds: input.preferredLessonIds ?? [],
+        }),
+      ),
+    );
   } catch (e) {
     return failure(e);
   }

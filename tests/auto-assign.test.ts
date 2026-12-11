@@ -251,3 +251,40 @@ test("the same family keeps one instructor, and courses are staffed too", () => 
   applyMutation(s, { type: "assign", items: changes(result) });
   assert.ok(course.instructorId);
 });
+
+test("an instructor's own profile decides which lessons they are given", async () => {
+  const { updateTeachingProfile, teachingProfile } =
+    await import("../lib/pilot-model");
+  const { s, request } = quietSchool();
+  const r = request(1);
+  const [match] = recommendations(s, r);
+  r.instructorId = match.instructor.id;
+  const profile = teachingProfile(match.instructor);
+  assert.deepEqual(profile.lessonTypes, ["Private", "Group"]);
+
+  const result = updateTeachingProfile(s, match.instructor.id, {
+    ...profile,
+    lessonTypes: ["Group"],
+    qualifications: [...profile.qualifications, "Not a real one"],
+  });
+  assert.ok(result.toCover >= 1);
+  assert.deepEqual(match.instructor.lessonTypes, ["Group"]);
+  assert.ok(!match.instructor.qualifications.includes("Not a real one"));
+  assert.ok(
+    recommendations(s, r).every((m) => m.instructor.id !== match.instructor.id),
+  );
+  const lesson = plan(s, { ids: [r.id] }).lessons[0];
+  assert.equal(lesson.from, match.instructor.id);
+  assert.notEqual(lesson.instructorId, match.instructor.id);
+
+  assert.throws(
+    () =>
+      updateTeachingProfile(s, match.instructor.id, {
+        ...profile,
+        locations: ["nowhere"],
+      }),
+    /areas of this school/,
+  );
+  updateTeachingProfile(s, match.instructor.id, profile);
+  assert.equal(match.instructor.lessonTypes, undefined);
+});

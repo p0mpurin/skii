@@ -243,6 +243,7 @@ export type Obstacle = {
     | "location"
     | "language"
     | "qualification"
+    | "lessonType"
     | "hours"
     | "absent"
     | "busy";
@@ -274,6 +275,12 @@ export function unfit(s: Snapshot, i: Instructor, l: Lesson): Obstacle | null {
     s.products.find((p) => p.id === l.productId)?.qualification;
   if (q && !i.qualifications.includes(q))
     return no("qualification", `${i.name} is missing the ${q} qualification.`);
+  const type = l.productId ? "Private" : "Group";
+  if (i.lessonTypes?.length && !i.lessonTypes.includes(type))
+    return no(
+      "lessonType",
+      `${i.name} does not teach ${type.toLowerCase()} lessons.`,
+    );
   const shift = i.shifts.find((sh) => sh.weekday === weekday(l.date));
   if (!shift || w.start < shift.start || w.end > shift.end)
     return no(

@@ -4,6 +4,7 @@ import {
   disciplines,
   fullName,
   languages,
+  lessonTypes,
   levels,
   sexes,
   sources,
@@ -178,6 +179,7 @@ const instructor = contact.omit({ language: true }).extend({
   locations: z.array(id).min(1).max(20),
   specializations: notes,
   preferredLessonIds: z.array(id).max(100).optional(),
+  lessonTypes: z.array(z.enum(lessonTypes)).min(1).max(2).optional(),
   hourlyRate: cents.optional(),
   shifts: z
     .array(shift)
@@ -189,6 +191,23 @@ const instructor = contact.omit({ language: true }).extend({
   membership: z.enum(["Member", "Associate", "External"]).optional(),
   symbols: z.array(id).max(20).optional(),
 });
+/** What an instructor may change about their own teaching in Ski Pilot. */
+export const teachingProfileSchema = instructor
+  .pick({
+    disciplines: true,
+    languages: true,
+    qualifications: true,
+    ageGroups: true,
+    levels: true,
+    locations: true,
+    specializations: true,
+    preferredLessonIds: true,
+  })
+  .extend({
+    ageGroups: z.array(z.enum(ageGroups)).min(1).max(3),
+    levels: z.array(level).min(1).max(3),
+    lessonTypes: z.array(z.enum(lessonTypes)).min(1).max(2),
+  });
 const channelRates = {
   onlineRate: cents.min(1).optional(),
   partnerRate: cents.min(1).optional(),
@@ -275,6 +294,7 @@ const settings = contact.omit({ language: true }).extend({
   publicEnabled: z.boolean(),
   fiscalAddress: fiscalAddress.optional(),
   autoAssign: z.boolean().optional(),
+  showInactiveInstructors: z.boolean().optional(),
   requireTaxCode: z.boolean().optional(),
   skillCodes: z.array(z.string().trim().min(1).max(30)).max(30).optional(),
   symbols: z

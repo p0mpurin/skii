@@ -342,6 +342,10 @@
 .cash-shift-head > div {
   display: grid;
 }
+.cash-shift-head .cash-staff {
+  width: auto;
+  margin-left: auto;
+}
 .cash-shift-head small,
 .cash-tip {
   color: var(--muted);

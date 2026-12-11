@@ -23,6 +23,9 @@ export const spokenLanguageNames: Record<SpokenLanguage, string> = {
 export const levels = ["Beginner", "Intermediate", "Advanced"] as const;
 export type Level = (typeof levels)[number];
 export const ageGroups = ["Children", "Teens", "Adults"] as const;
+/** Private lessons are products; group lessons are courses. */
+export const lessonTypes = ["Private", "Group"] as const;
+export type LessonType = (typeof lessonTypes)[number];
 export type AgeGroup = (typeof ageGroups)[number];
 export const disciplines = ["Ski", "Ski mountaineering", "Snowboard"] as const;
 export type Discipline = (typeof disciplines)[number];
@@ -157,6 +160,8 @@ export type Instructor = Name & {
   locations: string[];
   specializations: string;
   preferredLessonIds?: string[];
+  /** Missing means both. */
+  lessonTypes?: LessonType[];
   hourlyRate?: number;
   /** School members get priority over associates and external instructors. */
   membership?: Membership;
@@ -399,6 +404,8 @@ export type Settings = {
   storefrontCopy: string;
   publicEnabled: boolean;
   autoAssign?: boolean;
+  /** List deactivated instructors on the Instructors page too. */
+  showInactiveInstructors?: boolean;
   /** On unless a school turns it off. */
   requireTaxCode?: boolean;
   skillCodes?: string[];

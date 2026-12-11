@@ -82,6 +82,7 @@ import {
   Searchbox,
   cn,
 } from "./ui";
+import { PageActions } from "./page-actions";
 import type { Draft } from "./booking";
 import { PlannerTimeline } from "./planner-timeline";
 import { useRomeMinutes } from "./display-board";
@@ -820,11 +821,7 @@ export function Planner({
   }
   return (
     <>
-      <header className="page-heading planner-heading">
-        <div>
-          <h1>{tr("Planning")}</h1>
-          <p>{tr("Manage the instructor calendar and assign reservations.")}</p>
-        </div>
+      <PageActions>
         <div className="heading-actions">
           <Button asChild variant="outline">
             <a href={"/planning-display?date=" + day}>
@@ -841,7 +838,7 @@ export function Planner({
             <Plus size={17} /> {tr("New booking")}
           </Button>
         </div>
-      </header>
+      </PageActions>
       {blocking && (
         <BlockTimeDialog
           school={school}

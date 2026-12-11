@@ -13,7 +13,6 @@ import {
   accountCredit,
   deskMethods,
   euro,
-  formatDay,
   paymentDay,
   type CashEntry,
   type DeskMethod,
@@ -22,6 +21,7 @@ import {
 import { shiftSummary, takingsRows } from "@/lib/takings";
 import { errorMessage, type Mutate } from "@/lib/client";
 import { Button, Dialog, ErrorText, Field, Searchbox, cn } from "./ui";
+import { PageActions } from "./page-actions";
 import { TakingsRegister, type CashViewer } from "./takings-register";
 
 const romeClock = (at: string) =>
@@ -80,36 +80,8 @@ export function CashDesk({
   const mine = operator === viewer.name;
   return (
     <>
-      <header className="page-heading">
-        <div>
-          <h1>{tr("Cash desk")}</h1>
-          <p>
-            {mine
-              ? tr("Your takings, entries and shift close for today.")
-              : tr("Takings and shift close for {name}.", {
-                  name: operator,
-                })}{" "}
-            {formatDay(
-              today,
-              { weekday: "long", day: "numeric", month: "long" },
-              language,
-            )}
-          </p>
-        </div>
+      <PageActions>
         <div className="heading-actions">
-          {viewer.manager && (
-            <select
-              aria-label={tr("Staff")}
-              value={operator}
-              onChange={(e) => setOperator(e.target.value)}
-            >
-              {[...new Set(staff)].map((name) => (
-                <option key={name} value={name}>
-                  {name === viewer.name ? tr("{name} (you)", { name }) : name}
-                </option>
-              ))}
-            </select>
-          )}
           {mine && (
             <>
               <Button variant="outline" onClick={() => setDialog("credit")}>
@@ -130,7 +102,7 @@ export function CashDesk({
             </Button>
           )}
         </div>
-      </header>
+      </PageActions>
       <section className="cash-shift panel" aria-label={tr("Open shift")}>
         <div className="cash-shift-head">
           <span className="tile-icon blue">
@@ -145,6 +117,20 @@ export function CashDesk({
               · {tr("{count} records", { count: shift.rows.length })}
             </small>
           </div>
+          {viewer.manager && (
+            <select
+              className="cash-staff"
+              aria-label={tr("Staff")}
+              value={operator}
+              onChange={(e) => setOperator(e.target.value)}
+            >
+              {[...new Set(staff)].map((name) => (
+                <option key={name} value={name}>
+                  {name === viewer.name ? tr("{name} (you)", { name }) : name}
+                </option>
+              ))}
+            </select>
+          )}
         </div>
         <dl className="cash-expected">
           {deskMethods.map((m) => (

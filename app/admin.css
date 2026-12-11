@@ -326,7 +326,13 @@
   inset: 0;
   z-index: -1;
   background:
-    linear-gradient(90deg, #102b46f5 0%, #102b46df 28%, #102b466b 54%, transparent 76%),
+    linear-gradient(
+      90deg,
+      #102b46f5 0%,
+      #102b46df 28%,
+      #102b466b 54%,
+      transparent 76%
+    ),
     linear-gradient(0deg, #10263f65, transparent 48%),
     url("/dolomites-groomer.webp") center 44% / cover no-repeat;
 }
@@ -351,7 +357,9 @@
   line-height: 1.13;
   color: #142641;
 }
-.overview-hero h1 { color: #fff; }
+.overview-hero h1 {
+  color: #fff;
+}
 .overview-hero p {
   margin-top: 7px;
   color: #f1f6ff;
@@ -874,5 +882,116 @@ td strong {
   }
   .page-heading h1 {
     font-size: 28px;
+  }
+}
+
+/* Page titles live in the top bar; page buttons sit beside them. */
+.breadcrumb-title {
+  margin: 0;
+  color: var(--ink);
+  font-size: 15px;
+  font-weight: 700;
+  letter-spacing: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.app-shell .topbar {
+  height: auto;
+  min-height: 60px;
+  flex-wrap: wrap;
+  row-gap: 8px;
+  padding-block: 12px;
+}
+.page-actions {
+  display: flex;
+  flex: 1 1 0;
+  min-width: 0;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  align-items: center;
+  gap: 8px;
+  margin-left: auto;
+}
+.page-actions + .topbar-actions {
+  padding-left: 13px;
+  border-left: 1px solid #dfe6ef;
+}
+.page-actions:empty {
+  display: none;
+}
+.app-shell .topbar > .breadcrumb {
+  flex: none;
+}
+.page-actions > .heading-actions {
+  flex-wrap: wrap;
+  justify-content: inherit;
+  gap: 8px;
+}
+.page-actions .button,
+.page-actions select {
+  min-height: 36px;
+  white-space: nowrap;
+}
+.page-actions .button {
+  gap: 6px;
+  padding-inline: 11px;
+}
+.page-actions select {
+  width: auto;
+}
+.table-count {
+  margin-left: auto;
+  color: var(--muted);
+  font-size: 12px;
+  font-weight: 600;
+  white-space: nowrap;
+}
+.table-filters .table-count + .button,
+.table-filters .table-count ~ .button {
+  min-height: 38px;
+}
+.table-panel > .table-filters:first-child {
+  padding-top: 14px;
+}
+/* With page buttons in the bar, search shrinks to its icon first. */
+@media (max-width: 1560px) {
+  .page-actions:not(:empty) + .topbar-actions .global-search {
+    width: 36px;
+    justify-content: center;
+    padding: 0;
+  }
+  .page-actions:not(:empty) + .topbar-actions .global-search span,
+  .page-actions:not(:empty) + .topbar-actions .global-search kbd {
+    display: none;
+  }
+}
+@media (max-width: 1180px) {
+  .page-actions .button {
+    padding-inline: 10px;
+  }
+}
+@media (max-width: 850px) {
+  .app-shell .topbar {
+    padding-block: 9px;
+  }
+  .app-shell .topbar > .breadcrumb {
+    flex: 1;
+    min-width: 0;
+  }
+  .page-actions + .topbar-actions {
+    padding-left: 0;
+    border-left: 0;
+  }
+  .page-actions {
+    order: 3;
+    flex-basis: 100%;
+    justify-content: flex-start;
+    margin: 0;
+  }
+  .page-actions .button {
+    min-height: 40px;
+  }
+  .table-count {
+    margin-left: 0;
   }
 }

@@ -39,6 +39,7 @@ import { capacity, ops, revenueSeries } from "@/lib/metrics";
 import { isAwaitingCheckout } from "@/lib/office-model";
 import { errorMessage, type Mutate } from "@/lib/client";
 import { Button, ErrorText, Field, labelOption } from "./ui";
+import { PageActions } from "./page-actions";
 
 function SmallMetric({
   name,
@@ -119,13 +120,7 @@ export function Analytics({ school }: { school: Snapshot }) {
     .sort((a, b) => b.busy - a.busy);
   return (
     <>
-      <header className="page-heading">
-        <div>
-          <h1>{tr("Analytics")}</h1>
-          <p>
-            {tr("Revenue, booking performance and instructor utilization.")}
-          </p>
-        </div>
+      <PageActions>
         <select
           aria-label={tr("Reporting window")}
           value={period}
@@ -135,7 +130,7 @@ export function Analytics({ school }: { school: Snapshot }) {
           <option value={14}>{tr("Last 14 days")}</option>
           <option value={30}>{tr("Last 30 days")}</option>
         </select>
-      </header>
+      </PageActions>
       <div className="metrics-grid">
         <SmallMetric
           name="Average booking value"
@@ -361,6 +356,7 @@ export function Settings({
           publicEnabled: !!data.get("publicEnabled"),
           autoAssign: !!data.get("autoAssign"),
           requireTaxCode: !!data.get("requireTaxCode"),
+          showInactiveInstructors: !!data.get("showInactiveInstructors"),
           skillCodes: [
             ...new Set(
               read("skillCodes")
@@ -394,15 +390,6 @@ export function Settings({
   }
   return (
     <>
-      <header className="page-heading">
-        <div>
-          <h1>{tr("School settings")}</h1>
-          <p>
-            {tr("Manage")} {s.name}
-            {tr(", storefront branding and booking rules.")}
-          </p>
-        </div>
-      </header>
       <SmsBroadcast school={school} />
       <SalesPartners school={school} mutate={mutate} />
       {importOpen && (
@@ -617,6 +604,14 @@ export function Settings({
                 defaultChecked={s.requireTaxCode !== false}
               />
               {tr("Require codice fiscale at booking")}
+            </label>
+            <label className="check">
+              <input
+                type="checkbox"
+                name="showInactiveInstructors"
+                defaultChecked={!!s.showInactiveInstructors}
+              />
+              {tr("Show deactivated instructors in the instructor list")}
             </label>
             <Field label={tr("Instructor skill codes (comma separated)")} wide>
               <input

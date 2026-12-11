@@ -36,6 +36,7 @@ import {
   exportFile,
   labelOption,
 } from "./ui";
+import { PageActions } from "./page-actions";
 
 function csv(data: (string | number)[][]) {
   return (
@@ -308,15 +309,7 @@ export function FinanceCenter({
     end = start + 15;
   return (
     <>
-      <header className="page-heading">
-        <div>
-          <h1>{tr("Finance")}</h1>
-          <p>
-            {tr(
-              "Payments, school allocations and documents for your accountant.",
-            )}
-          </p>
-        </div>
+      <PageActions>
         <div className="heading-actions">
           {tab === "Invoices" && (
             <Button onClick={() => setEditing("new")}>
@@ -346,7 +339,7 @@ export function FinanceCenter({
             </Button>
           )}
         </div>
-      </header>
+      </PageActions>
       <div className="metrics-grid finance-metrics">
         {[
           {

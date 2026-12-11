@@ -60,6 +60,7 @@ import {
 import { schedulingWarning } from "@/lib/rules";
 import { assignmentQueue } from "@/lib/auto-assign";
 import { AutoAssign } from "./auto-assign";
+import { PageActionsSlot } from "./page-actions";
 import { Overview, ReservationTable } from "./overview";
 import { BookingForm, ReservationDrawer, type Draft } from "./booking";
 import { Planner } from "./planner";
@@ -128,6 +129,7 @@ export function Admin({
   const [filter, setFilter] = useState(initialFilter ?? "");
   const [modal, setModal] = useState<Modal | null>(null);
   const [collapsed, setCollapsed] = useState(false);
+  const [actionSlot, setActionSlot] = useState<HTMLElement | null>(null);
   const [mobile, setMobile] = useState(false);
   const [error, setError] = useState("");
   const [toast, setToast] = useState<{
@@ -572,8 +574,9 @@ export function Admin({
             </Button>
             <span>{tr("Workspace")}</span>
             <span className="breadcrumb-slash">/</span>
-            <strong>{tr(current.label)}</strong>
+            <h1 className="breadcrumb-title">{tr(current.label)}</h1>
           </div>
+          <div className="page-actions" ref={setActionSlot} />
           <div className="topbar-actions">
             {view !== "settings" && <LanguagePicker />}
             <button
@@ -630,23 +633,25 @@ export function Admin({
             </button>
           </div>
         </header>
-        <main className="main-content" id="main">
-          {!school ? (
-            error ? (
-              <div className="panel load-error">
-                <ErrorText error={error} />
-                <Button onClick={() => void refresh()}>{tr("Retry")}</Button>
-                <Button asChild variant="outline">
-                  <a href="/storefront">{tr("Open storefront")}</a>
-                </Button>
-              </div>
+        <PageActionsSlot.Provider value={actionSlot}>
+          <main className="main-content" id="main">
+            {!school ? (
+              error ? (
+                <div className="panel load-error">
+                  <ErrorText error={error} />
+                  <Button onClick={() => void refresh()}>{tr("Retry")}</Button>
+                  <Button asChild variant="outline">
+                    <a href="/storefront">{tr("Open storefront")}</a>
+                  </Button>
+                </div>
+              ) : (
+                <Progress />
+              )
             ) : (
-              <Progress />
-            )
-          ) : (
-            <>{content}</>
-          )}
-        </main>
+              <>{content}</>
+            )}
+          </main>
+        </PageActionsSlot.Provider>
       </div>
       {school && modal?.type === "booking" && (
         <BookingForm
@@ -923,7 +928,7 @@ function Reservations({
   onNew: () => void;
   mutate: typeof submitAdmin;
 }) {
-  const { tr } = useUi();
+  const { tr, language } = useUi();
   const [query, setQuery] = useState("");
   const [status, setStatus] = useState(filter);
   const [source, setSource] = useState("");
@@ -984,30 +989,6 @@ function Reservations({
   const pending = rows.filter((r) => waiting.has(r));
   return (
     <>
-      <header className="page-heading">
-        <div>
-          <h1>{tr("Reservations")}</h1>
-          <p>
-            {tr(
-              "Track bookings, participants and payment status in one place.",
-            )}
-          </p>
-        </div>
-        <div className="heading-actions">
-          {status === "attention" && (
-            <Button
-              variant="outline"
-              disabled={!pending.length}
-              onClick={() => setAssigning(true)}
-            >
-              <Sparkles size={15} /> {tr("Auto-assign")}
-            </Button>
-          )}
-          <Button onClick={onNew}>
-            <Plus size={17} /> {tr("New booking")}
-          </Button>
-        </div>
-      </header>
       {assigning && (
         <AutoAssign
           school={school}
@@ -1017,19 +998,6 @@ function Reservations({
         />
       )}
       <section className="panel table-panel">
-        <header className="panel-header">
-          <div>
-            <h2>
-              {tr("All reservations")}{" "}
-              <span className="count">{rows.length}</span>
-            </h2>
-            <p>
-              {status === "attention"
-                ? tr("Unassigned and affected reservations")
-                : tr("Online and offline bookings")}
-            </p>
-          </div>
-        </header>
         <div className="table-filters">
           <Searchbox
             value={query}
@@ -1071,6 +1039,23 @@ function Reservations({
               setPage(0);
             }}
           />
+          <span className="table-count">
+            {tr("{count} reservations", {
+              count: rows.length.toLocaleString(language),
+            })}
+          </span>
+          {status === "attention" && (
+            <Button
+              variant="outline"
+              disabled={!pending.length}
+              onClick={() => setAssigning(true)}
+            >
+              <Sparkles size={15} /> {tr("Auto-assign")}
+            </Button>
+          )}
+          <Button onClick={onNew}>
+            <Plus size={17} /> {tr("New booking")}
+          </Button>
         </div>
         <ReservationTable
           school={school}

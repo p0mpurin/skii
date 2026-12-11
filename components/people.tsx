@@ -15,12 +15,13 @@ import {
   Clock3,
   ClockAlert,
   Plus,
-  Users,
 } from "lucide-react";
 import {
   active,
   allocation,
   ageGroups,
+  lessonTypes,
+  type LessonType,
   disciplines,
   fullName,
   clock,
@@ -78,7 +79,7 @@ export function Customers({
   onOpen: (id: string) => void;
   onNew: () => void;
 }) {
-  const { tr } = useUi();
+  const { tr, language: uiLocale } = useUi();
   const [query, setQuery] = useState("");
   const [language, setLanguage] = useState("");
   const [page, setPage] = useState(0);
@@ -111,32 +112,7 @@ export function Customers({
       bookings.set(r.customerId, (bookings.get(r.customerId) ?? 0) + 1);
   return (
     <>
-      <header className="page-heading">
-        <div>
-          <h1>{tr("Customers")}</h1>
-          <p>{tr("Customer records, family members and booking history.")}</p>
-        </div>
-        <Button onClick={onNew}>
-          <Plus size={17} /> {tr("Register customer")}
-        </Button>
-      </header>
       <section className="panel table-panel">
-        <header className="panel-header">
-          <div>
-            <h2>
-              {tr("Customer directory")}{" "}
-              <span className="count">{school.customers.length}</span>
-            </h2>
-            <p>
-              {tr(
-                "Search by guest, family member, email, phone or Codice fiscale",
-              )}
-            </p>
-          </div>
-          <span className="tile-icon blue">
-            <Users size={18} />
-          </span>
-        </header>
         <div className="table-filters">
           <Searchbox
             value={query}
@@ -161,6 +137,14 @@ export function Customers({
               </option>
             ))}
           </select>
+          <span className="table-count">
+            {tr("{count} customers", {
+              count: school.customers.length.toLocaleString(uiLocale),
+            })}
+          </span>
+          <Button onClick={onNew}>
+            <Plus size={17} /> {tr("Register customer")}
+          </Button>
         </div>
         {customers.length ? (
           <div className="table-scroll">
@@ -457,7 +441,6 @@ export function Instructors({
   const { tr, language } = useUi();
   const [search, setSearch] = useState("");
   const [discipline, setDiscipline] = useState("");
-  const [activeOnly, setActive] = useState(true);
   const [absencesOnly, setAbsencesOnly] = useState(false);
   const day = school.settings.demoDate;
   const activeCount = school.instructors.filter((i) => i.active).length;
@@ -468,7 +451,7 @@ export function Instructors({
   const matching = school.instructors
     .filter(
       (i) =>
-        (!activeOnly || i.active) &&
+        (i.active || !!school.settings.showInactiveInstructors) &&
         (!discipline || i.disciplines.some((d) => d === discipline)) &&
         (i.name + " " + (i.taxCode ?? "")).toLowerCase().includes(searchTerm),
     )
@@ -482,15 +465,6 @@ export function Instructors({
   const list = absencesOnly ? absences : matching;
   return (
     <>
-      <header className="page-heading">
-        <div>
-          <h1>{tr("Instructors")}</h1>
-          <p>{tr("Manage your teaching team, working hours and absences.")}</p>
-        </div>
-        <Button onClick={onNew}>
-          <Plus size={17} /> {tr("Add instructor")}
-        </Button>
-      </header>
       <div
         className="panel instructor-tools"
         role="group"
@@ -530,20 +504,15 @@ export function Instructors({
               {tr("Absences today")} <span>{absences.length}</span>
             </button>
           </div>
-          <label className="check instructor-active-filter">
-            <input
-              type="checkbox"
-              checked={activeOnly}
-              onChange={(e) => setActive(e.target.checked)}
-            />
-            {tr("Active only")}
-          </label>
           <span className="instructor-active-count">
             {tr("{active} of {total} active", {
               active: activeCount,
               total: school.instructors.length,
             })}
           </span>
+          <Button onClick={onNew}>
+            <Plus size={17} /> {tr("Add instructor")}
+          </Button>
         </div>
       </div>
       <div className="people-grid instructor-grid">
@@ -704,6 +673,12 @@ export function InstructorEditor({
           phone: read("phone"),
           specializations: read("specializations"),
           preferredLessonIds: data.getAll("preferredLesson").map(String),
+          lessonTypes: (() => {
+            const types = data.getAll("lessonType") as LessonType[];
+            return types.length === lessonTypes.length || !types.length
+              ? undefined
+              : types;
+          })(),
           hourlyRate: Math.round(Number(read("hourlyRate")) * 100),
           color: person?.color ?? school.instructors.length % 8,
           active: !!data.get("active"),
@@ -798,6 +773,13 @@ export function InstructorEditor({
             name="qualification"
             options={qualifications}
             checked={person?.qualifications ?? ["Level 1"]}
+          />
+          <Checks
+            title={tr("Lesson types")}
+            name="lessonType"
+            options={[...lessonTypes]}
+            labels={{ Private: "Private lessons", Group: "Group courses" }}
+            checked={person?.lessonTypes ?? [...lessonTypes]}
           />
           <Checks
             title={tr("Age groups")}
