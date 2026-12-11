@@ -1255,23 +1255,25 @@ export function Planner({
                             )}
                           </strong>
                         )}
-                        {d === today &&
-                          now !== null &&
-                          now > min &&
-                          now < max && (
-                            <b
-                              className="plan-now"
-                              aria-hidden
-                              style={
-                                {
-                                  "--now":
-                                    (100 * (now - min)) / (max - min) + "%",
-                                } as CSSProperties
-                              }
-                            >
-                              {clock(now)}
-                            </b>
-                          )}
+                        <div className="plan-now-lane">
+                          {d === today &&
+                            now !== null &&
+                            now > min &&
+                            now < max && (
+                              <b
+                                className="plan-now"
+                                aria-hidden
+                                style={
+                                  {
+                                    "--now":
+                                      (100 * (now - min)) / (max - min) + "%",
+                                  } as CSSProperties
+                                }
+                              >
+                                {clock(now)}
+                              </b>
+                            )}
+                        </div>
                         <div
                           className="plan-times"
                           style={{

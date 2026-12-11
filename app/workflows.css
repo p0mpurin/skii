@@ -1246,9 +1246,14 @@ button.mini-row:hover {
   background: #fff;
 }
 /* The time now: a tag in the header row, so the plan itself stays clear. */
+/* Its own lane above the hour labels, so the two never overlap. */
+.plan-now-lane {
+  position: relative;
+  height: 24px;
+}
 .plan-now {
   position: absolute;
-  bottom: 4px;
+  top: 2px;
   left: clamp(21px, var(--now), calc(100% - 21px));
   translate: -50% 0;
   z-index: 1;
@@ -1781,7 +1786,7 @@ button.mini-row:hover {
   min-height: 100%;
 }
 .display-axis {
-  height: 30px;
+  height: 52px;
   background: #f8fafd;
   position: sticky;
   top: 0;
@@ -1789,7 +1794,7 @@ button.mini-row:hover {
 }
 .display-axis .display-track span {
   position: absolute;
-  top: 7px;
+  top: 30px;
   transform: translateX(-50%);
   font-size: 12px;
   font-weight: 600;

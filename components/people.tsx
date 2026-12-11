@@ -112,40 +112,44 @@ export function Customers({
       bookings.set(r.customerId, (bookings.get(r.customerId) ?? 0) + 1);
   return (
     <>
+      <div
+        className="panel table-filters standalone"
+        role="group"
+        aria-label={tr("Customer filters")}
+      >
+        <Searchbox
+          value={query}
+          onChange={(q) => {
+            setQuery(q);
+            setPage(0);
+          }}
+          placeholder={tr("Search customers…")}
+        />
+        <select
+          aria-label={tr("Customer language")}
+          value={language}
+          onChange={(e) => {
+            setLanguage(e.target.value);
+            setPage(0);
+          }}
+        >
+          <option value="">{tr("All languages")}</option>
+          {languages.map((l) => (
+            <option key={l} value={l}>
+              {tr(languageNames[l])}
+            </option>
+          ))}
+        </select>
+        <span className="table-count">
+          {tr("{count} customers", {
+            count: school.customers.length.toLocaleString(uiLocale),
+          })}
+        </span>
+        <Button onClick={onNew}>
+          <Plus size={17} /> {tr("Register customer")}
+        </Button>
+      </div>
       <section className="panel table-panel">
-        <div className="table-filters">
-          <Searchbox
-            value={query}
-            onChange={(q) => {
-              setQuery(q);
-              setPage(0);
-            }}
-            placeholder={tr("Search customers…")}
-          />
-          <select
-            aria-label={tr("Customer language")}
-            value={language}
-            onChange={(e) => {
-              setLanguage(e.target.value);
-              setPage(0);
-            }}
-          >
-            <option value="">{tr("All languages")}</option>
-            {languages.map((l) => (
-              <option key={l} value={l}>
-                {tr(languageNames[l])}
-              </option>
-            ))}
-          </select>
-          <span className="table-count">
-            {tr("{count} customers", {
-              count: school.customers.length.toLocaleString(uiLocale),
-            })}
-          </span>
-          <Button onClick={onNew}>
-            <Plus size={17} /> {tr("Register customer")}
-          </Button>
-        </div>
         {customers.length ? (
           <div className="table-scroll">
             <table>

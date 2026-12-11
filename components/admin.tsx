@@ -470,20 +470,6 @@ export function Admin({
             )}
           </Button>
         </div>
-        <button
-          className="workspace"
-          title={school?.settings.name ?? tr("School")}
-          onClick={() => go("settings")}
-        >
-          <span className="workspace-icon">
-            <MountainSnow size={19} />
-          </span>
-          <span className="workspace-label">
-            <strong>{school?.settings.name ?? tr("Scuola Sci Seceda")}</strong>
-            <small>{tr("Val Gardena, Italy")}</small>
-          </span>
-          <ChevronsUpDown size={14} />
-        </button>
         <nav className="sidebar-nav" aria-label={tr("Main navigation")}>
           <p>{tr("WORKSPACE")}</p>
           {nav.slice(0, 6).map((n) => (
@@ -997,66 +983,70 @@ function Reservations({
           onClose={() => setAssigning(false)}
         />
       )}
-      <section className="panel table-panel">
-        <div className="table-filters">
-          <Searchbox
-            value={query}
-            onChange={(v) => {
-              setQuery(v);
-              setPage(0);
-            }}
-            placeholder={tr("Search name, ID or email…")}
-          />
-          <select
-            aria-label={tr("Reservation status")}
-            value={status}
-            onChange={(e) => {
-              setStatus(e.target.value);
-              setPage(0);
-            }}
+      <div
+        className="panel table-filters standalone"
+        role="group"
+        aria-label={tr("Reservation filters")}
+      >
+        <Searchbox
+          value={query}
+          onChange={(v) => {
+            setQuery(v);
+            setPage(0);
+          }}
+          placeholder={tr("Search name, ID or email…")}
+        />
+        <select
+          aria-label={tr("Reservation status")}
+          value={status}
+          onChange={(e) => {
+            setStatus(e.target.value);
+            setPage(0);
+          }}
+        >
+          <option value="">{tr("All statuses")}</option>
+          <option value="attention">{tr("Needs attention")}</option>
+          {statuses.map(labelOption)}
+        </select>
+        <select
+          aria-label={tr("Booking source")}
+          value={source}
+          onChange={(e) => {
+            setSource(e.target.value);
+            setPage(0);
+          }}
+        >
+          <option value="">{tr("All sources")}</option>
+          {sources.map(labelOption)}
+        </select>
+        <input
+          type="date"
+          aria-label={tr("Reservation date")}
+          value={date}
+          onChange={(e) => {
+            setDate(e.target.value);
+            setPage(0);
+          }}
+        />
+        <span className="table-count">
+          {tr("{count} reservations", {
+            count: rows.length.toLocaleString(language),
+          })}
+        </span>
+        {status === "attention" && (
+          <Button
+            variant="outline"
+            disabled={!pending.length}
+            onClick={() => setAssigning(true)}
           >
-            <option value="">{tr("All statuses")}</option>
-            <option value="attention">{tr("Needs attention")}</option>
-            {statuses.map(labelOption)}
-          </select>
-          <select
-            aria-label={tr("Booking source")}
-            value={source}
-            onChange={(e) => {
-              setSource(e.target.value);
-              setPage(0);
-            }}
-          >
-            <option value="">{tr("All sources")}</option>
-            {sources.map(labelOption)}
-          </select>
-          <input
-            type="date"
-            aria-label={tr("Reservation date")}
-            value={date}
-            onChange={(e) => {
-              setDate(e.target.value);
-              setPage(0);
-            }}
-          />
-          <span className="table-count">
-            {tr("{count} reservations", {
-              count: rows.length.toLocaleString(language),
-            })}
-          </span>
-          {status === "attention" && (
-            <Button
-              variant="outline"
-              disabled={!pending.length}
-              onClick={() => setAssigning(true)}
-            >
-              <Sparkles size={15} /> {tr("Auto-assign")}
-            </Button>
-          )}
-          <Button onClick={onNew}>
-            <Plus size={17} /> {tr("New booking")}
+            <Sparkles size={15} /> {tr("Auto-assign")}
           </Button>
-        </div>
+        )}
+        <Button onClick={onNew}>
+          <Plus size={17} /> {tr("New booking")}
+        </Button>
+      </div>
+      <section className="panel table-panel">
         <ReservationTable
           school={school}
           rows={rows.slice(current * 15, (current + 1) * 15)}

@@ -1438,5 +1438,7 @@
   "Instructor updated their teaching profile": "Lehrkraft hat ihr Unterrichtsprofil geändert",
   "{count} reservations": "{count} Buchungen",
   "{count} customers": "{count} Kunden",
-  "Show deactivated instructors in the instructor list": "Deaktivierte Lehrkräfte in der Liste zeigen"
+  "Show deactivated instructors in the instructor list": "Deaktivierte Lehrkräfte in der Liste zeigen",
+  "Reservation filters": "Buchungsfilter",
+  "Customer filters": "Kundenfilter"
 }
